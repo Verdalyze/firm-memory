@@ -1,0 +1,85 @@
+import json
+import urllib.error
+
+import pytest
+from conftest import FIX, read
+from firm_memory.harvest import default_user_agent, harvest, resolve
+
+IDX = "https://www.sec.gov/Archives/edgar/full-index/2025/QTR{}/form.idx"
+BASE = "https://www.sec.gov/Archives/edgar/data/1606745/000110465925005457"
+ASPEN = "https://www.sec.gov/Archives/edgar/data/1897982/000114036125003641"
+
+
+class FakeFetch:
+    """Serves fixtures by URL; anything unknown is a 404, like EDGAR."""
+
+    def __init__(self):
+        self.calls = []
+        self.pages = {
+            IDX.format(1): read("form.idx").encode("latin1"),
+            BASE + "/0001104659-25-005457-index.htm": read("filing-index.htm").encode("latin1"),
+            ASPEN + "/0001140361-25-003641-index.htm": b"<html>no exhibits</html>",
+        }
+        for name, _ in __import__("firm_memory.edgar", fromlist=["x"]).parse_filing_index(read("filing-index.htm")):
+            self.pages[f"{BASE}/{name}"] = read("exhibit.htm").encode("latin1") if name.endswith("c2.htm") \
+                else b"<html><p>letter</p></html>"
+        for i in (1, 2, 3):
+            self.pages[f"{BASE}/tm251763d2_ex99-c2img00{i}.jpg"] = b"\xff\xd8jpg"
+
+    def __call__(self, url):
+        self.calls.append(url)
+        if url not in self.pages:
+            raise urllib.error.HTTPError(url, 404, "Not Found", None, None)
+        return self.pages[url]
+
+
+def manifest(root):
+    return [json.loads(l) for l in (root / "edgar/manifest.jsonl").read_text().splitlines()]
+
+
+def test_harvest_writes_files_and_manifest(tmp_path):
+    fake = FakeFetch()
+    n = harvest([2025], None, tmp_path, fake)
+    m = manifest(tmp_path)
+    assert n == len(m) > 0
+    deck = next(r for r in m if r["images"])
+    assert deck["source"] == "official" and deck["form"] == "SC 13E3" and deck["company"].startswith("Liberty")
+    assert deck["url"] == BASE + "/tm251763d2_ex99-c2.htm" and len(deck["images"]) == 3
+    assert (tmp_path / "edgar/0001104659-25-005457/tm251763d2_ex99-c2/tm251763d2_ex99-c2img001.jpg").exists()
+
+
+def test_text_only_exhibit_recorded_without_images(tmp_path):
+    harvest([2025], None, tmp_path, FakeFetch())
+    assert any(r["images"] == [] for r in manifest(tmp_path))
+
+
+def test_harvest_is_idempotent(tmp_path):
+    fake = FakeFetch()
+    harvest([2025], None, tmp_path, fake)
+    before = len(fake.calls)
+    assert harvest([2025], None, tmp_path, fake) == 0
+    assert not any(u.endswith(".jpg") or "ex99" in u for u in fake.calls[before:])
+
+
+def test_deals_limit_counts_filings_with_exhibits(tmp_path):
+    harvest([2025], 1, tmp_path, FakeFetch())
+    assert {r["accession"] for r in manifest(tmp_path)} == {"0001104659-25-005457"}
+
+
+def test_missing_quarter_is_skipped(tmp_path):
+    fake = FakeFetch()
+    harvest([2025], None, tmp_path, fake)
+    assert IDX.format(4) in fake.calls
+
+
+def test_resolve_absolute_and_relative():
+    b = "https://www.sec.gov/Archives/edgar/data/1/2"
+    assert resolve(b, "a.jpg") == b + "/a.jpg"
+    assert resolve(b, "/Archives/x.jpg") == "https://www.sec.gov/Archives/x.jpg"
+
+
+def test_default_user_agent_is_generic(monkeypatch):
+    monkeypatch.delenv("SEC_USER_AGENT", raising=False)
+    assert default_user_agent() == "firm-memory-research admin@example.com"
+    monkeypatch.setenv("SEC_USER_AGENT", "Other x@y.org")
+    assert default_user_agent() == "Other x@y.org"
