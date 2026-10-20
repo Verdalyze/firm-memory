@@ -1,0 +1,16 @@
+# Never commit firm or client material to this public repo
+*.docx
+*.doc
+*.xlsx
+*.xls
+*.xlsm
+*.pptx
+*.ppt
+*.pdf
+*.msg
+*.eml
+data/
+corpus/
+.env
+.env.*
+.DS_Store
