@@ -83,3 +83,58 @@ def test_default_user_agent_is_generic(monkeypatch):
     assert default_user_agent() == "firm-memory-research admin@example.com"
     monkeypatch.setenv("SEC_USER_AGENT", "Other x@y.org")
     assert default_user_agent() == "Other x@y.org"
+
+
+class FakeResp:
+    def __init__(self, body):
+        self.body = body
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *a):
+        return False
+
+    def read(self):
+        return self.body
+
+
+def flaky_urlopen(errors):
+    calls = []
+
+    def urlopen(req, timeout=None):
+        calls.append(req.full_url)
+        if len(calls) <= len(errors):
+            raise errors[len(calls) - 1]
+        return FakeResp(b"ok")
+    return urlopen, calls
+
+
+def test_fetcher_retries_transient_errors(monkeypatch):
+    from firm_memory import harvest as h
+    urlopen, calls = flaky_urlopen([urllib.error.HTTPError("u", 503, "x", None, None),
+                                    urllib.error.URLError("timeout")])
+    monkeypatch.setattr(h.urllib.request, "urlopen", urlopen)
+    assert h.RateLimitedFetcher("ua", per_second=1000, backoff=0)("https://x") == b"ok"
+    assert len(calls) == 3
+
+
+def test_fetcher_does_not_retry_404(monkeypatch):
+    from firm_memory import harvest as h
+    urlopen, calls = flaky_urlopen([urllib.error.HTTPError("u", 404, "x", None, None)])
+    monkeypatch.setattr(h.urllib.request, "urlopen", urlopen)
+    with pytest.raises(urllib.error.HTTPError):
+        h.RateLimitedFetcher("ua", per_second=1000, backoff=0)("https://x")
+    assert len(calls) == 1
+
+
+def test_interrupted_write_leaves_no_partial_file(monkeypatch, tmp_path):
+    from firm_memory import harvest as h
+
+    def boom(src, dst):
+        raise KeyboardInterrupt
+
+    monkeypatch.setattr(h.os, "replace", boom)
+    with pytest.raises(KeyboardInterrupt):
+        h.atomic_write(tmp_path / "img.jpg", b"data")
+    assert not (tmp_path / "img.jpg").exists()
