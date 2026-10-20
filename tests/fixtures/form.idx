@@ -1,0 +1,13 @@
+Description:           Master Index of EDGAR Dissemination Feed by Form Type
+Last Data Received:    March 31, 2025
+Comments:              webmaster@sec.gov
+Anonymous FTP:         ftp://ftp.sec.gov/edgar/
+
+
+
+
+Form Type   Company Name                                                  CIK         Date Filed  File Name
+---------------------------------------------------------------------------------------------------------------------------------------------
+SC 13E3          Liberty TripAdvisor Holdings, Inc.                            1606745     2025-01-23  edgar/data/1606745/0001104659-25-005457.txt         
+SC 13E3/A        Aspen Technology, Inc.                                        1897982     2025-02-10  edgar/data/1897982/0001140361-25-003641.txt         
+10-K             10x Genomics, Inc.                                            1770787     2025-02-13  edgar/data/1770787/0001770787-25-000013.txt         
