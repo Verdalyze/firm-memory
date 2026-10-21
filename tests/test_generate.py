@@ -49,3 +49,9 @@ def test_run_bench_logs_failure(tmp_path):
     lines = (d / "failures.jsonl").read_text().splitlines()
     assert len(lines) == 1 and json.loads(lines[0])["task"] == "a-2"
     assert (d / "a-1.jpg").exists() and not (d / "a-2.jpg").exists()
+
+
+def test_parse_sips_size():
+    from firm_memory.generate import parse_sips_size
+    out = "/x/1.jpg\n  pixelWidth: 1280\n  pixelHeight: 720\n"
+    assert parse_sips_size(out) == (1280, 720)

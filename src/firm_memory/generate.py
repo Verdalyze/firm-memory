@@ -1,6 +1,7 @@
 import json
 import os
 import subprocess
+import tempfile
 import threading
 from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime
@@ -35,18 +36,28 @@ def build_prompt(task: dict, pack: str | None) -> str:
 
 def render(html_path: Path, png_path: Path) -> None:
     chrome = os.environ.get("CHROME", CHROME)
-    subprocess.run(
-        [chrome, "--headless", f"--screenshot={png_path}", "--window-size=1600,900", "--hide-scrollbars",
-         f"file://{Path(html_path).resolve()}"],
-        check=True, capture_output=True, timeout=120,
-    )
+    # Own profile per call: parallel headless runs sharing one profile hand off and exit without a screenshot.
+    with tempfile.TemporaryDirectory() as profile:
+        subprocess.run(
+            [chrome, "--headless", f"--user-data-dir={profile}", f"--screenshot={png_path}",
+             "--window-size=1600,900", "--hide-scrollbars", f"file://{Path(html_path).resolve()}"],
+            check=True, capture_output=True, timeout=120,
+        )
+    if not Path(png_path).exists() or Path(png_path).stat().st_size == 0:
+        raise RuntimeError(f"Chrome wrote no screenshot for {html_path}")
+
+
+def parse_sips_size(out: str) -> tuple[int, int]:
+    """(width, height) from `sips -g pixelWidth -g pixelHeight` output."""
+    d = dict(l.strip().split(": ", 1) for l in out.splitlines() if ": " in l)
+    return int(d["pixelWidth"]), int(d["pixelHeight"])
 
 
 def match_real(png: Path, real: Path, out_jpg: Path) -> None:
     out = subprocess.run(["sips", "-g", "pixelWidth", "-g", "pixelHeight", str(real)],
                          check=True, capture_output=True, text=True).stdout
-    dims = {k: int(v) for k, v in (l.strip().split(": ") for l in out.splitlines()[1:])}
-    subprocess.run(["sips", "-z", str(dims["pixelHeight"]), str(dims["pixelWidth"]), "-s", "format", "jpeg",
+    w, h = parse_sips_size(out)
+    subprocess.run(["sips", "-z", str(h), str(w), "-s", "format", "jpeg",
                     "-s", "formatOptions", "80", str(png), "--out", str(out_jpg)],
                    check=True, capture_output=True)
 
@@ -76,7 +87,7 @@ def run_bench(root: Path, model: str, pack: Path | None, limit: int | None = Non
             match_fn(run_dir / f"{tid}.png", root / task["slide"], run_dir / f"{tid}.jpg")
         except Exception as e:  # one bad task must not sink the batch
             with _log_lock, open(run_dir / "failures.jsonl", "a") as f:
-                f.write(json.dumps({"task": tid, "error": str(e)}) + "\n")
+                f.write(json.dumps({"task": tid, "error": f"{type(e).__name__}: {e}"}) + "\n")
 
     with ThreadPoolExecutor(workers) as ex:
         list(ex.map(one, tasks))
