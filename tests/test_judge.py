@@ -1,5 +1,6 @@
 import json
 import os
+import subprocess
 
 from firm_memory import judge
 
@@ -78,3 +79,49 @@ def test_content_length_mismatch_is_failure(tmp_path):
     assert judge.judge_run(tmp_path, "r1", ask=bad, tasks=[TASK]) == 6
     assert "content" not in {l["kind"] for l in lines(run)}
     assert (run / "judge_failures.jsonl").read_text().count("\n") == 1
+
+
+def test_rerun_with_other_judge_is_not_skipped(tmp_path):
+    make_root(tmp_path)
+    assert judge.judge_run(tmp_path, "r1", judge="sonnet", ask=fake, tasks=[TASK]) == 7
+    assert judge.judge_run(tmp_path, "r1", judge="opus", ask=fake, tasks=[TASK]) == 7
+    assert judge.judge_run(tmp_path, "r1", judge="opus", ask=fake, tasks=[TASK]) == 0
+
+
+def test_pair_image_order(tmp_path):
+    make_root(tmp_path)
+    seen = {}
+
+    def spy(prompt, cwd, model, timeout=300):
+        if "verdict" in prompt:
+            seen[(cwd / "A.jpg").read_bytes()] = (cwd / "B.jpg").read_bytes()
+        return fake(prompt, cwd, model)
+
+    judge.judge_run(tmp_path, "r1", ask=spy, tasks=[TASK])
+    # CR: A=candidate, B=real; RC: reversed
+    assert seen == {b"cand": b"real", b"real": b"cand"}
+
+
+def test_truncated_line_and_malformed_task(tmp_path):
+    run = make_root(tmp_path)
+    (run / "judgements.jsonl").write_text('{"run": "r1", "task": "t1", "ki\n')
+    bad = {"id": "t1", "slide": TASK["slide"], "approved": True}  # no rubric
+    assert judge.judge_run(tmp_path, "r1", ask=fake, tasks=[bad]) == 0
+    assert "jobs" in (run / "judge_failures.jsonl").read_text()
+    assert judge.judge_run(tmp_path, "r1", ask=fake, tasks=[TASK]) == 7
+
+
+def test_ask_errors_do_not_sink_batch(tmp_path):
+    run = make_root(tmp_path)
+    for exc in (ValueError("boom"), subprocess.TimeoutExpired("claude", 1)):
+        (run / "judgements.jsonl").unlink(missing_ok=True)
+        (run / "judge_failures.jsonl").unlink(missing_ok=True)
+
+        def flaky(prompt, cwd, model, timeout=300, exc=exc):
+            if "p_ai" in prompt:
+                raise exc
+            return fake(prompt, cwd, model)
+
+        assert judge.judge_run(tmp_path, "r1", ask=flaky, tasks=[TASK]) == 5
+        assert "ai" not in {l["kind"] for l in lines(run)}
+        assert (run / "judge_failures.jsonl").read_text().count("\n") == 2
