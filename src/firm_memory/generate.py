@@ -1,0 +1,83 @@
+import json
+import os
+import subprocess
+import threading
+from concurrent.futures import ThreadPoolExecutor
+from datetime import datetime
+from functools import partial
+from pathlib import Path
+
+from . import llm
+from .harvest import atomic_write
+
+TEMPLATE = (
+    "Style: investment-banking board-book slide. White page, dark navy text and headings, one accent colour, "
+    "a source footnote line at the bottom, a page number, a 'Confidential' footer, no logo. "
+    "Fixed size 16:9 at 1600x900 pixels."
+)
+CHROME = "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome"
+_log_lock = threading.Lock()
+
+
+def build_prompt(task: dict, pack: str | None) -> str:
+    # Only these task fields may enter the prompt: the model must never see the answer slide.
+    parts = [
+        f"Design one board-book slide for {task['audience']} members about {task['company']}.",
+        f"Slide type: {task['slide_type']}.",
+        f"Facts to use (use only these):\n{task['facts']}",
+        TEMPLATE,
+    ]
+    if pack:
+        parts.append(f"Firm style guidance:\n{pack}")
+    parts.append("Reply with one self-contained HTML file: inline CSS, no external assets, no images or fonts to download.")
+    return "\n\n".join(parts)
+
+
+def render(html_path: Path, png_path: Path) -> None:
+    chrome = os.environ.get("CHROME", CHROME)
+    subprocess.run(
+        [chrome, "--headless", f"--screenshot={png_path}", "--window-size=1600,900", "--hide-scrollbars",
+         f"file://{Path(html_path).resolve()}"],
+        check=True, capture_output=True, timeout=120,
+    )
+
+
+def match_real(png: Path, real: Path, out_jpg: Path) -> None:
+    out = subprocess.run(["sips", "-g", "pixelWidth", "-g", "pixelHeight", str(real)],
+                         check=True, capture_output=True, text=True).stdout
+    dims = {k: int(v) for k, v in (l.strip().split(": ") for l in out.splitlines()[1:])}
+    subprocess.run(["sips", "-z", str(dims["pixelHeight"]), str(dims["pixelWidth"]), "-s", "format", "jpeg",
+                    "-s", "formatOptions", "80", str(png), "--out", str(out_jpg)],
+                   check=True, capture_output=True)
+
+
+def run_bench(root: Path, model: str, pack: Path | None, limit: int | None = None, workers: int = 3,
+              gen=None, render_fn=render, match_fn=match_real, load=None) -> str:
+    if load is None:
+        from .tasks import load_tasks as load  # built in parallel (Task 3)
+    root = Path(root)
+    tasks = load(root)[:limit]
+    now = datetime.now()
+    run = f"{model}-{pack.stem if pack else 'nopack'}-{now:%Y%m%d%H%M%S}"
+    run_dir = root / "bench" / "runs" / run
+    run_dir.mkdir(parents=True)
+    pack_text = Path(pack).read_text() if pack else None
+    gen = gen or partial(llm.ask, model=model)
+    atomic_write(run_dir / "run.json", json.dumps(
+        {"run": run, "model": model, "pack": str(pack) if pack else None, "date": now.isoformat(),
+         "tasks": [t["id"] for t in tasks]}, indent=2).encode())
+
+    def one(task):
+        tid = task["id"]
+        try:
+            html = llm.extract_html(gen(build_prompt(task, pack_text), cwd=run_dir))
+            atomic_write(run_dir / f"{tid}.html", html.encode())
+            render_fn(run_dir / f"{tid}.html", run_dir / f"{tid}.png")
+            match_fn(run_dir / f"{tid}.png", root / task["slide"], run_dir / f"{tid}.jpg")
+        except Exception as e:  # one bad task must not sink the batch
+            with _log_lock, open(run_dir / "failures.jsonl", "a") as f:
+                f.write(json.dumps({"task": tid, "error": str(e)}) + "\n")
+
+    with ThreadPoolExecutor(workers) as ex:
+        list(ex.map(one, tasks))
+    return run
