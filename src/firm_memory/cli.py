@@ -2,6 +2,7 @@
 import argparse
 from pathlib import Path
 
+from . import generate, judge, page, proxy, report, tasks
 from .harvest import RateLimitedFetcher, default_user_agent, harvest
 from .reader import read_slides
 
@@ -16,8 +17,60 @@ def main(argv: list[str] | None = None) -> None:
     for s in (h, r):
         s.add_argument("--deals", type=int, default=None, help="only the newest N filings with board books")
         s.add_argument("--root", type=Path, default=Path("corpus"))
+    px = sub.add_parser("proxy", help="download each deal's proxy statement")
+    px.add_argument("--deals", type=int, default=None)
+    t = sub.add_parser("task", help="make or approve benchmark tasks").add_subparsers(dest="task_cmd", required=True)
+    tn = t.add_parser("new", help="make a task from a real slide and a proxy section")
+    tn.add_argument("--slide", type=Path, required=True)
+    tn.add_argument("--start", required=True)
+    tn.add_argument("--end", required=True)
+    ta = t.add_parser("approve", help="approve a task so its content scores count")
+    ta.add_argument("id")
+    b = sub.add_parser("bench", help="generate or judge a benchmark run").add_subparsers(dest="bench_cmd", required=True)
+    br = b.add_parser("run", help="generate a candidate slide for every task")
+    br.add_argument("--model", required=True)
+    br.add_argument("--pack", type=Path, default=None)
+    br.add_argument("--limit", type=int, default=None)
+    bj = b.add_parser("judge", help="score a run with the automatic judge")
+    bj.add_argument("run")
+    bj.add_argument("--judge", default="sonnet")
+    rp = sub.add_parser("report", help="print scores per model and judge agreement")
+    jp = sub.add_parser("judge", help="serve the blind human judging page")
+    jp.add_argument("--run", default=None, help="default: newest run")
+    jp.add_argument("--port", type=int, default=8765)
+    for s in (px, tn, ta, br, bj, rp, jp):
+        s.add_argument("--root", type=Path, default=Path("corpus"))
     a = p.parse_args(argv)
-    if a.cmd == "harvest":
+    if a.cmd == "proxy":
+        n = proxy.fetch_proxy(a.root, a.deals, RateLimitedFetcher(default_user_agent()))
+        print(f"{n} proxy statements saved")
+    elif a.cmd == "task":
+        if a.task_cmd == "new":
+            print(tasks.new_task(a.root, a.slide, a.start, a.end)["id"])
+        else:
+            tasks.approve(a.root, a.id)
+            print(f"approved {a.id}")
+    elif a.cmd == "bench":
+        if a.bench_cmd == "run":
+            print(generate.run_bench(a.root, a.model, a.pack, a.limit))
+        else:
+            print(f"{judge.judge_run(a.root, a.run, a.judge)} pairs judged")
+    elif a.cmd == "report":
+        print(report.format_table(report.summarise(a.root)))
+        for k, v in report.agreement(a.root).items():
+            print(f"{k}: {v}")
+    elif a.cmd == "judge":
+        run = a.run or max((d for d in (a.root / "bench/runs").iterdir() if d.is_dir()),
+                           key=lambda d: d.stat().st_mtime).name
+        srv = page.make_server(a.root, run, port=a.port)
+        print(f"judging {run} at http://127.0.0.1:{srv.server_address[1]} (Ctrl-C to stop)")
+        try:
+            srv.serve_forever()
+        except KeyboardInterrupt:
+            pass
+        finally:
+            srv.server_close()
+    elif a.cmd == "harvest":
         n = harvest(a.years, a.deals, a.root, RateLimitedFetcher(default_user_agent()))
         print(f"{n} exhibits downloaded into {a.root / 'edgar'}")
     else:

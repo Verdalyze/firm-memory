@@ -18,3 +18,20 @@ uv run firm-memory read --deals 1      # each slide becomes JSON next to its ima
 - `harvest` stays under the SEC's fair-access limit. It identifies itself as `firm-memory-research admin@example.com`; set `SEC_USER_AGENT` to use your own contact.
 - `read` runs `claude -p --model haiku` on each slide, using the Claude Code login already on the machine, so no API key is needed. Expect about $0.01 of usage per slide; one deal is often 100–300 slides.
 - Both commands skip work already done, so an interrupted run can simply be restarted.
+
+## Step 2: run the benchmark
+
+AI-made slides are scored against the real slides the banks filed. Tasks, rubrics, runs and judgements all stay in the git-ignored `corpus/`.
+
+```bash
+uv run firm-memory proxy --deals 5                      # download each deal's proxy statement (the facts)
+uv run firm-memory task new --slide corpus/edgar/<accession>/<slide>.json --start "<section start>" --end "<section end>"
+uv run firm-memory task approve <task-id>               # content scores only count for approved tasks
+uv run firm-memory bench run --model opus --pack my-pack.md --limit 5   # --pack and --limit are optional
+uv run firm-memory bench judge <run>                    # automatic judge (default sonnet; --judge to change)
+uv run firm-memory judge                                # blind human judging page for the newest run (--run, --port 8765)
+uv run firm-memory report                               # scores per model and judge agreement
+```
+
+- Review each new task's facts and rubric before `task approve`.
+- Every `claude` call is locked down to the Read tool only; the generating model never sees the real slide.
