@@ -7,6 +7,7 @@ from pathlib import Path
 from typing import Callable
 
 from .harvest import atomic_write
+from .llm import ask, extract_json
 
 FIELDS = {"title": str, "title_is_action_title": bool, "slide_type": str, "chart_types": list,
           "text": str, "layout": str, "footnotes": bool, "bank": (str, type(None))}
@@ -25,13 +26,7 @@ Reply with ONLY a JSON object with exactly these keys:
 
 def parse_slide_json(text: str) -> dict:
     """First {...} object in `text`, checked against FIELDS; ValueError if absent or malformed."""
-    start, end = text.find("{"), text.rfind("}")
-    if start < 0 or end < start:
-        raise ValueError("no JSON object in reply")
-    try:
-        data = json.loads(text[start:end + 1])
-    except json.JSONDecodeError as e:
-        raise ValueError(f"invalid JSON: {e}") from e
+    data = extract_json(text)
     for key, typ in FIELDS.items():
         if key not in data or not isinstance(data[key], typ):
             raise ValueError(f"missing or wrong type: {key}")
@@ -39,12 +34,7 @@ def parse_slide_json(text: str) -> dict:
 
 
 def claude_runner(image: Path) -> str:
-    # Slides are third-party content: only the Read tool, no MCP servers, none of the user's settings or hooks.
-    cmd = ["claude", "-p", PROMPT.format(name=image.name), "--model", "haiku",
-           "--tools", "Read", "--allowedTools", "Read", "--strict-mcp-config", "--setting-sources", "",
-           "--output-format", "json"]
-    r = subprocess.run(cmd, cwd=image.parent, capture_output=True, text=True, timeout=180)
-    return json.loads(r.stdout).get("result", "") if r.stdout.strip().startswith("{") else r.stdout + r.stderr
+    return ask(PROMPT.format(name=image.name), image.parent, "haiku", 180)
 
 
 def read_slides(root: Path, deals: int | None, workers: int = 4,

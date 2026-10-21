@@ -1,0 +1,38 @@
+"""Locked-down headless Claude (the user's own subscription) plus reply parsing."""
+import json
+import re
+import subprocess
+from pathlib import Path
+
+
+def lockdown_cmd(prompt: str, model: str) -> list[str]:
+    # Inputs are third-party content: only the Read tool, no MCP servers, none of the user's settings or hooks.
+    return ["claude", "-p", prompt, "--model", model,
+            "--tools", "Read", "--allowedTools", "Read", "--strict-mcp-config", "--setting-sources", "",
+            "--output-format", "json"]
+
+
+def ask(prompt: str, cwd: Path, model: str, timeout: int = 300) -> str:
+    """Run the prompt in `cwd`; return the `result` text (raw stdout+stderr if the CLI did not emit JSON)."""
+    r = subprocess.run(lockdown_cmd(prompt, model), cwd=cwd, capture_output=True, text=True, timeout=timeout)
+    return json.loads(r.stdout).get("result", "") if r.stdout.strip().startswith("{") else r.stdout + r.stderr
+
+
+def extract_json(text: str) -> dict:
+    """First `{` to last `}` parsed as JSON; ValueError if absent or invalid."""
+    start, end = text.find("{"), text.rfind("}")
+    if start < 0 or end < start:
+        raise ValueError("no JSON object in reply")
+    try:
+        return json.loads(text[start:end + 1])
+    except json.JSONDecodeError as e:
+        raise ValueError(f"invalid JSON: {e}") from e
+
+
+def extract_html(text: str) -> str:
+    """From the first <!DOCTYPE or <html to the last </html>, case-insensitive; ValueError if absent."""
+    start = re.search(r"<!doctype|<html", text, re.I)
+    end = text.lower().rfind("</html>")
+    if not start or end < start.start():
+        raise ValueError("no HTML document in reply")
+    return text[start.start():end + len("</html>")]
