@@ -107,3 +107,17 @@ def test_two_judges_not_pooled_and_truncated_line(tmp_path):
     rows = report.summarise(tmp_path)
     assert [(r["judge"], r["tasks"], r["self_preference"]) for r in rows] == [("m1", 1, True), ("x", 1, False)]
     assert rows[0]["wins"] == 1 and rows[1]["losses"] == 1
+
+
+def test_summarise_skips_single_order_pair(tmp_path):
+    run, d = _mk_run(tmp_path)
+    _jl(d / "judgements.jsonl", [_pair(run, "t1", "j", "CR", "better")])
+    assert report.summarise(tmp_path)[0]["tasks"] == 0
+
+
+def test_agreement_keeps_last_duplicate_human_line(tmp_path):
+    run, d = _mk_run(tmp_path)
+    _jl(d / "judgements.jsonl", [_pair(run, "t1", "j", "CR", "better"), _pair(run, "t1", "j", "RC", "better")])
+    h = lambda v: {"rater": "a", "run": run, "task": "t1", "kind": "pair", "order": "CR", "result": {"verdict": v}, "at": "x"}
+    _jl(tmp_path / "bench" / "human.jsonl", [h("worse"), h("better")])  # re-answered after a reload
+    assert report.agreement(tmp_path)["judge_vs_human"]["j|a"] == {"agreement": 1.0, "n": 1}

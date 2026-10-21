@@ -125,3 +125,18 @@ def test_ask_errors_do_not_sink_batch(tmp_path):
         assert judge.judge_run(tmp_path, "r1", ask=flaky, tasks=[TASK]) == 5
         assert "ai" not in {l["kind"] for l in lines(run)}
         assert (run / "judge_failures.jsonl").read_text().count("\n") == 2
+
+
+def test_unknown_flaw_categories_dropped(tmp_path):
+    run = make_root(tmp_path)
+    reply = '{"flaws": [{"category": "Cluttered Layout", "note": "a"}, {"category": "Ugly", "note": "b"}]}'
+    ask = lambda prompt, cwd, model, timeout=300: reply if "design flaws" in prompt else fake(prompt, cwd, model)
+    judge.judge_run(tmp_path, "r1", "sonnet", ask=ask, tasks=[TASK])
+    fl = [l for l in lines(run) if l["kind"] == "flaws"]
+    assert fl and all([f["category"] for f in l["result"]["flaws"]] == ["Cluttered Layout"] for l in fl)
+
+
+def test_missing_candidate_gets_no_jobs(tmp_path):
+    run = make_root(tmp_path)
+    (run / "t1.jpg").unlink()
+    assert judge.jobs(TASK, run) == []

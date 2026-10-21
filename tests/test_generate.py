@@ -25,7 +25,7 @@ def _bench(tmp_path, gen, tasks):
     (tmp_path / "bench" / "tasks").mkdir(parents=True)
     w = lambda *a: a[1].write_bytes(b"x")
     return run_bench(tmp_path, "m", None, gen=gen, render_fn=w, match_fn=lambda p, r, o: o.write_bytes(b"j"),
-                     load=lambda root: tasks)
+                     load=lambda root: tasks, size_fn=lambda real: (1280, 960))
 
 
 def test_run_bench_writes_run_json_and_outputs(tmp_path):
@@ -55,3 +55,32 @@ def test_parse_sips_size():
     from firm_memory.generate import parse_sips_size
     out = "/x/1.jpg\n  pixelWidth: 1280\n  pixelHeight: 720\n"
     assert parse_sips_size(out) == (1280, 720)
+
+
+def test_candidate_rendered_at_real_aspect_ratio(tmp_path):
+    prompts, sizes = [], []
+    (tmp_path / "bench" / "tasks").mkdir(parents=True)
+
+    def render_fn(html, png, size):
+        sizes.append(size)
+        png.write_bytes(b"x")
+
+    run_bench(tmp_path, "m", None, gen=lambda prompt, cwd: prompts.append(prompt) or HTML, render_fn=render_fn,
+              match_fn=lambda p, r, o: o.write_bytes(b"j"), load=lambda root: [TASK], size_fn=lambda real: (1280, 960))
+    assert sizes == [(1600, 1200)]
+    assert "1600x1200" in prompts[0] and "1600x900" not in prompts[0] and "16:9" not in prompts[0]
+
+
+def test_build_prompt_size_param():
+    assert "1600x900" in build_prompt(TASK, None)
+    assert "1600x1200" in build_prompt(TASK, None, size=(1600, 1200))
+
+
+def test_default_gen_runs_without_tools(tmp_path, monkeypatch):
+    from firm_memory import llm
+    seen = {}
+    monkeypatch.setattr(llm, "ask", lambda prompt, cwd, model, **kw: seen.update(kw) or HTML)
+    (tmp_path / "bench" / "tasks").mkdir(parents=True)
+    run_bench(tmp_path, "m", None, render_fn=lambda h, p, s: p.write_bytes(b"x"),
+              match_fn=lambda p, r, o: o.write_bytes(b"j"), load=lambda root: [TASK], size_fn=lambda real: (1600, 900))
+    assert seen["tools"] == ""

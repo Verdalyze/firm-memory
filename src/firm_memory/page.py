@@ -5,8 +5,9 @@ import threading
 import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
+from urllib.parse import parse_qs, urlsplit
 
-from . import judge
+from . import judge, report
 
 _lock = threading.Lock()
 
@@ -17,6 +18,8 @@ def items(root: Path, run: str, seed: int) -> list[dict]:
     out = []
     for tid in json.loads((run_dir / "run.json").read_text())["tasks"]:
         cand = run_dir / f"{tid}.jpg"
+        if not cand.exists():  # generation failed
+            continue
         real = root / json.loads((root / f"bench/tasks/{tid}.json").read_text())["slide"]
         order = rng.choice(["CR", "RC"])
         a, b = (cand, real) if order == "CR" else (real, cand)
@@ -51,8 +54,12 @@ def make_server(root: Path, run: str, port: int = 8765, seed: int | None = None)
         def do_GET(self):
             if self.path == "/":
                 return self.send(200, PAGE.encode(), "text/html; charset=utf-8")
-            if self.path == "/items":
-                return self.send(200, json.dumps([{"id": i["id"], "kind": i["kind"]} for i in its]).encode(), "application/json")
+            if self.path == "/items" or self.path.startswith("/items?"):
+                rater = parse_qs(urlsplit(self.path).query).get("rater", [""])[0]
+                done = {(l["task"], l["kind"], l.get("order") or l.get("subject"))
+                        for l in report.human_lines(root) if l["rater"] == rater and l["run"] == run}
+                left = [i for i in its if (i["task"], i["kind"], i.get("order") or i.get("subject")) not in done]
+                return self.send(200, json.dumps([{"id": i["id"], "kind": i["kind"]} for i in left]).encode(), "application/json")
             parts = self.path.split("/")
             if len(parts) == 4 and parts[1] == "img" and parts[2].isdigit() and int(parts[2]) < len(its):
                 path = its[int(parts[2])].get(parts[3]) if parts[3] in ("A", "B", "S") else None
@@ -83,9 +90,9 @@ PAGE = """<!doctype html><meta charset=utf-8><title>Judge slides</title>
 .row{display:flex;gap:1em}.row div{flex:1}button{font-size:1em;margin:.5em .5em 0 0;padding:.4em 1em}textarea{width:100%}</style>
 <div id=app></div><script>
 const app=document.getElementById('app');let items=[],n=0,rater='';
-const post=(id,answer)=>fetch('/answer',{method:'POST',body:JSON.stringify({rater,id,answer})}).then(()=>{n++;show()});
+const post=(id,answer)=>{app.querySelectorAll('button').forEach(b=>b.disabled=true);return fetch('/answer',{method:'POST',body:JSON.stringify({rater,id,answer})}).then(()=>{n++;show()})};
 function start(){app.innerHTML='<p>Your name: <input id=name> <button id=go>Start</button></p>';
- go.onclick=async()=>{rater=name.value.trim();if(!rater)return;items=await (await fetch('/items')).json();show()}}
+ go.onclick=async()=>{rater=name.value.trim();if(!rater)return;items=await (await fetch('/items?rater='+encodeURIComponent(rater))).json();show()}}
 function show(){if(n>=items.length){app.textContent='All done, thank you.';return}
  const it=items[n],h='<p>'+(n+1)+' / '+items.length+'</p>';
  if(it.kind=='pair'){app.innerHTML=h+'<p>Which slide is better?</p><div class=row><div>A<img src=/img/'+it.id+'/A></div><div>B<img src=/img/'+it.id+'/B></div></div>'+

@@ -35,3 +35,10 @@ def test_extract_html_raises():
         extract_html("<html>never closed")
     with pytest.raises(ValueError):
         extract_html("just prose")
+
+
+def test_lockdown_cmd_no_tools():
+    cmd = lockdown_cmd("hi", "haiku", tools="")
+    assert cmd[cmd.index("--tools") + 1] == ""
+    assert "--allowedTools" not in cmd
+    assert "--strict-mcp-config" in cmd and cmd[cmd.index("--setting-sources") + 1] == ""

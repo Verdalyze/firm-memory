@@ -86,7 +86,7 @@ def fetch_proxy(root: Path, deals: int | None, fetch: Callable[[str], bytes]) ->
                 if not found:
                     continue
                 url, body, form = found
-        except OSError as e:  # HTTP/network error for one deal must not stop the batch
+        except (OSError, ValueError) as e:  # HTTP/network error or bad submissions JSON for one deal must not stop the batch
             print(f"proxy: {acc}: {e}", file=sys.stderr)
             continue
         folder.mkdir(parents=True, exist_ok=True)
