@@ -35,3 +35,10 @@ uv run firm-memory report                               # scores per model and j
 
 - Review each new task's facts and rubric before `task approve`.
 - Every `claude` call is locked down to the Read tool only; the generating model never sees the real slide.
+
+## Step 3: build the benchmark pack
+Learn a cross-bank house standard from the read slides, leaving out every benchmark deal's company:
+
+    uv run firm-memory pack build --name v1 [--model opus]
+
+It writes `corpus/packs/v1.md` (the pack) and `v1.json` (provenance), and removes any line that names a bank. Use it with `bench run --pack corpus/packs/v1.md`.
