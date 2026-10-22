@@ -2,6 +2,7 @@
 import json
 import re
 import subprocess
+import time
 from pathlib import Path
 
 
@@ -14,7 +15,15 @@ def lockdown_cmd(prompt: str, model: str, tools: str = "Read") -> list[str]:
 
 def ask(prompt: str, cwd: Path, model: str, timeout: int = 300, tools: str = "Read") -> str:
     """Run the prompt in `cwd`; return the `result` text (raw stdout+stderr if the CLI did not emit JSON)."""
-    r = subprocess.run(lockdown_cmd(prompt, model, tools), cwd=cwd, capture_output=True, text=True, timeout=timeout)
+    for attempt in range(4):  # the claude binary can vanish for seconds while it auto-updates
+        try:
+            r = subprocess.run(lockdown_cmd(prompt, model, tools), cwd=cwd, capture_output=True, text=True,
+                               timeout=timeout)
+            break
+        except OSError:  # FileNotFoundError, ENOEXEC, ETXTBSY mid-update
+            if attempt == 3:
+                raise
+            time.sleep(15)
     return json.loads(r.stdout).get("result", "") if r.stdout.strip().startswith("{") else r.stdout + r.stderr
 
 
