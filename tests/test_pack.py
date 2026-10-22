@@ -71,6 +71,38 @@ def test_scrub_word_boundary():
     assert clean.splitlines() == ["Citizens agree", "fine"] and len(removed) == 4
 
 
+def test_scrub_variants():
+    names = ["JP Morgan", "J.P.Morgan", "Merrill Lynch", "Merrill", "Perella", "Houlihan", "Allen & Co", "Evercore ISI", "BofA Securities", "Houlihan  Lokey"]
+    text = "\n".join(f"{n} did it" for n in names) + "\nfine"
+    clean, removed = pack.scrub(text, list(pack.BANKS))
+    assert clean == "fine" and len(removed) == len(names)
+
+
+def test_build_pack_rejects_split_bank_name(tmp_path):
+    make_corpus(tmp_path, decks())
+    ask, _ = fake_ask([f"rule {i}" for i in range(44)] + ["led by Morgan", "Stanley again"])
+    with pytest.raises(ValueError, match="bank"):
+        pack.build_pack(tmp_path, "p3", ask=ask)
+    assert not (tmp_path / "packs/p3.md").exists()
+
+
+def test_missing_task_accession_raises(tmp_path):
+    make_corpus(tmp_path, decks())
+    (tmp_path / "bench/tasks").mkdir(parents=True)
+    (tmp_path / "bench/tasks/t1.json").write_text(json.dumps({"id": "t1", "accession": "NOPE"}))
+    with pytest.raises(ValueError, match="NOPE"):
+        pack.excluded_ciks(tmp_path)
+
+
+def test_bank_counts_normalised(tmp_path):
+    ds = decks()
+    ds[0]["bank"], ds[1]["bank"], ds[2]["bank"] = "Lazard", "LAZARD Ltd", "Lazard and Evercore Securities"
+    make_corpus(tmp_path, ds)
+    st = pack.stats(pack.train_slides(tmp_path, set()))
+    assert st["by_type"]["dcf"]["banks"] == 2 and st["n_banks"] == 2
+    assert {"Lazard", "Evercore Securities"} <= set(st["banks"])
+
+
 def fake_ask(lines):
     seen = {}
 

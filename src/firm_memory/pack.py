@@ -14,7 +14,7 @@ from . import llm, tasks
 from .harvest import atomic_write
 
 BANKS = (
-    "Goldman Sachs", "Goldman", "Morgan Stanley", "J.P. Morgan", "JPMorgan", "JPM", "Centerview", "Moelis", "Lazard",
+    "Goldman Sachs", "Goldman", "JP Morgan", "Merrill Lynch", "Merrill", "Perella", "Houlihan", "Allen & Co", "Evercore ISI", "BofA Securities", "Morgan Stanley", "J.P. Morgan", "JPMorgan", "JPM", "Centerview", "Moelis", "Lazard",
     "Evercore", "PJT", "Perella Weinberg", "Rothschild", "Citigroup", "Citi", "Bank of America", "BofA", "Barclays",
     "UBS", "Jefferies", "Guggenheim", "Houlihan Lokey", "Qatalyst", "Allen & Company", "RBC", "Wells Fargo",
     "Deutsche Bank", "Credit Suisse", "Leerink", "CIBC", "Raymond James", "Piper Sandler", "William Blair", "Truist",
@@ -22,6 +22,8 @@ BANKS = (
     "BNP Paribas", "Santander",
 )
 BOILERPLATE = {"cover", "disclaimer", "section divider", "agenda"}
+ANALYTICAL = ("football field", "trading comps", "precedent transactions", "dcf", "premia paid", "valuation summary",
+              "share price performance", "transaction overview", "situation overview", "process timeline")
 
 PACK_PROMPT = """You are writing a house standard for investment-bank board presentations, learned across many banks.
 Statistics over {n_slides} slides from {n_banks} banks (JSON):
@@ -44,7 +46,12 @@ Reply with the Markdown pack only."""
 
 def excluded_ciks(root: Path) -> set[str]:
     rows = {r["accession"]: r["cik"] for r in map(json.loads, (Path(root) / "edgar/manifest.jsonl").read_text().splitlines())}
-    return {rows[t["accession"]] for t in tasks.load_tasks(root) if t["accession"] in rows}
+    out = set()
+    for t in tasks.load_tasks(root):
+        if t["accession"] not in rows:
+            raise ValueError(f"task {t['id']}: accession {t['accession']} not in manifest; cannot exclude its company")
+        out.add(rows[t["accession"]])
+    return out
 
 
 def train_slides(root: Path, exclude: set[str]) -> list[tuple[Path, dict]]:
@@ -60,6 +67,21 @@ def train_slides(root: Path, exclude: set[str]) -> list[tuple[Path, dict]]:
     return sorted(out, key=lambda s: str(s[0]))
 
 
+def _split_banks(raw: str | None) -> list[str]:
+    return [b.strip() for b in re.split(r"[,;/]|\band\b", raw or "", flags=re.I) if b.strip()]
+
+
+def _norm_bank(name: str) -> str:
+    name = name.lower().strip()
+    while (n := re.sub(r"[\s,.]*(ltd|llc|inc|securities|& co)\.?$", "", name)) != name:
+        name = n
+    return name
+
+
+def _banks(d: dict) -> set[str]:
+    return {_norm_bank(b) for b in _split_banks(d.get("bank"))}
+
+
 def _load(slides):
     for path, row in slides:
         d = json.loads(path.read_text())
@@ -68,23 +90,23 @@ def _load(slides):
 
 
 def stats(slides: list[tuple[Path, dict]]) -> dict:
-    by, pos, banks = defaultdict(list), defaultdict(list), set()
+    by, pos, banks, norm = defaultdict(list), defaultdict(list), set(), set()
     for path, row, d in _load(slides):
         by[d["slide_type"]].append(d)
         names = [Path(i).stem for i in row["images"]]
         pos[d["slide_type"]].append(names.index(path.stem) / len(names))
-        if d["bank"]:
-            banks.add(d["bank"])
+        banks.update(_split_banks(d.get("bank")))
+        norm.update(_banks(d))
     by_type = {}
     for typ, ds in by.items():
         charts = Counter(c for d in ds for c in d["chart_types"])
         by_type[typ] = {
-            "count": len(ds), "banks": len({d["bank"] for d in ds if d["bank"]}),
+            "count": len(ds), "banks": len(set().union(*map(_banks, ds))),
             "action_title_share": sum(d["title_is_action_title"] for d in ds) / len(ds),
             "footnote_share": sum(d["footnotes"] for d in ds) / len(ds),
             "chart_types": dict(charts), "median_words": statistics.median(len(d["text"].split()) for d in ds)}
     story = sorted((t for t in by if len(by[t]) >= 3), key=lambda t: statistics.median(pos[t]))
-    return {"slides": sum(len(v) for v in by.values()), "banks": sorted(banks), "by_type": by_type, "storyline": story}
+    return {"slides": sum(len(v) for v in by.values()), "banks": sorted(banks), "n_banks": len(norm), "by_type": by_type, "storyline": story}
 
 
 def _round_robin(items: list, key: Callable, rng: random.Random) -> list:
@@ -109,15 +131,22 @@ def sample(slides, per_type: int = 6, images: int = 12, seed: int = 0) -> tuple[
     texts, pool = [], []
     for typ in sorted(top):
         mine = [x for x in loaded if x[2]["slide_type"] == typ]
-        for _, _, d in _round_robin(mine, lambda x: x[2]["bank"], rng)[:per_type]:
+        for _, _, d in _round_robin(mine, lambda x: min(_banks(x[2]), default=""), rng)[:per_type]:
             texts.append({"title": d["title"], "slide_type": typ, "layout": d["layout"], "text": d["text"][:1200]})
-        pool += mine
+        if any(a in typ for a in ANALYTICAL):
+            pool += mine
     pool = [(_image(p), r, d) for p, r, d in pool if _image(p)]
-    return texts, [i for i, _, _ in _round_robin(pool, lambda x: x[2]["bank"], rng)[:images]]
+    return texts, [i for i, _, _ in _round_robin(pool, lambda x: min(_banks(x[2]), default=""), rng)[:images]]
+
+
+def _rx(banks: list[str]) -> re.Pattern:
+    def pat(b):  # spaces may be absent or repeated; dots optional (J.P. / JP)
+        return "".join(r"\s*" if c == " " else r"\.?" if c == "." else re.escape(c) for c in b)
+    return re.compile("|".join(rf"(?<!\w){pat(b)}(?!\w)" for b in banks), re.I)
 
 
 def scrub(text: str, banks: list[str]) -> tuple[str, list[str]]:
-    rx = re.compile("|".join(rf"(?<!\w){re.escape(b)}(?!\w)" for b in banks), re.I)
+    rx = _rx(banks)
     keep, removed = [], []
     for line in text.splitlines():
         (removed if rx.search(line) else keep).append(line)
@@ -134,18 +163,21 @@ def build_pack(root: Path, name: str, model: str = "opus", ask: Callable | None 
     with tempfile.TemporaryDirectory() as tmp:
         for i, img in enumerate(images, 1):
             shutil.copy(img, Path(tmp) / f"s{i:02d}{img.suffix}")
-        prompt = PACK_PROMPT.format(n_slides=st["slides"], n_banks=len(st["banks"]), n_images=len(images),
+        prompt = PACK_PROMPT.format(n_slides=st["slides"], n_banks=st["n_banks"], n_images=len(images),
                                     stats=json.dumps(st, indent=1), samples=json.dumps(texts, indent=1))
         reply = ask(prompt, cwd=Path(tmp))
     reply = re.sub(r"\A\s*```\w*\n|\n```\s*\Z", "", reply.strip())
-    clean, removed = scrub(reply, [*BANKS, *st["banks"]])
+    names = [*BANKS, *st["banks"]]
+    clean, removed = scrub(reply, names)
+    if _rx(names).search(re.sub(r"\s+", " ", clean)):  # a name split across lines
+        raise ValueError("bank name survived scrubbing")
     if len(clean.splitlines()) < 40:
         raise ValueError(f"pack too short ({len(clean.splitlines())} lines)")
     out = root / "packs"
     out.mkdir(parents=True, exist_ok=True)
     meta = {"name": name, "model": model, "date": date.today().isoformat(),
             "train_accessions": sorted({r["accession"] for _, r in slides}), "excluded_ciks": sorted(ex),
-            "banks_count": len(st["banks"]), "removed_lines": removed, "stats": st}
-    atomic_write(out / f"{name}.json", json.dumps(meta, indent=1).encode())
+            "banks_count": st["n_banks"], "removed_lines": removed, "stats": st}
     atomic_write(out / f"{name}.md", (clean + "\n").encode())
+    atomic_write(out / f"{name}.json", json.dumps(meta, indent=1).encode())
     return out / f"{name}.md"
