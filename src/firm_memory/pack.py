@@ -67,8 +67,12 @@ def train_slides(root: Path, exclude: set[str]) -> list[tuple[Path, dict]]:
     return sorted(out, key=lambda s: str(s[0]))
 
 
+JUNK = {"n/a", "none", "unknown", "null", "ltd", "llc", "inc", "co", "securities", "plc"}
+
+
 def _split_banks(raw: str | None) -> list[str]:
-    return [b.strip() for b in re.split(r"[,;/]|\band\b", raw or "", flags=re.I) if b.strip()]
+    parts = (b.strip() for b in re.split(r"[,;]|\band\b", raw or "", flags=re.I))
+    return [b for b in parts if len(b) >= 3 and _norm_bank(b) not in JUNK and _norm_bank(b)]
 
 
 def _norm_bank(name: str) -> str:
