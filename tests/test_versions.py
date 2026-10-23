@@ -81,3 +81,48 @@ def test_edits_for_groups_by_deliverable():
           ver("/m/Pine.pptx", s("solo"))]
     edits = edits_for("M", vs)
     assert [(e["deliverable"], e["before"], e["after"]) for e in edits] == [("oak", "one", "two"), ("oak", "two", "three")]
+
+
+def _same(a, b):
+    return diff_versions(ver("a", a), ver("b", b), "M", "d")
+
+
+def test_same_text_runs_with_different_fonts_are_not_edits():
+    runs = [run("2024", size=28), run("body"), run("2024", size=12)]
+    s = lambda: slide(1, "T", runs=[dict(r) for r in runs])  # noqa: E731
+    assert _same([s()], [s()]) == []
+
+
+def test_run_pairing_is_positional():
+    a = slide(1, "T", runs=[run("x", size=28), run("y"), run("2024", size=12)])
+    b = slide(1, "T", runs=[run("x", size=20), run("y"), run("2024", size=12)])
+    assert [(e["kind"], e["before"], e["after"]) for e in _same([a], [b])] == [("font", "size=28", "size=20")]
+
+
+def test_duplicate_shape_names_are_not_edits():
+    mk = lambda: slide(1, "T", shapes=[box(0, 0), box(5000000, 0)])  # noqa: E731
+    assert _same([mk()], [mk()]) == []
+    moved = slide(1, "T", shapes=[box(0, 0), box(6000000, 0)])
+    assert [e["kind"] for e in _same([mk()], [moved])] == ["shape"]
+
+
+def test_align_prefers_exact_then_best_title():
+    old = [slide(1, "Revenue 2024", ["a"]), slide(2, "Revenue 2025", ["b"])]
+    assert align(old, [slide(1, "Revenue 2025", ["b"])]) == [(2, 1), (1, None)]
+    old = [slide(1, "Revenue overview 2024", ["a"]), slide(2, "Revenue overview 2025x", ["b"])]
+    assert (2, 1) in align(old, [slide(1, "Revenue overview 2025", ["z"])])
+
+
+def test_edits_carry_from_slide():
+    old = [slide(1, "Gone", ["g"]), slide(2, "Stay", ["old"])]
+    new = [slide(1, "Stay", ["new"]), slide(2, "Fresh", ["f"])]
+    by = {(e["kind"], e["slide"]): e["from_slide"] for e in _same(old, new)}
+    assert by[("text", 1)] == 2 and by[("slide_added", 2)] is None and by[("slide_removed", 1)] == 1
+
+
+def test_deliverable_key_dotted_versions_autosave_initials():
+    names = ["Oak v1.2.pptx", "Oak v1.3.pptx", "Oak v2 (Autosaved).pptx", "Oak v1.pptx", "Oak_JD.pptx", "Oak-JD.pptx"]
+    assert {deliverable_key(n) for n in names} == {"oak"}
+    assert deliverable_key("project_oak.pptx") == "project oak"
+    a, b = ver("/m/d v1.2.pptx", []), ver("/m/d v1.10.pptx", [])
+    assert version_order([b, a]) == [a, b]

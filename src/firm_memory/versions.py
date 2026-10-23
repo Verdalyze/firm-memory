@@ -6,23 +6,26 @@ import re
 from difflib import SequenceMatcher
 from pathlib import PurePath
 
-_MARK = (r"v\d+|rev\s?\d*|final|draft|\(\d+\)|-?\s*copy"
+_MARK = (r"v\d+(?:\.\d+)*|\(autosaved\)|autosaved|rev\s?\d*|final|draft|\(\d+\)|-?\s*copy"
          r"|\d{4}-\d{2}-\d{2}|\d{8}|\d{1,2}\.\d{1,2}\.\d{2,4}")
 _MARKER_RE = re.compile(rf"(?<![a-z0-9])(?:{_MARK})(?![a-z0-9])")
-_NUMBER_RE = re.compile(r"(?<![a-z0-9])(?:v|rev\s?)(\d+)(?![a-z0-9])|\((\d+)\)")
+_NUMBER_RE = re.compile(r"(?<![a-z0-9])(?:v|rev\s?)(\d+(?:\.\d+)*)(?![a-z0-9])|\((\d+)\)")
 SLIDE_W, SLIDE_H = 12192000, 6858000
 
 
 def deliverable_key(filename: str) -> str:
-    name = PurePath(filename).stem.lower().replace("_", " ")
+    stem = PurePath(filename).stem
+    if stem != stem.upper() and re.sub(r"[_-][A-Z]{2,3}$", "", stem).strip():  # initials as written, e.g. Oak_JD
+        stem = re.sub(r"[_-][A-Z]{2,3}$", "", stem)
+    name = stem.lower().replace("_", " ")
     name = _MARKER_RE.sub("\0", name)
     name = re.sub(r"\0(?:[\s-]+[a-z]{2,3})?(?=$)", "\0", name)  # trailing initials after a marker
     return re.sub(r"[\s\-\0]+", " ", name.replace("\0", " ")).strip()
 
 
-def _marker(v) -> int | None:
+def _marker(v) -> tuple | None:
     m = _NUMBER_RE.search(PurePath(v["path"]).stem.lower().replace("_", " "))
-    return int(m.group(1) or m.group(2)) if m else None
+    return tuple(int(x) for x in (m.group(1) or m.group(2)).split(".")) if m else None
 
 
 def version_order(versions: list) -> list:
@@ -41,17 +44,19 @@ def align(old: list, new: list) -> list:
     """Pairs (old_index, new_index); unmatched are (i, None) removed / (None, j) added."""
     matched: dict[int, int] = {}  # new position -> old position
     used: set[int] = set()
-    passes = [lambda o, n: o["title"] and _sim(o["title"], n["title"]) >= 0.8,
-              lambda o, n: _sim(o["text"], n["text"]) >= 0.6,
-              lambda o, n: o["index"] == n["index"]]
-    for ok in passes:
+    eq = lambda a, b: float(bool(a) and a == b)
+    passes = [(lambda o, n: eq(o["title"], n["title"]), 1.0),
+              (lambda o, n: _sim(o["title"], n["title"]) if o["title"] else 0.0, 0.8),
+              (lambda o, n: _sim(o["text"], n["text"]), 0.6),
+              (lambda o, n: float(o["index"] == n["index"]), 1.0)]
+    for score, floor in passes:
         for j, n in enumerate(new):
             if j in matched:
                 continue
-            for i, o in enumerate(old):
-                if i not in used and ok(o, n):
-                    matched[j], _ = i, used.add(i)
-                    break
+            best = max(((score(o, n), -i) for i, o in enumerate(old) if i not in used), default=(0, 0))
+            if best[0] >= floor:
+                matched[j] = -best[1]
+                used.add(-best[1])
     pairs = [(old[matched[j]]["index"], n["index"]) if j in matched else (None, n["index"])
              for j, n in enumerate(new)]
     return pairs + [(o["index"], None) for i, o in enumerate(old) if i not in used]
@@ -83,19 +88,22 @@ def _slide_edits(o: dict, n: dict) -> list:
         out.append(("title", o["title"], n["title"]))
     if _body(o) != _body(n):
         out.append(("text", _body(o), _body(n)))
-    old_runs = {r["text"]: r for r in o["runs"]}
-    for r in n["runs"]:
-        p = old_runs.get(r["text"])
-        if not p:
+    ot, nt = [r["text"] for r in o["runs"]], [r["text"] for r in n["runs"]]
+    for tag, i1, i2, j1, _ in SequenceMatcher(None, ot, nt, autojunk=False).get_opcodes():
+        if tag != "equal":
             continue
-        for attr in ("size", "bold", "font"):
-            if p[attr] != r[attr]:
-                out.append(("font", f"{attr}={p[attr]}", f"{attr}={r[attr]}"))
-        if p["color"] != r["color"]:
-            out.append(("color", p["color"], r["color"]))
-    old_shapes = {s["name"]: s for s in o["shapes"]}
-    for s in n["shapes"]:
-        p = old_shapes.get(s["name"])
+        for k in range(i2 - i1):
+            p, r = o["runs"][i1 + k], n["runs"][j1 + k]
+            for attr in ("size", "bold", "font"):
+                if p[attr] != r[attr]:
+                    out.append(("font", f"{attr}={p[attr]}", f"{attr}={r[attr]}"))
+            if p["color"] != r["color"]:
+                out.append(("color", p["color"], r["color"]))
+    key = lambda shapes: [(s["name"], sum(1 for t in shapes[:k] if t["name"] == s["name"]))
+                          for k, s in enumerate(shapes)]  # (name, occurrence): duplicate names stay distinct
+    old_shapes = dict(zip(key(o["shapes"]), o["shapes"]))
+    for k, s in zip(key(n["shapes"]), n["shapes"]):
+        p = old_shapes.get(k)
         if p and any(abs(p[k] - s[k]) > tol for k, tol in
                      (("x", SLIDE_W * .01), ("w", SLIDE_W * .01), ("y", SLIDE_H * .01), ("h", SLIDE_H * .01))):
             out.append(("shape", _box(p), _box(s)))
@@ -123,7 +131,7 @@ def diff_versions(old: dict, new: dict, matter: str, deliverable: str) -> list:
             found = [("slide_removed", olds[i]["title"], None)]
         else:
             found = _slide_edits(olds[i], news[j]) + ([("slide_moved", str(i), str(j))] if j in moved else [])
-        edits += [{**who, "slide": i if j is None else j, "kind": k, "before": b, "after": a} for k, b, a in found]
+        edits += [{**who, "slide": i if j is None else j, "from_slide": i, "kind": k, "before": b, "after": a} for k, b, a in found]
     return edits
 
 
