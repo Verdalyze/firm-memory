@@ -49,7 +49,7 @@ def ingest(folder: Path, firm: str, store: Path | None = None, roles: dict | Non
             groups[deliverable_key(PurePath(v["path"]).name)].append(v)
         for key, g in groups.items():
             g = version_order(g)
-            finals[key] = g[-1]
+            finals[(matter, key)] = g[-1]  # a matter is a hard boundary
             for v in g:
                 deliverables.append({"matter": matter, "deliverable": key, "version": v["path"],
                                      "final": v is g[-1], "slides": len(v["slides"]), "props": v["props"]})

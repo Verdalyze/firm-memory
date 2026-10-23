@@ -72,3 +72,15 @@ def test_recency_half_life():
     r = graded([ed("color", d="2025-12-01"), ed("color", d=None, deliv="z")])
     assert abs(r[0]["factors"]["recency"] - 0.5) < 1e-9
     assert r[1]["factors"]["recency"] == 1.0
+
+
+def test_finals_never_cross_matters():
+    from datetime import date
+    from firm_memory.grade import grade_edits
+    final = lambda text: {"path": "x", "props": {}, "comments": [],
+                          "slides": [{"index": 1, "title": "", "text": text}]}
+    edit = {"matter": "alpha", "deliverable": "deck", "from_version": "a1", "to_version": "a2", "slide": 1,
+            "kind": "text", "before": "old words", "after": "new words", "author": "p", "date": None}
+    finals = {("alpha", "deck"): final("something else"), ("beta", "deck"): final("new words")}
+    (g,) = grade_edits([edit], {}, finals, {}, date(2026, 12, 19))
+    assert g["factors"]["survived"] == 0.3  # alpha's own final dropped it; beta's must not count
