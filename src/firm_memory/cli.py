@@ -3,7 +3,7 @@ import argparse
 import json
 from pathlib import Path
 
-from . import generate, judge, pack, page, proxy, report, tasks
+from . import generate, ingest as ingest_mod, judge, pack, page, proxy, report, tasks
 from .harvest import RateLimitedFetcher, default_user_agent, harvest
 from .reader import read_slides
 
@@ -45,7 +45,20 @@ def main(argv: list[str] | None = None) -> None:
     jp.add_argument("--port", type=int, default=8765)
     for s in (px, tn, ta, br, bj, rp, jp, pb):
         s.add_argument("--root", type=Path, default=Path("corpus"))
+    ig = sub.add_parser("ingest", help="learn from a local folder of .pptx deliverables (local only)")
+    ig.add_argument("folder", type=Path)
+    ig.add_argument("--firm", required=True)
+    ig.add_argument("--roles", type=Path, default=None, help="JSON file mapping person name to role")
+    ig.add_argument("--store", type=Path, default=None)
     a = p.parse_args(argv)
+    if a.cmd == "ingest":
+        roles = json.loads(a.roles.read_text()) if a.roles else None
+        s = ingest_mod.ingest(a.folder, a.firm, a.store, roles)
+        print(f"{s['files']} files, {s['deliverables']} deliverables, {s['versions']} versions, "
+              f"{s['edits']} edits, {s['comments']} comments")
+        for pat, n, g in s["top_patterns"]:
+            print(f"{n:4d}  {g:.3f}  {pat}")
+        return
     if a.cmd == "proxy":
         n = proxy.fetch_proxy(a.root, a.deals, RateLimitedFetcher(default_user_agent()))
         print(f"{n} proxy statements saved")

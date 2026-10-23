@@ -1,0 +1,76 @@
+import json
+import socket
+from pathlib import Path
+
+import pytest
+
+from firm_memory import cli, ingest as ing
+from pptxfix import make_pptx
+
+SECRET = "Zorblax Holdings"
+
+
+def _slide(title, body):
+    return {"title": title, "body": body}
+
+
+def _tree(root: Path):
+    a = root / "Oak"
+    a.mkdir(parents=True)
+    p = lambda i: {"creator": "Ann", "last_modified_by": "Pat", "modified": f"2026-1{i}-01T10:00:00Z"}
+    make_pptx(a / "Oak Deck v1.pptx", [_slide("Overview", ["Revenue grew 5 percent"]), _slide("Old", ["gone"])],
+              p(0), comments=[{"slide": 1, "author": "Pat", "text": "tighten this", "date": "2026-10-02T00:00:00Z"}])
+    make_pptx(a / "Oak Deck v2.pptx", [_slide("Overview", [f"{SECRET} revenue rose"])], p(1))
+    make_pptx(a / "Oak Deck v3.pptx", [_slide("Overview", [f"{SECRET} revenue rose"]), _slide("New", ["extra"])], p(2))
+    (root / "Other").mkdir()
+    make_pptx(root / "Other" / "Solo.pptx", [_slide("Solo", ["x"])])
+    (root / "Other" / "~$Solo.pptx").write_bytes(b"lock")
+    (root / "Other" / "bad.pptx").write_bytes(b"not a zip")
+
+
+def test_ingest_end_to_end(tmp_path):
+    _tree(tmp_path / "in")
+    store = tmp_path / "store"
+    s = ing.ingest(tmp_path / "in", "acme", store, roles={"Pat": "partner"})
+    assert (s["files"], s["deliverables"], s["versions"], s["comments"]) == (5, 2, 4, 1)
+    assert s["edits"] > 0
+    edits = [json.loads(l) for l in (store / "edits.jsonl").read_text().splitlines()]
+    assert all(e["grade"] > 0 and e["factors"]["who"] == 1.0 for e in edits)
+    c = json.loads((store / "comments.jsonl").read_text().splitlines()[0])
+    assert (c["matter"], c["text"]) == ("Oak", "tighten this") and c["version"].endswith("v1.pptx")
+    summ = (store / "summary.json").read_text()
+    assert SECRET not in summ and "tighten" not in summ and "Oak" not in summ and "Overview" not in summ
+    err = json.loads((store / "errors.jsonl").read_text())
+    assert set(err) == {"path", "error"} and err["error"] == "ValueError"
+
+
+def test_store_refuses_repo_path(tmp_path):
+    _tree(tmp_path / "in")
+    repo = Path(__file__).resolve().parents[1]
+    with pytest.raises(ValueError):
+        ing.ingest(tmp_path / "in", "x", repo / "store")
+
+
+def test_no_network_or_subprocess(tmp_path, monkeypatch):
+    src = Path(ing.__file__).parent
+    for m in ("office", "versions", "grade", "ingest"):
+        text = (src / f"{m}.py").read_text()
+        for bad in ("socket", "urllib", "http", "subprocess", "requests", "llm"):
+            assert f"import {bad}" not in text and f"from {bad}" not in text, (m, bad)
+        assert "from .harvest import atomic_write" in text or m != "ingest"
+        assert "firm_memory.harvest" not in text and "firm_memory.llm" not in text
+    def boom(*a, **k):
+        raise AssertionError("network used")
+    monkeypatch.setattr(socket, "socket", boom)
+    _tree(tmp_path / "in")
+    ing.ingest(tmp_path / "in", "acme", tmp_path / "store")
+
+
+def test_cli_ingest(tmp_path, capsys):
+    _tree(tmp_path / "in")
+    (tmp_path / "roles.json").write_text('{"Pat": "partner"}')
+    cli.main(["ingest", str(tmp_path / "in"), "--firm", "acme", "--roles", str(tmp_path / "roles.json"),
+              "--store", str(tmp_path / "store")])
+    out = capsys.readouterr().out
+    assert "4 versions" in out and SECRET not in out and "Overview" not in out
+    assert (tmp_path / "store" / "summary.json").exists()
