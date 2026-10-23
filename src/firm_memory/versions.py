@@ -1,0 +1,138 @@
+"""Group a matter's decks into deliverables, order versions, align slides, extract edits.
+
+Works on plain dicts in the Version/Slide shapes read by office.read_pptx.
+"""
+import re
+from difflib import SequenceMatcher
+from pathlib import PurePath
+
+_MARK = (r"v\d+|rev\s?\d*|final|draft|\(\d+\)|-?\s*copy"
+         r"|\d{4}-\d{2}-\d{2}|\d{8}|\d{1,2}\.\d{1,2}\.\d{2,4}")
+_MARKER_RE = re.compile(rf"(?<![a-z0-9])(?:{_MARK})(?![a-z0-9])")
+_NUMBER_RE = re.compile(r"(?<![a-z0-9])(?:v|rev\s?)(\d+)(?![a-z0-9])|\((\d+)\)")
+SLIDE_W, SLIDE_H = 12192000, 6858000
+
+
+def deliverable_key(filename: str) -> str:
+    name = PurePath(filename).stem.lower().replace("_", " ")
+    name = _MARKER_RE.sub("\0", name)
+    name = re.sub(r"\0(?:[\s-]+[a-z]{2,3})?(?=$)", "\0", name)  # trailing initials after a marker
+    return re.sub(r"[\s\-\0]+", " ", name.replace("\0", " ")).strip()
+
+
+def _marker(v) -> int | None:
+    m = _NUMBER_RE.search(PurePath(v["path"]).stem.lower().replace("_", " "))
+    return int(m.group(1) or m.group(2)) if m else None
+
+
+def version_order(versions: list) -> list:
+    if versions and all(_marker(v) is not None for v in versions):
+        return sorted(versions, key=lambda v: (_marker(v), v["path"]))
+    # shortcut: no file mtime fallback, keeps ordering deterministic
+    return sorted(versions, key=lambda v: ("final" in PurePath(v["path"]).stem.lower(),
+                                           v["props"].get("modified") or "", PurePath(v["path"]).name))
+
+
+def _sim(a: str, b: str) -> float:
+    return SequenceMatcher(None, a, b).ratio()
+
+
+def align(old: list, new: list) -> list:
+    """Pairs (old_index, new_index); unmatched are (i, None) removed / (None, j) added."""
+    matched: dict[int, int] = {}  # new position -> old position
+    used: set[int] = set()
+    passes = [lambda o, n: o["title"] and _sim(o["title"], n["title"]) >= 0.8,
+              lambda o, n: _sim(o["text"], n["text"]) >= 0.6,
+              lambda o, n: o["index"] == n["index"]]
+    for ok in passes:
+        for j, n in enumerate(new):
+            if j in matched:
+                continue
+            for i, o in enumerate(old):
+                if i not in used and ok(o, n):
+                    matched[j], _ = i, used.add(i)
+                    break
+    pairs = [(old[matched[j]]["index"], n["index"]) if j in matched else (None, n["index"])
+             for j, n in enumerate(new)]
+    return pairs + [(o["index"], None) for i, o in enumerate(old) if i not in used]
+
+
+def _moved(pairs: list) -> set:
+    """New indexes of matched slides outside the longest in-order run."""
+    seq = [(i, j) for i, j in pairs if i is not None and j is not None]
+    best: list[list] = []
+    for k, p in enumerate(seq):  # O(n^2) LIS is fine for decks
+        best.append(max((b for b in best[:k] if b[-1][0] < p[0]), key=len, default=[]) + [p])
+    keep = set(max(best, key=len, default=[]))
+    return {j for i, j in seq if (i, j) not in keep}
+
+
+def _body(slide: dict) -> str:
+    lines = [ln.strip() for ln in slide["text"].splitlines() if ln.strip() and ln.strip() != slide["title"].strip()]
+    return " ".join(" ".join(lines).split())
+
+
+def _box(s: dict) -> str:
+    return f'{s["x"]},{s["y"]},{s["w"]},{s["h"]}'
+
+
+def _slide_edits(o: dict, n: dict) -> list:
+    """(kind, before, after) for one aligned slide pair."""
+    out = []
+    if o["title"] != n["title"]:
+        out.append(("title", o["title"], n["title"]))
+    if _body(o) != _body(n):
+        out.append(("text", _body(o), _body(n)))
+    old_runs = {r["text"]: r for r in o["runs"]}
+    for r in n["runs"]:
+        p = old_runs.get(r["text"])
+        if not p:
+            continue
+        for attr in ("size", "bold", "font"):
+            if p[attr] != r[attr]:
+                out.append(("font", f"{attr}={p[attr]}", f"{attr}={r[attr]}"))
+        if p["color"] != r["color"]:
+            out.append(("color", p["color"], r["color"]))
+    old_shapes = {s["name"]: s for s in o["shapes"]}
+    for s in n["shapes"]:
+        p = old_shapes.get(s["name"])
+        if p and any(abs(p[k] - s[k]) > tol for k, tol in
+                     (("x", SLIDE_W * .01), ("w", SLIDE_W * .01), ("y", SLIDE_H * .01), ("h", SLIDE_H * .01))):
+            out.append(("shape", _box(p), _box(s)))
+    if o["tables"] != n["tables"]:
+        out.append(("table", str(o["tables"]), str(n["tables"])))
+    if o["charts"] != n["charts"]:
+        out.append(("chart", ", ".join(o["charts"]) or None, ", ".join(n["charts"]) or None))
+    return out
+
+
+def diff_versions(old: dict, new: dict, matter: str, deliverable: str) -> list:
+    props = new["props"]
+    who = {"matter": matter, "deliverable": deliverable, "from_version": old["path"], "to_version": new["path"],
+           "author": props.get("last_modified_by") or props.get("creator") or "unknown", "date": props.get("modified")}
+    olds = {s["index"]: s for s in old["slides"]}
+    news = {s["index"]: s for s in new["slides"]}
+    pairs = align(old["slides"], new["slides"])
+    moved = _moved(pairs)
+    edits = []
+    for i, j in pairs:
+        if i is None:
+            found = [("slide_added", None, news[j]["title"])]
+        elif j is None:
+            found = [("slide_removed", olds[i]["title"], None)]
+        else:
+            found = _slide_edits(olds[i], news[j]) + ([("slide_moved", str(i), str(j))] if j in moved else [])
+        edits += [{**who, "slide": i if j is None else j, "kind": k, "before": b, "after": a} for k, b, a in found]
+    return edits
+
+
+def edits_for(matter: str, versions: list) -> list:
+    groups: dict[str, list] = {}
+    for v in versions:
+        groups.setdefault(deliverable_key(PurePath(v["path"]).name), []).append(v)
+    edits = []
+    for key, vs in groups.items():
+        vs = version_order(vs)
+        for old, new in zip(vs, vs[1:]):
+            edits += diff_versions(old, new, matter, key)
+    return edits
