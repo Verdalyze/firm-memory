@@ -100,7 +100,8 @@ def _slide_edits(o: dict, n: dict) -> list:
                      (("x", SLIDE_W * .01), ("w", SLIDE_W * .01), ("y", SLIDE_H * .01), ("h", SLIDE_H * .01))):
             out.append(("shape", _box(p), _box(s)))
     if o["tables"] != n["tables"]:
-        out.append(("table", str(o["tables"]), str(n["tables"])))
+        rows = lambda ts: "\n".join(" | ".join(r) for t in ts for r in t)  # grade.pattern counts rows by line
+        out.append(("table", rows(o["tables"]), rows(n["tables"])))
     if o["charts"] != n["charts"]:
         out.append(("chart", ", ".join(o["charts"]) or None, ", ".join(n["charts"]) or None))
     return out
