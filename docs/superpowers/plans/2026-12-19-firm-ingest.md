@@ -11,10 +11,10 @@
 - Run tests with `uv run pytest -q`. Commits end with a blank line then `Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>`.
 
 ## Data shapes (shared)
-- **Slide** (from `read_pptx`): `{"index": int (1-based), "title": str, "runs": [{"text", "size": float|None (pt), "bold": bool|None, "color": str|None (hex RRGGBB or scheme name), "font": str|None}], "shapes": [{"kind": "text"|"table"|"chart"|"picture"|"group"|"other", "name": str, "x": int, "y": int, "w": int, "h": int}] (EMU), "tables": [[[cell text]]], "charts": [chart type str e.g. "barChart"], "notes": str, "text": str (all text joined with newlines)}`
+- **Slide** (from `read_pptx`): `{"index": int (1-based), "title": str, "runs": [{"text", "size": float|None (pt), "bold": bool|None, "color": str|None (hex RRGGBB or scheme name), "font": str|None}], "shapes": [{"kind": "text"|"table"|"chart"|"picture"|"group"|"other", "name": str, "id": str (cNvPr id), "x": int, "y": int, "w": int, "h": int}] (EMU), "tables": [[[cell text]]], "charts": [chart type str e.g. "barChart"], "notes": str, "text": str (all text joined with newlines)}`
 - **Comment**: `{"slide": int, "author": str, "initials": str|None, "date": str|None (ISO), "text": str}`
 - **Version** (`read_pptx` return): `{"path": str, "props": {"creator", "last_modified_by", "modified" (ISO str|None), "revision": int|None}, "slides": [Slide], "comments": [Comment]}`
-- **Edit**: `{"matter", "deliverable", "from_version": path, "to_version": path, "slide": int (index in newer version, or older if removed), "kind": "slide_added"|"slide_removed"|"slide_moved"|"title"|"text"|"font"|"color"|"shape"|"table"|"chart", "before": str|None, "after": str|None, "author": str, "date": str|None}`
+- **Edit**: `{"matter", "deliverable", "from_version": path, "to_version": path, "slide": int (index in newer version, or older if removed), "kind": "slide_added"|"slide_removed"|"slide_moved"|"title"|"text"|"font"|"color"|"shape"|"table"|"chart", "from_slide": int|None (index in older version; None for added slides), "before": str|None, "after": str|None, "author": str, "date": str|None}`
 - **Graded edit**: Edit + `{"pattern": str, "factors": {"who","survived","explained","recurrence","recency"}, "grade": float}`
 
 ### Task 1: pptx reader + fixture builder

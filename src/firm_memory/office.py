@@ -13,11 +13,16 @@ CORE = {"cp": "http://schemas.openxmlformats.org/package/2006/metadata/core-prop
         "dc": "http://purl.org/dc/elements/1.1/", "dcterms": "http://purl.org/dc/terms/"}
 
 
+MAX_MEMBER = 50 * 1024 * 1024  # zip-bomb guard per member
+
+
 class _Zip:
     def __init__(self, z):
         self.z = z
 
     def xml(self, name):
+        if self.z.getinfo(name).file_size > MAX_MEMBER:
+            raise ValueError(f"member too large: {name}")
         return ET.fromstring(self.z.read(name))
 
     def opt(self, name):
@@ -78,13 +83,15 @@ def _slide(zf, index, part):
     tree = root.find(f"{P}cSld/{P}spTree")
     s = {"index": index, "title": "", "runs": [], "shapes": [], "tables": [], "charts": [], "notes": "", "text": ""}
     lines = []
-    for el in tree if tree is not None else []:
+    def visit(el):
+        nonlocal lines
         tag = el.tag.removeprefix(P)
         if tag not in ("sp", "graphicFrame", "pic", "grpSp"):
-            continue
+            return
         nv = el.find(f".//{P}cNvPr")
         kind = {"sp": "text", "pic": "picture", "grpSp": "group"}.get(tag) or _frame_kind(el)
-        sh = {"kind": kind, "name": nv.get("name", "") if nv is not None else ""}
+        sh = {"kind": kind, "name": nv.get("name", "") if nv is not None else "",
+              "id": nv.get("id", "") if nv is not None else ""}
         sh.update(_geom(el))
         if tag == "sp":
             body = el.find(P + "txBody")
@@ -111,6 +118,12 @@ def _slide(zf, index, part):
             if name:
                 s["charts"].append(name)
         s["shapes"].append(sh)
+        if tag == "grpSp":
+            for child in el:
+                visit(child)
+
+    for el in tree if tree is not None else []:
+        visit(el)
     for kind, tgt in rels.values():
         if kind == "notesSlide":
             n = zf.opt(tgt)
@@ -142,7 +155,8 @@ def read_pptx(path):
     try:
         with zipfile.ZipFile(path) as z:
             return _read(_Zip(z), str(path))
-    except (zipfile.BadZipFile, KeyError, ET.ParseError, OSError) as e:
+    except (zipfile.BadZipFile, zipfile.LargeZipFile, KeyError, ET.ParseError, OSError,
+            NotImplementedError, RuntimeError, EOFError) as e:
         raise ValueError(f"not a readable .pptx: {path}: {e}") from e
 
 
