@@ -2,7 +2,12 @@
 import re
 from datetime import date, timedelta
 
+from firm_memory.versions import _body
+
 ROLE_WEIGHTS = {"partner": 1.0, "md": 0.9, "director": 0.8, "vp": 0.7, "associate": 0.5, "analyst": 0.4}
+_CHARTS = {"areaChart", "area3DChart", "barChart", "bar3DChart", "bubbleChart", "doughnutChart", "lineChart",
+           "line3DChart", "ofPieChart", "pieChart", "pie3DChart", "radarChart", "scatterChart", "stockChart",
+           "surfaceChart", "surface3DChart"}
 _VERBS = {"is", "are", "was", "were", "has", "have", "will", "can", "drives", "grows", "shows", "remains"}
 
 
@@ -39,9 +44,14 @@ def pattern(edit):
         if digits(b) and digits(b) == digits(a):
             return "text: numbers reformatted"
         return "text: reworded"
-    if k == "font":
-        b, a = (re.sub(r"^\w+=", "", x or "") for x in (b, a))  # versions emits "size=14.0" / "bold=True"
+    if k == "font":  # versions emits "size=14.0" / "bold=True" / "font=Arial"; bare values also accepted
+        attr = next((m.group(1) for x in (b, a) if (m := re.match(r"(\w+)=", x or ""))), None)
+        b, a = (re.sub(r"^\w+=", "", x or "") for x in (b, a))
         nb, na = _num(b), _num(a)
+        if attr == "font":
+            return "font: typeface changed"
+        if attr == "size" and (nb is None or na is None):
+            return "font: size set" if nb is None else "font: size removed"
         if nb is not None and na is not None:
             return "font: size down" if na < nb else "font: size up"
         return "font: bold on" if _norm(a) in ("true", "bold", "1") else "font: bold off"
@@ -54,7 +64,7 @@ def pattern(edit):
         rb, ra = len(_words_lines(b)), len(_words_lines(a))
         return "table: rows added" if ra > rb else "table: rows removed" if ra < rb else "table: cells edited"
     if k == "chart":
-        t = lambda s: re.sub(r"[^A-Za-z]", "", s or "") or "none"
+        t = lambda s: ", ".join(x if x in _CHARTS else "other" for x in (s or "").split(", ") if x) or "none"
         return f"chart: {t(b)} → {t(a)}"
     return {"slide_added": "slide: added", "slide_removed": "slide: removed", "slide_moved": "slide: moved"}[k]
 
@@ -67,11 +77,14 @@ def _survived(e, final):
     if final is None:
         return 1.0
     slides = final["slides"]
-    hay = _norm(" ".join(f"{s.get('title', '')} {s.get('text', '')}" for s in slides))
-    if e["kind"] in ("text", "title"):
-        return 1.0 if _norm(e.get("after")) in hay else 0.3
+    titles = [_norm(s.get("title")) for s in slides]
+    bodies = [_norm(_body({"title": s.get("title") or "", "text": s.get("text") or ""})) for s in slides]
+    if e["kind"] == "text":
+        return 1.0 if any(_norm(e.get("after")) in b for b in bodies) else 0.3
+    if e["kind"] == "title":
+        return 1.0 if _norm(e.get("after")) in titles else 0.3
     if e["kind"] == "slide_removed":
-        return 0.3 if _norm(e.get("before")) and _norm(e["before"]) in hay else 1.0
+        return 0.3 if _norm(e.get("before")) and _norm(e["before"]) in titles else 1.0
     return 1.0 if any(s["index"] == e["slide"] for s in slides) else 0.3
 
 
@@ -80,7 +93,7 @@ def _explained(e, older):
         return 0.6
     ed = _day(e.get("date"))
     for c in older["comments"]:
-        if c["slide"] == e["slide"]:
+        if e.get("from_slide") is not None and c["slide"] == e["from_slide"]:
             return 1.0
         cd = _day(c.get("date"))
         if (c.get("author") or "").lower() == (e.get("author") or "").lower() and ed and cd \
