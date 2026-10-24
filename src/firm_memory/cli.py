@@ -57,8 +57,11 @@ def standard_draft(firm: str, store: Path, names_file=None, allow_file=None, mod
         hashes = {s["hash"] for s in spans if s["hash"]}
         if anon_mod.leak_check(reply, names, people, hashes, salt):
             raise ValueError("model reply failed the leak check; nothing written")
-        model_text = anon(reply)
-    std = anon(standard.render_standard(firm, rules, exemplars, model_text))
+        model_text = reply  # the model only saw anonymised input; the leak check above guards known names
+    # Tool-written text (headings, templates, counts) is trusted; client-derived parts were anonymised above.
+    std = standard.render_standard(firm, rules, exemplars, model_text)
+    if anon_mod.leak_check(std, names, people, {s["hash"] for s in spans if s["hash"]}, salt):
+        raise ValueError("draft failed the leak check; nothing written")
     jl = lambda rows: "".join(json.dumps(r, ensure_ascii=False) + "\n" for r in rows)
     files = {"standard.md": std, "exemplars.jsonl": jl(exemplars),
              "redactions.jsonl": jl({"kind": s["kind"], "placeholder": s["placeholder"]} for s in spans if not s["hash"]),

@@ -71,3 +71,10 @@ def test_approve_requires_names_when_draft_used_them(tmp_path, capsys):
     with pytest.raises(SystemExit, match="names"):
         cli.main(["standard", "approve", "--firm", "firm", "--store", str(store), did, "--by", "me", "--hash", h])
     assert not (store / "exports").exists() or not any((store / "exports").iterdir())
+
+
+def test_draft_keeps_tool_text_readable(tmp_path, capsys):
+    store, names = _store(tmp_path)
+    review, _ = _draft(store, names, capsys, "--model", "none")
+    std = (store / "drafts" / review.split("/")[-2] / "standard.md").read_text()
+    assert std.startswith("# House standard") and "## Rules" in std and "## Exemplars" in std
