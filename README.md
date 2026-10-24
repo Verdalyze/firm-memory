@@ -62,7 +62,7 @@ Turn the store into an anonymised standard that you review before anything leave
     uv run firm-memory standard approve --firm NAME DRAFT_ID --hash HASH --by YOU --names names.txt
     uv run firm-memory standard list --firm NAME
 
-- `names.txt` lists client names and codenames, one per line; `allow.txt` lists capitalised words that are safe to keep.
+- `names.txt` lists client names and codenames, one per line; `allow.txt` lists capitalised words that are safe to keep. The names file must list every client name and codename, in any case: a lowercase codename that is not listed cannot be detected.
 - `draft` writes `drafts/<id>/` in the store: `standard.md`, `exemplars.jsonl`, `redactions.jsonl`, `uncertain.jsonl` (placeholders and salted hashes, never originals) and `review.html`. It prints the review path and the draft hash.
-- `--model sonnet` (default when `claude` is on PATH) sends the model anonymised material only; a reply containing a listed name is refused.
-- `approve` refuses if the draft changed since the hash was printed, or if the leak check hits any exported file. It writes `exports/<n>/` with `SKILL.md` (Claude skill) and `instructions.md` (8,000-character text for ChatGPT or Copilot), and logs to `exports.jsonl`.
+- `--model sonnet` (default when `claude` is on PATH) needs `--names` and sends the model anonymised material only; a reply containing a listed name is refused, and the reply is anonymised before use.
+- `approve` refuses if the draft changed since the hash was printed, or if the leak check hits any exported file. It refuses a draft folder holding any symlink or unexpected file. It writes `exports/<n>/` with `standard.md`, `exemplars.jsonl`, `SKILL.md` (Claude skill) and `instructions.md` (8,000-character text for ChatGPT or Copilot), and logs to `exports.jsonl`.

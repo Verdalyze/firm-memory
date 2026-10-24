@@ -49,7 +49,7 @@ def rules_from(edits, comments, min_deliverables=2):
         total = sum(e["grade"] for e in es)
         r = {"pattern": p, "edits": len(es), "deliverables": len(decks),
              "matters": len({e["matter"] for e in es}),
-             "comments": sum(by_slide[(e["matter"], e["deliverable"], e["from_slide"])] for e in es),
+             "comments": sum(by_slide[s] for s in {(e["matter"], e["deliverable"], e["from_slide"]) for e in es}),
              "mean_grade": total / len(es), "sum_grade": total}
         r["text"] = _template(p).format(**r)
         rules.append(r)

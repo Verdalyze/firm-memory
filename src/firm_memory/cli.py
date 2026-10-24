@@ -50,18 +50,21 @@ def standard_draft(firm: str, store: Path, names_file=None, allow_file=None, mod
     rules = standard.rules_from(edits, comments)
     exemplars = standard.exemplars_for(rules, edits, anon)
     model = model or ("sonnet" if shutil.which("claude") else "none")
+    if model != "none" and not names:
+        raise ValueError("a model run needs --names")
+    hashes = {s["hash"] for s in spans if s["hash"]}
+    # Leak-check client-derived text only; tool text (firm name, headings, templates) may share words with people.
+    if any(anon_mod.leak_check(x[k], names, people, hashes, salt) for x in exemplars for k in ("before", "after")):
+        raise ValueError("draft failed the leak check; nothing written")
     model_text = None
     if model != "none":
         ask = ASK or _default_ask(model)
         reply = ask(standard.model_prompt(rules, exemplars, [anon(c["text"]) for c in comments]))
-        hashes = {s["hash"] for s in spans if s["hash"]}
-        if anon_mod.leak_check(reply, names, people, hashes, salt):
+        if anon_mod.leak_check(reply, names, people, {s["hash"] for s in spans if s["hash"]}, salt):
             raise ValueError("model reply failed the leak check; nothing written")
-        model_text = reply  # the model only saw anonymised input; the leak check above guards known names
-    # Tool-written text (headings, templates, counts) is trusted; client-derived parts were anonymised above.
+        model_text, sp = anon_mod.anonymise(reply, names, people, allow, salt, uncertain=False)
+        spans.extend(sp)
     std = standard.render_standard(firm, rules, exemplars, model_text)
-    if anon_mod.leak_check(std, names, people, {s["hash"] for s in spans if s["hash"]}, salt):
-        raise ValueError("draft failed the leak check; nothing written")
     jl = lambda rows: "".join(json.dumps(r, ensure_ascii=False) + "\n" for r in rows)
     files = {"standard.md": std, "exemplars.jsonl": jl(exemplars),
              "redactions.jsonl": jl({"kind": s["kind"], "placeholder": s["placeholder"]} for s in spans if not s["hash"]),

@@ -6,16 +6,16 @@ from firm_memory import cli, ingest as ing
 from pptxfix import make_pptx
 
 
-def _store(tmp_path):
+def _store(tmp_path, author="Jane Roe", firm="firm"):
     root = tmp_path / "in"
     for m in ("Alpha", "Beta"):
         (root / m).mkdir(parents=True)
-        p = lambda i: {"creator": "Jane Roe", "last_modified_by": "Jane Roe", "modified": f"2026-1{i}-01T10:00:00Z"}
+        p = lambda i: {"creator": author, "last_modified_by": author, "modified": f"2026-1{i}-01T10:00:00Z"}
         make_pptx(root / m / "Deck v1.pptx", [{"title": "Acme overview", "body": ["Acme revenue grew 5 percent in the year to date"]}],
-                  p(0), comments=[{"slide": 1, "author": "Jane Roe", "text": "Acme is too wordy", "date": "2026-10-02T00:00:00Z"}])
+                  p(0), comments=[{"slide": 1, "author": author, "text": "Acme is too wordy", "date": "2026-10-02T00:00:00Z"}])
         make_pptx(root / m / "Deck v2.pptx", [{"title": "Acme growth is driven by pricing and volume", "body": ["Revenue up"]}], p(1))
     store = tmp_path / "store"
-    ing.ingest(root, "firm", store)
+    ing.ingest(root, firm, store)
     names = tmp_path / "names.txt"
     names.write_text("Acme\n")
     return store, names
@@ -78,3 +78,27 @@ def test_draft_keeps_tool_text_readable(tmp_path, capsys):
     review, _ = _draft(store, names, capsys, "--model", "none")
     std = (store / "drafts" / review.split("/")[-2] / "standard.md").read_text()
     assert std.startswith("# House standard") and "## Rules" in std and "## Exemplars" in std
+
+
+def test_model_run_needs_names(tmp_path, capsys, monkeypatch):
+    store, _ = _store(tmp_path)
+    monkeypatch.setattr(cli, "ASK", lambda prompt: "1. ok")
+    with pytest.raises(SystemExit, match="a model run needs --names"):
+        cli.main(["standard", "draft", "--firm", "firm", "--store", str(store), "--model", "sonnet"])
+    assert not (store / "drafts").exists()
+
+
+@pytest.mark.parametrize("firm,author", [("Roe Partners", "Jane Roe"), ("firm", "Tom House")])
+def test_tool_text_not_leak_checked(tmp_path, firm, author):
+    store, names = _store(tmp_path, author, firm)
+    review, _ = cli.standard_draft(firm, store, names, None, "none")
+    text = _all_text(review.parent)
+    assert author.split()[0] not in text and "Acme" not in text
+
+
+def test_model_reply_is_anonymised(tmp_path, capsys, monkeypatch):
+    store, names = _store(tmp_path)
+    monkeypatch.setattr(cli, "ASK", lambda prompt: "1. Cut $1.2bn claims; ask x@y.com (support 4)")
+    review, _ = _draft(store, names, capsys, "--model", "sonnet")
+    std = (store / "drafts" / review.split("/")[-2] / "standard.md").read_text()
+    assert "1.2" not in std and "x@y.com" not in std and "$[X.X]bn" in std and "[EMAIL]" in std
