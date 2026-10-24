@@ -59,7 +59,14 @@ def pattern(edit):
         return "color: changed"
     if k == "shape":  # before/after as "x,y,w,h"
         nb, na = [_num(x) for x in (b or "").split(",")], [_num(x) for x in (a or "").split(",")]
-        return "shape: resized" if len(nb) == len(na) == 4 and nb[2:] != na[2:] else "shape: moved"
+        if len(nb) != 4 or len(na) != 4 or None in nb + na:
+            return "shape: moved"
+        if nb[2:] != na[2:]:  # size changed: say which way, by area
+            return "shape: enlarged" if na[2] * na[3] > nb[2] * nb[3] else "shape: shrunk"
+        dx, dy = na[0] - nb[0], na[1] - nb[1]
+        if abs(dx) >= abs(dy):
+            return "shape: moved right" if dx > 0 else "shape: moved left"
+        return "shape: moved down" if dy > 0 else "shape: moved up"
     if k == "table":  # rows separated by newlines
         rb, ra = len(_words_lines(b)), len(_words_lines(a))
         return "table: rows added" if ra > rb else "table: rows removed" if ra < rb else "table: cells edited"
