@@ -91,9 +91,11 @@ def test_model_run_needs_names(tmp_path, capsys, monkeypatch):
 @pytest.mark.parametrize("firm,author", [("Roe Partners", "Jane Roe"), ("firm", "Tom House")])
 def test_tool_text_not_leak_checked(tmp_path, firm, author):
     store, names = _store(tmp_path, author, firm)
-    review, _ = cli.standard_draft(firm, store, names, None, "none")
+    review, h = cli.standard_draft(firm, store, names, None, "none")
     text = _all_text(review.parent)
     assert author.split()[0] not in text and "Acme" not in text
+    out = cli.standard_approve(firm, store, review.parent.name, h, "admin", names)
+    assert author.split()[0] not in _all_text(out)
 
 
 def test_model_reply_is_anonymised(tmp_path, capsys, monkeypatch):
