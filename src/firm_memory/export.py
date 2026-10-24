@@ -1,0 +1,161 @@
+"""Draft, review, hash-bound approval and export formats for the house standard."""
+from __future__ import annotations
+
+import difflib
+import hashlib
+import html
+import json
+import re
+import shutil
+from datetime import datetime, timezone
+from pathlib import Path
+from typing import Callable
+
+from firm_memory.harvest import atomic_write
+
+_SKIP = {"draft.json", "review.html"}
+EXEMPLARS_HEADING = "## Exemplars"  # standard.md contract: exemplars follow this heading
+
+
+def _hash(files: dict[str, bytes]) -> str:
+    h = hashlib.sha256()
+    for name in sorted(files):
+        h.update(name.encode() + b"\0" + files[name] + b"\0")
+    return h.hexdigest()
+
+
+def write_draft(store: Path, files: dict[str, str], meta: dict) -> tuple[str, str]:
+    base = datetime.now(timezone.utc).strftime("%Y%m%d%H%M%S")
+    drafts = store / "drafts"
+    drafts.mkdir(parents=True, exist_ok=True)
+    draft_id, n = base, 1
+    while True:
+        try:
+            (drafts / draft_id).mkdir()
+            break
+        except FileExistsError:
+            n += 1
+            draft_id = f"{base}-{n}"
+    d = drafts / draft_id
+    raw = {k: v.encode() for k, v in files.items()}
+    for k, v in raw.items():
+        atomic_write(d / k, v)
+    h = _hash(raw)
+    atomic_write(d / "draft.json", json.dumps({**meta, "id": draft_id, "hash": h}, indent=1).encode())
+    return draft_id, h
+
+
+def draft_hash(draft_dir: Path) -> str:
+    files = {p.relative_to(draft_dir).as_posix(): p.read_bytes()
+             for p in draft_dir.rglob("*") if p.is_file() and p.name not in _SKIP}
+    return _hash(files)
+
+
+def _exports(store: Path) -> list[Path]:
+    root = store / "exports"
+    if not root.is_dir():
+        return []
+    return sorted((p for p in root.iterdir() if p.name.isdigit()), key=lambda p: int(p.name))
+
+
+def last_export(store: Path) -> Path | None:
+    e = _exports(store)
+    return e[-1] if e else None
+
+
+def _read(p: Path) -> str:
+    return p.read_text(encoding="utf-8") if p.is_file() else ""
+
+
+def review_html(draft_dir: Path, previous: Path | None) -> str:
+    e = html.escape
+    meta = json.loads(_read(draft_dir / "draft.json") or "{}")
+    did, h = meta.get("id", draft_dir.name), meta.get("hash") or draft_hash(draft_dir)
+    std = _read(draft_dir / "standard.md")
+    old = _read(previous / "standard.md") if previous else ""
+    diff = "\n".join(difflib.unified_diff(old.splitlines(), std.splitlines(), "previous export", "this draft", lineterm=""))
+    ex = "\n".join(e(json.dumps(json.loads(l), indent=1)) for l in _read(draft_dir / "exemplars.jsonl").splitlines() if l.strip())
+    unc: dict[str, int] = {}
+    for l in _read(draft_dir / "uncertain.jsonl").splitlines():
+        if l.strip():
+            ph = json.loads(l).get("placeholder", "")
+            unc[ph] = unc.get(ph, 0) + 1
+    unc_html = "".join(f"<li>{e(k)} x{v}</li>" for k, v in unc.items()) or "<li>none</li>"
+    cmd = f"firm-memory standard approve --firm {meta.get('firm', 'FIRM')} {did} --hash {h} --by NAME"
+    return f"""<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><title>Review {e(did)}</title>
+<style>body{{font:15px system-ui,sans-serif;max-width:60rem;margin:2rem auto;padding:0 1rem}}
+pre{{background:#f4f4f4;padding:1rem;white-space:pre-wrap}}.h{{font:700 1.4rem monospace;word-break:break-all}}</style></head>
+<body><h1>Draft {e(did)}</h1>
+<p class="h">{e(did)}<br>{e(h)}</p>
+<h2>Standard (rules and exemplars)</h2><pre>{e(std)}</pre>
+<h2>Exemplar records</h2><pre>{ex}</pre>
+<h2>Uncertain spans redacted</h2><ul>{unc_html}</ul>
+<h2>Diff against last approved export</h2><pre>{e(diff) or "no changes"}</pre>
+<h2>Approve</h2><pre>{e(cmd)}</pre>
+</body></html>
+"""
+
+
+def _slug(s: str) -> str:
+    return re.sub(r"[^a-z0-9]+", "-", s.lower()).strip("-") or "firm"
+
+
+def skill_md(firm: str, standard: str) -> str:
+    return (f"---\nname: {_slug(firm)}-house-standard\n"
+            f"description: Use when drafting or reviewing {firm} client deliverables, to apply the firm's house standard.\n"
+            f"---\n\n{standard}")
+
+
+def instructions_md(standard: str, cap: int = 8000) -> str:
+    if len(standard) > cap and EXEMPLARS_HEADING in standard:
+        standard = standard.split(EXEMPLARS_HEADING)[0]
+    if len(standard) <= cap:
+        return standard
+    cut = standard[:cap]
+    if standard[cap] != "\n":  # cap landed mid-line: drop the partial line
+        cut = cut.rsplit("\n", 1)[0] if "\n" in cut else ""
+    return cut.rstrip() + "\n"
+
+
+def approve(store: Path, draft_id: str, hash: str, by: str,
+            leak: Callable[[str], list[str]], firm: str) -> Path:
+    d = store / "drafts" / draft_id
+    if not (d / "standard.md").is_file():
+        raise ValueError(f"draft {draft_id} not found")
+    if draft_hash(d) != hash:
+        raise ValueError("draft changed since review")
+    text = _read(d / "standard.md")
+    kinds = leak(text)
+    if kinds:
+        raise ValueError(f"leak check failed: {', '.join(kinds)}")
+    meta = json.loads(_read(d / "draft.json") or "{}")
+    exports = store / "exports"
+    exports.mkdir(parents=True, exist_ok=True)
+    n = 1 + len(_exports(store))
+    tmp, final = exports / f".tmp-{n}", exports / str(n)
+    shutil.rmtree(tmp, ignore_errors=True)
+    try:
+        shutil.copytree(d, tmp)
+        atomic_write(tmp / "SKILL.md", skill_md(firm, text).encode())
+        atomic_write(tmp / "instructions.md", instructions_md(text).encode())
+        tmp.rename(final)
+    except BaseException:
+        shutil.rmtree(tmp, ignore_errors=True)
+        raise
+    row = {"n": n, "draft_id": draft_id, "hash": hash, "by": by,
+           "at": datetime.now(timezone.utc).isoformat(timespec="seconds"),
+           "rules": meta.get("rules"), "exemplars": meta.get("exemplars")}
+    with (store / "exports.jsonl").open("a", encoding="utf-8") as f:
+        f.write(json.dumps(row) + "\n")
+    return final
+
+
+def listing(store: Path) -> list[str]:
+    out = []
+    drafts = store / "drafts"
+    for p in sorted(drafts.iterdir()) if drafts.is_dir() else []:
+        out.append(f"draft {p.name}")
+    for p in _exports(store):
+        out.append(f"export {p.name}")
+    return out
