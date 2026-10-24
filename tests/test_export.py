@@ -74,3 +74,59 @@ def test_approve_leak_checks_every_exported_file(tmp_path):
     with pytest.raises(ValueError, match="leak check failed: client"):
         approve(tmp_path, did, h, "me", lambda t: ["client"] if "LEAKY" in t else [], "Acme")
     assert not (tmp_path / "exports").exists() or not list((tmp_path / "exports").iterdir())
+
+
+def mk_full(tmp_path):
+    did, h = write_draft(tmp_path, {"standard.md": STD, "exemplars.jsonl": '{"pattern":"p"}\n',
+                                    "redactions.jsonl": "", "uncertain.jsonl": ""}, {"firm": "Acme"})
+    d = tmp_path / "drafts" / did
+    (d / "review.html").write_text("<p>review</p>")
+    return did, h, d
+
+
+def ok(t):
+    return []
+
+
+def test_export_holds_only_the_listed_files(tmp_path):
+    did, h, d = mk_full(tmp_path)
+    (d / "draft.json").write_text('{"secret": "Titan $1.2bn"}')
+    (d / "review.html").write_text("Titan $1.2bn")
+    out = approve(tmp_path, did, h, "me", ok, "Acme")
+    assert sorted(p.name for p in out.iterdir()) == ["SKILL.md", "exemplars.jsonl", "instructions.md", "standard.md"]
+    assert "Titan" not in "".join(p.read_text() for p in out.iterdir())
+
+
+@pytest.mark.parametrize("plant", ["extra", "sub", "symlink"])
+def test_approve_refuses_unexpected_draft_entries(tmp_path, plant):
+    did, h, d = mk_full(tmp_path)
+    if plant == "extra":
+        (d / "notes.txt").write_text("Titan")
+    elif plant == "sub":
+        (d / "sub").mkdir()
+        (d / "sub" / "draft.json").write_text("Titan")
+    else:
+        sec = tmp_path / "secret"
+        sec.mkdir()
+        (sec / "client.txt").write_text("Titan")
+        (d / "link").symlink_to(sec)
+    with pytest.raises(ValueError, match="unexpected"):
+        approve(tmp_path, did, h, "me", ok, "Acme")
+    assert last_export(tmp_path) is None
+
+
+@pytest.mark.parametrize("bad", ["/abs/x", "../x", "2026", "20261219120000/.."])
+def test_approve_refuses_bad_draft_id(tmp_path, bad):
+    with pytest.raises(ValueError, match="draft id"):
+        approve(tmp_path, bad, "0" * 64, "me", ok, "Acme")
+
+
+def test_approve_refuses_when_another_is_running(tmp_path):
+    did, h, d = mk_full(tmp_path)
+    (tmp_path / ".approve.lock").write_text("")
+    with pytest.raises(ValueError, match="another approval is running"):
+        approve(tmp_path, did, h, "me", ok, "Acme")
+    assert last_export(tmp_path) is None
+    (tmp_path / ".approve.lock").unlink()
+    approve(tmp_path, did, h, "me", ok, "Acme")
+    assert not (tmp_path / ".approve.lock").exists()
