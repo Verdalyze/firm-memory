@@ -74,3 +74,43 @@ def test_sentence_initial_unknown_word_fails_closed():
     from firm_memory.anonymise import anonymise
     out, _ = anonymise("Titan agreed to the price. Revenue grew.", [], [], set(), "s")
     assert "Titan" not in out and out.startswith("[NAME?]") and "Revenue grew" in out
+
+
+def test_unicode_names_fully_redacted():
+    out = anon("Met Müller at Ørsted in Москва with Société Générale", ["L'Oréal"])[0]
+    for bad in ("Müller", "üller", "Ørsted", "rsted", "Москва", "осква", "Société", "ociété", "Générale", "énérale"):
+        assert bad not in out, (bad, out)
+    out = anon("Deal with L’Oréal today", ["L'Oréal"])[0]
+    assert "Oréal" not in out and "[CLIENT]" in out
+    assert "Oréal" not in anon("Deal with L'Oréal", ["L’Oréal"])[0]
+    assert "Oréal" not in anon("Deal with ＬʼＯréal", ["L'Oréal"])[0]  # NFKC + modifier apostrophe
+    assert "Müller" in anon("see Müller", allow={"Müller"})[0]
+
+
+def test_figures_glued_to_letters_lose_digits():
+    import re
+    for t in ("eur450m", "usd12m", "fy2025e", "rev3.4bn", "cut eur450m now"):
+        out = anon(t)[0]
+        assert not re.search(r"\d", out), (t, out)
+    assert anon("eur450m")[0] == "eur[X]m"
+    assert anon("rev3.4bn")[0] == "rev[X.X]bn"
+    assert not re.search(r"\d", anon("12025 and 2025.5 and 2025")[0].replace("and 2025", ""))
+    assert anon("In FY2025 and 2025, Q3")[0] == "In FY2025 and 2025, Q3"
+
+
+def test_client_plural_and_possessive():
+    for t in ("Acmes", "Acme's", "Acme’s", "Acmees", "ACME'S"):
+        out = anon(t, ["Acme"])[0]
+        assert "Acme" not in out and "ACME" not in out and out.startswith("[CLIENT]"), (t, out)
+
+
+def test_spelled_out_amounts():
+    out = anon("paid two hundred and fifty million, twenty-five deals, a dozen, half")[0]
+    for bad in ("two", "hundred", "fifty", "million", "twenty", "five", "dozen", "half"):
+        assert bad not in out.lower().replace("[n]", ""), (bad, out)
+    assert "[N]" in out and "[NAME?]" not in out
+
+
+def test_uncertain_pass_can_be_turned_off():
+    out = anonymise("Acme pays $1.2bn to x@y.com via Zorblax", ["Acme"], [], set(), "s", uncertain=False)[0]
+    assert out == "[CLIENT] pays $[X.X]bn to [EMAIL] via Zorblax"
