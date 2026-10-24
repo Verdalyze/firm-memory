@@ -1,11 +1,95 @@
 """firm-memory command line."""
 import argparse
 import json
+import re
+import shutil
+import tempfile
 from pathlib import Path
 
-from . import generate, ingest as ingest_mod, judge, pack, page, proxy, report, tasks
-from .harvest import RateLimitedFetcher, default_user_agent, harvest
+from . import anonymise as anon_mod, export, generate, ingest as ingest_mod, judge, pack, page, proxy, report, standard, tasks
+from .harvest import RateLimitedFetcher, atomic_write, default_user_agent, harvest
 from .reader import read_slides
+
+ASK = None  # tests inject a fake model here; default is headless Claude, imported lazily
+
+
+def _rows(store: Path, name: str) -> list[dict]:
+    p = store / name
+    return [json.loads(l) for l in p.read_text(encoding="utf-8").splitlines() if l.strip()] if p.is_file() else []
+
+
+def _lines(p: Path | None) -> list[str]:
+    return [l.strip() for l in p.read_text(encoding="utf-8").splitlines() if l.strip()] if p else []
+
+
+def _people(store: Path) -> list[str]:
+    ds, cs, es = (_rows(store, n) for n in ("deliverables.jsonl", "comments.jsonl", "edits.jsonl"))
+    found = {d["props"].get(k) for d in ds for k in ("creator", "last_modified_by")}
+    found |= {c.get("author") for c in cs} | {e.get("author") for e in es}
+    return sorted(x for x in found if x)
+
+
+def _default_ask(model: str):
+    def ask(prompt: str) -> str:
+        from . import llm
+        with tempfile.TemporaryDirectory() as cwd:
+            return llm.ask(prompt, cwd=Path(cwd), model=model, tools="")
+    return ask
+
+
+def standard_draft(firm: str, store: Path, names_file=None, allow_file=None, model: str | None = None):
+    names, allow, people = _lines(names_file), set(_lines(allow_file)), _people(store)
+    salt = anon_mod.load_salt(store)
+    spans: list[dict] = []
+
+    def anon(t: str) -> str:
+        out, sp = anon_mod.anonymise(t, names, people, allow, salt)
+        spans.extend(sp)
+        return out
+
+    edits, comments = _rows(store, "edits.jsonl"), _rows(store, "comments.jsonl")
+    rules = standard.rules_from(edits, comments)
+    exemplars = standard.exemplars_for(rules, edits, anon)
+    model = model or ("sonnet" if shutil.which("claude") else "none")
+    if model != "none" and not names:
+        raise ValueError("a model run needs --names")
+    hashes = {s["hash"] for s in spans if s["hash"]}
+    # Leak-check client-derived text only; tool text (firm name, headings, templates) may share words with people.
+    if any(anon_mod.leak_check(x[k], names, people, hashes, salt) for x in exemplars for k in ("before", "after")):
+        raise ValueError("draft failed the leak check; nothing written")
+    model_text = None
+    if model != "none":
+        ask = ASK or _default_ask(model)
+        reply = ask(standard.model_prompt(rules, exemplars, [anon(c["text"]) for c in comments]))
+        if anon_mod.leak_check(reply, names, people, {s["hash"] for s in spans if s["hash"]}, salt):
+            raise ValueError("model reply failed the leak check; nothing written")
+        model_text, sp = anon_mod.anonymise(reply, names, people, allow, salt, uncertain=False)
+        spans.extend(sp)
+    std = standard.render_standard(firm, rules, exemplars, model_text)
+    jl = lambda rows: "".join(json.dumps(r, ensure_ascii=False) + "\n" for r in rows)
+    files = {"standard.md": std, "exemplars.jsonl": jl(exemplars),
+             "redactions.jsonl": jl({"kind": s["kind"], "placeholder": s["placeholder"]} for s in spans if not s["hash"]),
+             "uncertain.jsonl": jl({"placeholder": s["placeholder"], "hash": s["hash"]} for s in spans if s["hash"])}
+    did, h = export.write_draft(store, files, {"firm": firm, "rules": len(rules), "exemplars": len(exemplars),
+                                               "model": model, "names": len(names), "allow": len(allow)})
+    d = store / "drafts" / did
+    atomic_write(d / "review.html", export.review_html(d, export.last_export(store)).encode())
+    return d / "review.html", h
+
+
+def standard_approve(firm: str, store: Path, draft_id: str, hash: str, by: str, names_file=None) -> Path:
+    names, people, salt = _lines(names_file), _people(store), anon_mod.load_salt(store)
+    d = export.draft_dir(store, draft_id)
+    meta = json.loads((d / "draft.json").read_text()) if (d / "draft.json").is_file() else {}
+    if meta.get("names") and not names:  # the names are client text, so they are never stored in the draft
+        raise ValueError("this draft was built with --names; pass the same names file to approve")
+    unc = d / "uncertain.jsonl"
+    hashes = {json.loads(l)["hash"] for l in unc.read_text().splitlines() if l.strip()} if unc.is_file() else set()
+    # The firm's own name and the tool's heading are tool text, not client text: mask them before checking.
+    words = lambda x: r"[\W_]+".join(map(re.escape, re.findall(r"\w+", x)))  # also matches the SKILL.md slug
+    tool = re.compile("|".join(words(x) for x in (firm, "house standard") if x.strip()), re.I)
+    leak = lambda t: anon_mod.leak_check(tool.sub(" ", t), names, people, hashes, salt)
+    return export.approve(store, draft_id, hash, by, leak, firm)
 
 
 def main(argv: list[str] | None = None) -> None:
@@ -50,7 +134,35 @@ def main(argv: list[str] | None = None) -> None:
     ig.add_argument("--firm", required=True)
     ig.add_argument("--roles", type=Path, default=None, help="JSON file mapping person name to role")
     ig.add_argument("--store", type=Path, default=None)
+    st = sub.add_parser("standard", help="draft, approve and list the anonymised house standard").add_subparsers(
+        dest="std_cmd", required=True)
+    sd = st.add_parser("draft", help="write an anonymised draft and its review page")
+    sd.add_argument("--names", type=Path, default=None, help="file of client names and codenames, one per line")
+    sd.add_argument("--allow", type=Path, default=None, help="file of capitalised words that are safe to keep")
+    sd.add_argument("--model", choices=["sonnet", "none"], default=None)
+    sa = st.add_parser("approve", help="approve a reviewed draft (hash-bound) and export it")
+    sa.add_argument("draft_id")
+    sa.add_argument("--hash", required=True)
+    sa.add_argument("--by", required=True)
+    sa.add_argument("--names", type=Path, default=None, help="the same names file used for the draft")
+    sl = st.add_parser("list", help="list drafts and exports")
+    for s_ in (sd, sa, sl):
+        s_.add_argument("--firm", required=True)
+        s_.add_argument("--store", type=Path, default=None)
     a = p.parse_args(argv)
+    if a.cmd == "standard":
+        store = (a.store or Path.home() / ".firm-memory" / a.firm).expanduser()
+        try:
+            if a.std_cmd == "draft":
+                path, h = standard_draft(a.firm, store, a.names, a.allow, a.model)
+                print(f"{path}\nhash: {h}")
+            elif a.std_cmd == "approve":
+                print(standard_approve(a.firm, store, a.draft_id, a.hash, a.by, a.names))
+            else:
+                print("\n".join(export.listing(store)) or "nothing yet")
+        except ValueError as e:
+            raise SystemExit(f"error: {e}")
+        return
     if a.cmd == "ingest":
         roles = json.loads(a.roles.read_text()) if a.roles else None
         s = ingest_mod.ingest(a.folder, a.firm, a.store, roles)
