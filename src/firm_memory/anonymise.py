@@ -4,6 +4,16 @@ import re
 import secrets
 from pathlib import Path
 
+# Common words that start sentences and titles; they keep fail-closed redaction readable.
+_COMMON = """mr mrs ms dr sir madam a an as at by for from in into of on to up with we our they it this that these those
+there here when where while what which who why how if then than so but or nor not no yes all any each every both few many
+more most other some such only own same too very can will would should could may might must shall do does did done has
+have had having is are was were be been being get got make made take taken give given show shows shown use used using
+add added adds remove removed cut cuts move moved change changed changes keep kept set put sold buy bought sell sells
+increase increased decrease decreased grew grow grows fell rise rose higher lower strong weak new old key main next last
+first second third final total net gross based assumes assumed includes including excludes excluding reflects reflecting
+represents implied implies illustrative estimated expected proposed current prior please see refer note notes""".split()
+
 FINANCE_WORDS = frozenset("""
 a an and as at see all each by for from in into of on or the to via vs with we our their its this that these those is are was were be
 revenue revenues sales margin margins board committee transaction transactions valuation analysis summary overview selected
@@ -30,7 +40,7 @@ approved approval approve review reviewed final version proposed proposal recomm
 table chart figure exhibit graph illustration example examples definition definitions glossary reference references
 purpose background objective objectives scope context approach methodology criteria rationale conclusion conclusions
 product products service services customer customers client clients segment segments region regions geography
-""".split())
+""".split()) | frozenset(_COMMON)
 
 _ABBR = {"mr", "mrs", "ms", "dr", "prof", "inc", "ltd", "corp", "co", "eg", "ie", "vs", "st", "no", "jr", "sr", "etc"}
 _TOKEN = r"[A-Za-z][A-Za-z0-9]*(?:&[A-Za-z0-9]+)*"
@@ -121,10 +131,8 @@ def _uncertain(text, allow, salt, spans):
     for i, m in enumerate(ws):
         if not c[i]:
             u.append(False)
-        elif forced(m.group("w")) or not _starts_sentence(text, m.start()):
+        else:  # fail closed: sentence position never makes an unknown capitalised word safe
             u.append(True)
-        else:  # sentence-initial: only a run of 2+ unknown capitalised words counts
-            u.append(i + 1 < len(ws) and c[i + 1] and re.fullmatch(r"[ \t]+", text[m.end():ws[i + 1].start()]) is not None)
     runs = []
     for i, m in enumerate(ws):
         if not u[i]:

@@ -68,3 +68,9 @@ def test_leak_check_reports_kinds_only(tmp_path):
     assert "Acme" not in "".join(kinds)
     assert leak_check("Revenue grew", ["Acme"], ["Jane Roe"], hashes, salt) == []
     assert "revenue" in FINANCE_WORDS and len(FINANCE_WORDS) >= 200
+
+
+def test_sentence_initial_unknown_word_fails_closed():
+    from firm_memory.anonymise import anonymise
+    out, _ = anonymise("Titan agreed to the price. Revenue grew.", [], [], set(), "s")
+    assert "Titan" not in out and out.startswith("[NAME?]") and "Revenue grew" in out
