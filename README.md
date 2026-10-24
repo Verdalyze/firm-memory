@@ -54,3 +54,15 @@ Point it at a folder of your firm's PowerPoint deliverables:
 - The store holds `deliverables.jsonl`, `edits.jsonl`, `comments.jsonl`, `errors.jsonl` and `summary.json`. These files contain firm content: keep them private.
 - `roles.json` maps a person's name to a role (partner, md, director, vp, associate, analyst).
 - The printed summary shows counts and generalised patterns only, never slide text.
+
+## Step 5: draft, approve and export the house standard
+Turn the store into an anonymised standard that you review before anything leaves the machine:
+
+    uv run firm-memory standard draft --firm NAME --names names.txt [--allow allow.txt] [--model sonnet|none]
+    uv run firm-memory standard approve --firm NAME DRAFT_ID --hash HASH --by YOU --names names.txt
+    uv run firm-memory standard list --firm NAME
+
+- `names.txt` lists client names and codenames, one per line; `allow.txt` lists capitalised words that are safe to keep.
+- `draft` writes `drafts/<id>/` in the store: `standard.md`, `exemplars.jsonl`, `redactions.jsonl`, `uncertain.jsonl` (placeholders and salted hashes, never originals) and `review.html`. It prints the review path and the draft hash.
+- `--model sonnet` (default when `claude` is on PATH) sends the model anonymised material only; a reply containing a listed name is refused.
+- `approve` refuses if the draft changed since the hash was printed, or if the leak check hits any exported file. It writes `exports/<n>/` with `SKILL.md` (Claude skill) and `instructions.md` (8,000-character text for ChatGPT or Copilot), and logs to `exports.jsonl`.

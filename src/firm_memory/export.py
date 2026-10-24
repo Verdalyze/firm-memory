@@ -126,7 +126,9 @@ def approve(store: Path, draft_id: str, hash: str, by: str,
     if draft_hash(d) != hash:
         raise ValueError("draft changed since review")
     text = _read(d / "standard.md")
-    kinds = leak(text)
+    texts = [_read(f) for f in sorted(d.rglob("*")) if f.is_file() and f.name != "draft.json"]
+    texts += [skill_md(firm, text), instructions_md(text)]
+    kinds = sorted({k for t in texts for k in leak(t)})
     if kinds:
         raise ValueError(f"leak check failed: {', '.join(kinds)}")
     meta = json.loads(_read(d / "draft.json") or "{}")

@@ -66,3 +66,11 @@ def test_instructions_cap():
     cut = instructions_md(std, cap=70)
     assert cut == "1. " + "a" * 50 + "\n"
     assert len(cut) <= 70
+
+
+def test_approve_leak_checks_every_exported_file(tmp_path):
+    did, h = write_draft(tmp_path, {"standard.md": STD, "exemplars.jsonl": '{"before":"LEAKY"}\n'},
+                         {"rules": 1, "exemplars": 1, "firm": "Acme"})
+    with pytest.raises(ValueError, match="leak check failed: client"):
+        approve(tmp_path, did, h, "me", lambda t: ["client"] if "LEAKY" in t else [], "Acme")
+    assert not (tmp_path / "exports").exists() or not list((tmp_path / "exports").iterdir())
