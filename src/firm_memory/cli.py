@@ -73,6 +73,9 @@ def standard_draft(firm: str, store: Path, names_file=None, allow_file=None, mod
 def standard_approve(firm: str, store: Path, draft_id: str, hash: str, by: str, names_file=None) -> Path:
     names, people, salt = _lines(names_file), _people(store), anon_mod.load_salt(store)
     d = store / "drafts" / draft_id
+    meta = json.loads((d / "draft.json").read_text()) if (d / "draft.json").is_file() else {}
+    if meta.get("names") and not names:  # the names are client text, so they are never stored in the draft
+        raise ValueError("this draft was built with --names; pass the same names file to approve")
     unc = d / "uncertain.jsonl"
     hashes = {json.loads(l)["hash"] for l in unc.read_text().splitlines() if l.strip()} if unc.is_file() else set()
     leak = lambda t: anon_mod.leak_check(t, names, people, hashes, salt)
