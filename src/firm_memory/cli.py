@@ -2,12 +2,13 @@
 import argparse
 import json
 import re
+import os
 import shutil
 import sys
 import tempfile
 from pathlib import Path
 
-from . import anonymise as anon_mod, export, generate, ingest as ingest_mod, judge, library, mcp, pack, page, proxy, report, serve, standard, tasks
+from . import anonymise as anon_mod, export, generate, graph as graph_mod, ingest as ingest_mod, sync as sync_mod, judge, library, mcp, pack, page, proxy, report, serve, standard, tasks
 from .harvest import RateLimitedFetcher, atomic_write, default_user_agent, harvest
 from .reader import read_slides
 
@@ -150,6 +151,15 @@ def main(argv: list[str] | None = None) -> None:
     for s_ in (sd, sa, sl):
         s_.add_argument("--firm", required=True)
         s_.add_argument("--store", type=Path, default=None)
+    gr = sub.add_parser("graph", help="read-only SharePoint connector").add_subparsers(dest="graph_cmd", required=True)
+    gs = gr.add_parser("sync", help="mirror every version of the .pptx files in a SharePoint folder")
+    gs.add_argument("--firm", required=True)
+    gs.add_argument("--tenant", default=os.environ.get("FIRM_MEMORY_TENANT"), help="or env FIRM_MEMORY_TENANT")
+    gs.add_argument("--client-id", default=os.environ.get("FIRM_MEMORY_CLIENT_ID"), help="or env FIRM_MEMORY_CLIENT_ID")
+    gs.add_argument("--site", required=True, help="HOST:/sites/NAME")
+    gs.add_argument("--folder", required=True)
+    gs.add_argument("--store", type=Path, default=None)
+    gs.add_argument("--ingest", action="store_true", help="then learn from the mirrored files")
     sv = sub.add_parser("serve", help="serve the latest approved standard over stdio MCP")
     sv.add_argument("--firm", required=True)
     sv.add_argument("--store", type=Path, default=None)
@@ -182,6 +192,21 @@ def main(argv: list[str] | None = None) -> None:
             else:
                 print("\n".join(export.listing(store)) or "nothing yet")
         except ValueError as e:
+            raise SystemExit(f"error: {e}")
+        return
+    if a.cmd == "graph":
+        try:
+            if not (a.tenant and a.client_id):
+                raise ValueError("--tenant and --client-id are required (or env FIRM_MEMORY_TENANT / FIRM_MEMORY_CLIENT_ID)")
+            store = ingest_mod._check_store(a.store or Path.home() / ".firm-memory" / a.firm)  # before any login
+            token = graph_mod.device_login(a.tenant, a.client_id, "Files.Read.All Sites.Read.All offline_access")
+            s = sync_mod.sync(graph_mod.Graph(token), a.site, a.folder, store)
+            print(", ".join(f"{s[k]} {k}" for k in ("matters", "files", "versions", "downloaded", "skipped")))
+            if a.ingest:
+                s = ingest_mod.ingest(store / "graph", a.firm, store)
+                print(f"{s['files']} files, {s['deliverables']} deliverables, {s['versions']} versions, "
+                      f"{s['edits']} edits, {s['comments']} comments")
+        except (ValueError, RuntimeError) as e:
             raise SystemExit(f"error: {e}")
         return
     if a.cmd == "ingest":
