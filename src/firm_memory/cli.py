@@ -199,15 +199,17 @@ def main(argv: list[str] | None = None) -> None:
             if not (a.tenant and a.client_id):
                 raise ValueError("--tenant and --client-id are required (or env FIRM_MEMORY_TENANT / FIRM_MEMORY_CLIENT_ID)")
             store = ingest_mod._check_store(a.store or Path.home() / ".firm-memory" / a.firm)  # before any login
-            token = graph_mod.device_login(a.tenant, a.client_id, "Files.Read.All Sites.Read.All offline_access")
+            token = graph_mod.device_login(a.tenant, a.client_id, "Files.Read.All Sites.Read.All")
             s = sync_mod.sync(graph_mod.Graph(token), a.site, a.folder, store)
             print(", ".join(f"{s[k]} {k}" for k in ("matters", "files", "versions", "downloaded", "skipped")))
             if a.ingest:
-                s = ingest_mod.ingest(store / "graph", a.firm, store)
+                s = ingest_mod.ingest(store / "graph", a.firm, store, manifest=store / "graph-manifest.jsonl")
                 print(f"{s['files']} files, {s['deliverables']} deliverables, {s['versions']} versions, "
                       f"{s['edits']} edits, {s['comments']} comments")
-        except (ValueError, RuntimeError) as e:
+        except (ValueError, RuntimeError) as e:  # messages raised by our own code, no names in them
             raise SystemExit(f"error: {e}")
+        except Exception as e:  # OS and library errors can carry paths or names: type only
+            raise SystemExit(f"error: {type(e).__name__}")
         return
     if a.cmd == "ingest":
         roles = json.loads(a.roles.read_text()) if a.roles else None
