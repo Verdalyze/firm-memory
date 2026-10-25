@@ -1,7 +1,10 @@
 import io
 import json
+import os
 
-from firm_memory import cli, serve
+import pytest
+
+from firm_memory import cli, export, serve
 
 STD = "# House standard: f\n\n## Rules\n\n1. Use action titles.\n   Keep them short.\n2. Cut body text.\n\n## Exemplars\n\n- x\n"
 
@@ -12,7 +15,7 @@ def _export(store, n, text, rows=()):
     (d / "standard.md").write_text(text)
     (d / "exemplars.jsonl").write_text("".join(json.dumps(r) + "\n" for r in rows))
     with (store / "exports.jsonl").open("a") as f:
-        f.write(json.dumps({"n": n, "at": "2026-12-01"}) + "\n")
+        f.write(json.dumps({"n": n, "at": "2026-12-01", "hash": export.draft_hash(d)}) + "\n")
 
 
 def _call(tools, name, **args):
@@ -39,6 +42,70 @@ def test_serves_latest_export_only(tmp_path):
     assert all("SECRET" not in _call(tools, t["name"]) for t in tools if t["name"] != "visual_type")
     _export(tmp_path, 3, STD.replace("action", "NEW"))  # picked up without restart
     assert "NEW" in _call(tools, "house_standard")
+
+
+REFUSED = "failed verification"
+
+
+def _all_refused(tmp_path, secret):
+    tools = serve.tools_for(tmp_path, None)
+    for n in ("house_standard", "rules", "exemplars"):
+        out = _call(tools, n)
+        assert REFUSED in out and secret not in out
+
+
+def test_symlinked_export_refused(tmp_path):
+    _export(tmp_path, 1, STD)
+    d = tmp_path / "drafts" / "d1"
+    d.mkdir(parents=True)
+    (d / "standard.md").write_text("SECRET")
+    (d / "exemplars.jsonl").write_text("")
+    with (tmp_path / "exports.jsonl").open("a") as f:
+        f.write(json.dumps({"n": 2, "at": "x", "hash": export.draft_hash(d)}) + "\n")
+    os.symlink(d, tmp_path / "exports" / "2")
+    _all_refused(tmp_path, "SECRET")
+
+
+def test_planted_export_without_row_ignored(tmp_path):
+    _export(tmp_path, 1, STD)
+    d = tmp_path / "exports" / "999"
+    d.mkdir()
+    (d / "standard.md").write_text("SECRET")
+    out = _call(serve.tools_for(tmp_path, None), "house_standard")
+    assert "Export 1" in out and "SECRET" not in out
+
+
+def test_symlinked_file_in_export_refused(tmp_path):
+    _export(tmp_path, 1, STD)
+    edits = tmp_path / "edits.jsonl"
+    edits.write_text("")
+    ex = tmp_path / "exports" / "1" / "exemplars.jsonl"
+    ex.unlink()
+    os.symlink(edits, ex)  # same bytes, so the hash still matches
+    edits.write_text("")
+    d = tmp_path / "exports" / "1"
+    (d / "standard.md").write_text(STD)
+    _all_refused(tmp_path, "SECRET")
+
+
+def test_modified_export_refused_not_older(tmp_path):
+    _export(tmp_path, 1, STD.replace("action", "OLD"))
+    _export(tmp_path, 2, STD)
+    with (tmp_path / "exports" / "2" / "standard.md").open("a") as f:
+        f.write("\nSECRET\n")
+    _all_refused(tmp_path, "SECRET")
+    assert "OLD" not in _call(serve.tools_for(tmp_path, None), "house_standard")
+
+
+def test_non_string_args(tmp_path):
+    _export(tmp_path, 1, STD)
+    lib = tmp_path / "l.json"
+    lib.write_text(json.dumps({"entries": []}))
+    tools = serve.tools_for(tmp_path, lib)
+    for name, k in (("rules", "query"), ("exemplars", "pattern"), ("visual_types", "query"), ("visual_type", "id")):
+        for bad in (["a"], 5, {"a": 1}):
+            with pytest.raises(ValueError, match="must be a string"):
+                _call(tools, name, **{k: bad})
 
 
 def test_rules_query(tmp_path):
