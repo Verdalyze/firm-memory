@@ -1,4 +1,5 @@
 import json
+import re
 
 import pytest
 
@@ -60,3 +61,25 @@ def test_recipe_matched(tmp_path):
     corpus(tmp_path)
     (tmp_path / "p.md").write_text(PACK)
     assert "Bars" in library.build_library(tmp_path, tmp_path / "p.md", tmp_path / "l.json")["entries"][0]["recipe"]
+
+
+@pytest.mark.parametrize("name", ["Morgan\nStanley", "J.P.\nMorgan", "Bank of\nAmerica"])
+def test_split_bank_names_never_survive(tmp_path, name):
+    corpus(tmp_path)
+    for p in tmp_path.glob("edgar/A*/ex99c/*.json"):
+        d = json.loads(p.read_text())
+        d["layout"] = f"Advised by {name}\nBar chart left"
+        p.write_text(json.dumps(d))
+    (tmp_path / "p.md").write_text(PACK.replace("Bars of ranges.", f"Bars per {name} ranges.\nKeep."))
+    lib = library.build_library(tmp_path, tmp_path / "p.md", tmp_path / "l.json")
+    e = lib["entries"][0]
+    flat = re.sub(r"\s+", " ", " ".join([*e["layouts"], e["recipe"]]))
+    assert not re.search(r"Morgan|Bank of America", flat) and "Bar chart left" in e["layouts"]
+
+
+def test_recipe_match_is_exact_or_whole_word():
+    assert library.recipe_for(PACK, "football field detail") is None
+    assert library.recipe_for(PACK, "foot") is None and library.recipe_for(PACK, "a") is None
+    assert library.recipe_for("### 1.1 Football field detail\nFD\n", "football field").startswith("### 1.1 Football field detail")
+    got = library.recipe_for("### 1.1 Football field\nX\n### 1.2 Football field detail\nFD\n", "Football Field")
+    assert "FD" not in got
