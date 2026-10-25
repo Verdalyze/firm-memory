@@ -1,0 +1,62 @@
+import json
+
+import pytest
+
+from firm_memory import library
+from test_pack import make_corpus
+
+PACK = """# Pack
+## 3. Recipes
+### 3.1 Football field
+Bars of ranges.
+1. Rule one
+### 3.2 Process timeline
+Dates.
+## 4. Other
+"""
+
+
+def corpus(tmp_path, n=3):
+    s = lambda typ: (typ, True, True, "a b c", ["bar"])
+    ds = [{"acc": f"A{i}", "cik": str(i), "bank": b, "slides": [s("Football Field")] * 2 + [s("Rare")]}
+          for i, b in enumerate(["Alpha", "Beta", "Alpha"][:n], 1)]
+    make_corpus(tmp_path, ds)
+    return ds
+
+
+def test_entries_threshold_and_fields(tmp_path):
+    corpus(tmp_path)
+    lib = library.build_library(tmp_path, None, tmp_path / "lib.json")
+    assert [e["id"] for e in lib["entries"]] == ["football-field"]  # Rare: 3 slides
+    e = lib["entries"][0]
+    assert e["slides"] == 6 and e["banks"] == 2 and e["chart_types"] == ["bar"]
+    assert e["footnote_share"] == 1 and e["median_words"] == 3 and e["source"] == "public board books"
+    assert json.loads((tmp_path / "lib.json").read_text()) == lib
+
+
+def test_test_deals_excluded(tmp_path):
+    corpus(tmp_path)
+    (tmp_path / "bench/tasks").mkdir(parents=True)
+    (tmp_path / "bench/tasks/t1.json").write_text(json.dumps({"id": "t1", "accession": "A2"}))
+    assert library.build_library(tmp_path, None, tmp_path / "l.json")["entries"] == []  # only Alpha left
+
+
+def test_bank_names_scrubbed_from_layouts(tmp_path):
+    corpus(tmp_path)
+    for p in tmp_path.glob("edgar/A*/ex99c/*.json"):
+        d = json.loads(p.read_text())
+        d["layout"] = "Alpha logo top right\nBar chart left"
+        p.write_text(json.dumps(d))
+    e = library.build_library(tmp_path, None, tmp_path / "l.json")["entries"][0]
+    assert e["layouts"] == ["Bar chart left"]
+
+
+def test_recipe_matched(tmp_path):
+    assert library.recipe_for(PACK, "football field").startswith("### 3.1 Football field")
+    assert "Rule one" in library.recipe_for(PACK, "Football field")
+    assert "Dates" not in library.recipe_for(PACK, "football field")
+    assert library.recipe_for(PACK, "dcf") is None
+    assert library.slug("Football Field / DCF") == "football-field-dcf"
+    corpus(tmp_path)
+    (tmp_path / "p.md").write_text(PACK)
+    assert "Bars" in library.build_library(tmp_path, tmp_path / "p.md", tmp_path / "l.json")["entries"][0]["recipe"]
