@@ -29,6 +29,8 @@ def ingest(folder: Path, firm: str, store: Path | None = None, roles: dict | Non
     store = _check_store(store or Path.home() / ".firm-memory" / firm)
     by_matter: dict[str, list] = defaultdict(list)
     errors, files = [], 0
+    mf = folder / "manifest.jsonl"  # written by `graph sync`: SharePoint authors/dates beat file core properties
+    mrows = {r["path"]: r for r in map(json.loads, mf.read_text().splitlines())} if mf.is_file() else {}
     for f in sorted(folder.glob("**/*.pptx")):
         if f.name.startswith("~$"):
             continue
@@ -36,7 +38,12 @@ def ingest(folder: Path, firm: str, store: Path | None = None, roles: dict | Non
         rel = f.relative_to(folder)
         matter = rel.parts[0] if len(rel.parts) > 1 else folder.resolve().name
         try:
-            by_matter[matter].append(read_pptx(f))
+            v = read_pptx(f)
+            if (row := mrows.get(rel.as_posix())):
+                for prop, key in (("last_modified_by", "modified_by"), ("modified", "modified")):
+                    if row.get(key):
+                        v["props"][prop] = row[key]
+            by_matter[matter].append(v)
         except Exception as e:  # unreadable file: record type only, never content
             errors.append({"path": str(f), "error": type(e).__name__})
     versions = [v for vs in by_matter.values() for v in vs]
