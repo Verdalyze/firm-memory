@@ -20,7 +20,7 @@ def check_url(url: str, download: bool = False) -> None:
     u = urllib.parse.urlsplit(url)
     host = u.hostname or ""
     ok = host in ALLOWED_HOSTS or (download and host.endswith(".sharepoint.com"))
-    if u.scheme != "https" or not ok:
+    if u.scheme != "https" or not ok or u.username is not None or u.password is not None or u.port is not None:
         raise ValueError(f"host not allowed: {host or u.scheme}")
 
 
@@ -52,6 +52,8 @@ class Graph:
                     status, hdrs, body = r.status, r.headers, r.read()
             except urllib.error.HTTPError as e:
                 status, hdrs, body = e.code, e.headers, b""
+            except OSError:  # URLError, timeouts, resets: transient, retried like a 5xx (599 = no HTTP status)
+                status, hdrs, body = 599, {}, b""
             if status in REDIRECTS:
                 redirects += 1
                 loc = hdrs.get("Location")
@@ -106,7 +108,7 @@ def device_login(tenant, client_id, scopes, opener=None, out=sys.stderr, sleep=t
     dc = _post(opener, base + "/devicecode", {"client_id": client_id, "scope": scopes})
     if "device_code" not in dc:
         raise RuntimeError("device login failed: " + str(dc.get("error", "unknown")))
-    print(dc.get("message", ""), file=out)
+    print(dc.get("message") or f"Open {dc.get('verification_uri', '')} and enter code {dc.get('user_code', '')}", file=out)
     interval, waited, limit = dc.get("interval", 5), 0, dc.get("expires_in", 900)
     while waited <= limit:
         sleep(interval)

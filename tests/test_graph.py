@@ -56,6 +56,30 @@ def test_check_url_allowlist():
         g.check_url("https://evilsharepoint.com/f", download=True)
 
 
+@pytest.mark.parametrize("bad", ["https://u:p@graph.microsoft.com/x", "https://u@graph.microsoft.com/x",
+                                 "https://graph.microsoft.com:443/x", "https://graph.microsoft.com:8443/x"])
+def test_check_url_rejects_userinfo_and_port(bad):
+    with pytest.raises(ValueError):
+        g.check_url(bad)
+
+
+def test_network_errors_retried_like_5xx():
+    f = Fake(urllib.error.URLError("x"), TimeoutError(), Resp({"ok": 1}))
+    assert g.Graph("tok", f, sleep=lambda s: None).get_json("/a") == {"ok": 1}
+    f = Fake(*[ConnectionResetError() for _ in range(9)])
+    with pytest.raises(RuntimeError) as e:
+        g.Graph("tok", f, sleep=lambda s: None).get_json("/a")
+    assert len(f.reqs) == 5 and "tok" not in str(e.value)
+
+
+def test_device_login_message_fallback():
+    f = Fake(Resp({"device_code": "DC", "user_code": "UC", "verification_uri": "https://v/x", "interval": 1}),
+             Resp({"access_token": "T"}))
+    out = io.StringIO()
+    g.device_login("t", "c", "s", f, out, lambda s: None)
+    assert "Open https://v/x and enter code UC" in out.getvalue()
+
+
 def test_paged_follows_next_link():
     nxt = "https://graph.microsoft.com/v1.0/a?page=2"
     f = Fake(Resp({"value": [1, 2], "@odata.nextLink": nxt}), Resp({"value": [3]}))
