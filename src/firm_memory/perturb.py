@@ -96,7 +96,10 @@ def perturb_run(root: Path, source: str, kind: str = "figures", seed: int = 0,
         w, h = size_fn(real)
         size = (1600, round(1600 * h / w))
         text = (src / f"{tid}.html").read_text()
-        text = office_style(text) if kind == "office-css" else corrupt_figures(text, seed, kind == "figures-consistent")
+        if kind == "office-css":
+            text = office_style(text)
+        elif kind != "rejudge":  # rejudge: identical slides, so a second judging pass measures judge noise alone
+            text = corrupt_figures(text, seed, kind == "figures-consistent")
         atomic_write(dst / f"{tid}.html", text.encode())
         render_fn(dst / f"{tid}.html", dst / f"{tid}.png", size)
         match_fn(dst / f"{tid}.png", real, dst / f"{tid}.jpg")

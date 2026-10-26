@@ -35,3 +35,17 @@ def test_office_css_injected_last_and_content_unchanged():
     out = office_style(html)
     assert out.index(OFFICE_CSS) > out.index("Inter") and "<p>$25.00</p>" in out
     assert office_style("<p>x</p>").startswith("<style>")
+
+
+def test_rejudge_kind_keeps_html_identical(tmp_path):
+    import json
+    from firm_memory.perturb import perturb_run
+    src = tmp_path / "bench/runs/r"
+    src.mkdir(parents=True)
+    (src / "run.json").write_text(json.dumps({"run": "r", "model": "m", "pack": None, "date": "d", "tasks": ["t1"]}))
+    (src / "t1.html").write_text("<p>$25.00</p>")
+    (tmp_path / "bench/tasks").mkdir(parents=True)
+    (tmp_path / "bench/tasks/t1.json").write_text(json.dumps({"id": "t1", "slide": "s.jpg"}))
+    run = perturb_run(tmp_path, "r", kind="rejudge", size_fn=lambda p: (16, 9),
+                      render_fn=lambda h, p, s: None, match_fn=lambda a, b, c: None)
+    assert run == "r-rejudge" and (tmp_path / "bench/runs/r-rejudge/t1.html").read_text() == "<p>$25.00</p>"

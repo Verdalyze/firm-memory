@@ -128,7 +128,7 @@ def main(argv: list[str] | None = None) -> None:
     bc.add_argument("--judge", default="opus")
     bpt = b.add_parser("perturb", help="make a control run from a run (figures, figures-consistent, office-css)")
     bpt.add_argument("run")
-    bpt.add_argument("--kind", default="figures", choices=["figures", "figures-consistent", "office-css"])
+    bpt.add_argument("--kind", default="figures", choices=["figures", "figures-consistent", "office-css", "rejudge"])
     bpt.add_argument("--seed", type=int, default=0)
     pk = sub.add_parser("pack", help="build the benchmark pack").add_subparsers(dest="pack_cmd", required=True)
     pb = pk.add_parser("build", help="learn a house standard from the read slides")
