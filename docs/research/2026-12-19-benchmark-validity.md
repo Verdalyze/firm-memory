@@ -129,3 +129,13 @@ H1 and H4 showed that the 12-task result cannot support any pack claim. C1 is de
   - Results are reported separately for the 12 original and 18 new tasks, as exploratory, to check transfer to unseen deals.
 
 **Amendment C.1 (before any C1 data existed):** Addendum C said runs would be resampled "within each task". The unit test of that procedure (`test_hier_paired_widens_with_run_noise`) showed it averages run noise away. A run's noise is shared by all tasks in that run, which is the same underestimate H1 found. C1 therefore resamples runs once per bootstrap replicate, shared across tasks (runs crossed with tasks), and then resamples tasks. Nothing else changes.
+
+### H6: the residual AI look is driven by the HTML render. Result: rejected.
+E4 restyled the v3 candidates to PowerPoint defaults with the content unchanged, and compared them against the v3 run:
+- Medium tells per slide: 1.25 → 1.08. The drop is 0.17, below the predicted 0.5.
+- p_ai(candidate): −0.056, CI [−0.119, 0.001], 4 down / 3 up. The drop is below the predicted 0.12 and within the run-noise floor.
+- Pair score: unchanged on all 12 tasks. Content: −0.052, CI [−0.10, 0.00]. Arial changes text fit, which may explain the content drop; this is not tested.
+
+**Conclusion:** neither prediction holds. Swapping font and styling is not what makes the judge see AI. By the pre-registered rule, the "HTML/template" tells are better read as a rationalisation than as the cause.
+
+**Limit:** E4 changed styling only. Layout geometry (grid alignment, spacing, element sizes) stayed HTML-made. A native .pptx render is untested. The claim rejected is only "styling drives p_ai", not "the medium drives p_ai".
