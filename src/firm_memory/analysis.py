@@ -1,7 +1,9 @@
 """Paired statistics over benchmark runs, so every claim in docs/research/ is reproducible."""
+import html
 import json
 import math
 import random
+import re
 from collections import defaultdict
 from pathlib import Path
 
@@ -29,6 +31,12 @@ def per_task(root: Path, run: str, judge: str = "opus") -> dict[str, dict]:
         for l in k["content"]:
             met = l["result"]["met"]
             row["content"] = sum(met) / len(met) if met else math.nan
+        html_file = Path(root) / "bench/runs" / run / f"{task}.html"
+        if "flaws_candidate" in row and html_file.exists():  # flaws track density (H3): also per 100 words
+            text = re.sub(r"(?s)<(style|script).*?</\1>", " ", html_file.read_text())
+            words = len(html.unescape(re.sub(r"<[^>]+>", " ", text)).split())
+            if words:
+                row["flaws_per100"] = 100 * row["flaws_candidate"] / words
         out[task] = row
     return out
 
