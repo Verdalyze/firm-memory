@@ -33,3 +33,12 @@ Existing data (runs on 12 tasks: no pack, pack v3, pack v4; judge Opus), analyse
 
 ## Not yet pre-registered (later)
 H5, ablation: does the "AI habits to avoid" section carry the p_ai effect? Run after H1 and H4 set the noise floor and sample size.
+
+## Addendum A (pre-registered 2026-12-19, after E2 and before E2b)
+E2's corruption also made slides internally inconsistent: one figure got different new values in different places, and labels no longer match their bars. The judge sees only images, not the source facts. Its rejection of corrupted slides could therefore come from incoherence rather than from wrong numbers.
+
+**H2b: The pair judge detects wrong but internally consistent figures.**
+- Test: E2b, as E2 but each distinct figure string maps to one new value everywhere it appears (`perturb_run(kind="figures-consistent")`). Bar geometry still does not move.
+- Prediction and decision:
+  - If the pair score drops by at least 0.5 versus the original no-pack run, the judge reacts even to coherent errors. This is probably through bar/label mismatch, since it has no access to the facts.
+  - If the drop is below 0.5, the pair judge cannot detect factual error. Correctness then rests solely on the content rubric, which sees the facts. The report must state that the pair score measures presentation and coherence, not accuracy.
