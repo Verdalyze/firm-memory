@@ -22,6 +22,9 @@ def pick_proxy(submissions: dict, after: str) -> tuple[str, str] | None:
     if not rows:  # a plain DEF 14A (e.g. Tile Shop) only counts when no merger-proxy form exists
         rows = [(d, 0, a, p) for f, d, a, p in zip(r["form"], r["filingDate"], r["accessionNumber"], r["primaryDocument"])
                 if f == "DEF 14A" and d >= after]
+        if rows:  # the merger proxy follows the deal; a later DEF 14A is an annual-meeting proxy
+            _, _, acc, doc = min(rows)
+            return acc, doc
     if not rows:
         return None
     _, _, acc, doc = max(rows)
