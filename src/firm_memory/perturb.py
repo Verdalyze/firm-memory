@@ -67,6 +67,18 @@ def corrupt_figures(html: str, seed: int = 0, consistent: bool = False) -> str:
     return "".join(out)
 
 
+OFFICE_CSS = ("*{font-family:Arial,Helvetica,sans-serif!important;letter-spacing:normal!important;"
+              "text-transform:none!important;border-radius:0!important;box-shadow:none!important;"
+              "text-shadow:none!important;background-image:none!important}")
+
+
+def office_style(html: str) -> str:
+    """Same content, PowerPoint-default styling: Arial, no web flourishes. Injected last so it wins."""
+    tag = f"<style>{OFFICE_CSS}</style>"
+    i = html.lower().rfind("</head>")
+    return html[:i] + tag + html[i:] if i >= 0 else tag + html
+
+
 def perturb_run(root: Path, source: str, kind: str = "figures", seed: int = 0,
                 render_fn=render, match_fn=match_real, size_fn=real_size) -> str:
     """Copy a run with every candidate corrupted; returns the new run name."""
@@ -83,7 +95,9 @@ def perturb_run(root: Path, source: str, kind: str = "figures", seed: int = 0,
         real = root / tasks[tid]["slide"]
         w, h = size_fn(real)
         size = (1600, round(1600 * h / w))
-        atomic_write(dst / f"{tid}.html", corrupt_figures((src / f"{tid}.html").read_text(), seed, kind == "figures-consistent").encode())
+        text = (src / f"{tid}.html").read_text()
+        text = office_style(text) if kind == "office-css" else corrupt_figures(text, seed, kind == "figures-consistent")
+        atomic_write(dst / f"{tid}.html", text.encode())
         render_fn(dst / f"{tid}.html", dst / f"{tid}.png", size)
         match_fn(dst / f"{tid}.png", real, dst / f"{tid}.jpg")
     atomic_write(dst / "run.json", json.dumps({**meta, "run": run, "perturbation": kind, "source": source,

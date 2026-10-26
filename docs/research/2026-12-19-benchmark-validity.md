@@ -78,3 +78,24 @@ E2 corrupted the figures of the no-pack candidates.
 2. **No pack effect has been shown.** The earlier headline "pack lowers looks-AI 0.59 → 0.48" is withdrawn: it is within run noise.
 3. Pack v4 is worse than no pack on flaws per word. It is rejected.
 4. A confirmatory experiment needs at least 24 tasks, several runs per condition, and run-level analysis. It is pre-registered separately.
+
+## Addendum B (pre-registered 2026-12-19, before E4)
+**Exploratory observation (not a test):** the judge's free-text "tells", grouped by keyword (regexes in the commit), per slide:
+
+| Tell group | No pack (23 slides, 2 runs) | v3 (12) | Real (12) |
+|---|---|---|---|
+| Medium (HTML/web/uniform/template render) | 1.57 | 1.25 | 0.17 |
+| Headline / action title | 0.52 | 0 | 0 |
+| Stat strip / KPI callouts | 0.61 | 0 | 0 |
+| Self-explaining text / meta footnotes | 0.87 | 0.42 | 0 |
+
+The pack removes the habits it names. The dominant remaining tell is the rendering medium, which no style pack can address.
+
+**H6: The residual AI look is driven by the HTML render.**
+- Test: E4. Re-render the v3 candidates unchanged in content but with PowerPoint-default styling (`perturb_run(kind="office-css")`: Arial; no letter-spacing, forced caps, rounded corners, shadows or background images). Re-judge.
+- Predictions, against the v3 run:
+  - medium tells per slide drop by at least 0.5;
+  - mean p_ai(candidate) drops by at least 0.12, which is twice the run-noise floor of 0.06 from H1, because this change is deterministic and involves no regeneration.
+- Decision:
+  - If both hold, the benchmark's HTML medium inflates p_ai. The benchmark should render with Office-like defaults, or better, generate .pptx, before pack effects on p_ai are judged.
+  - If neither holds, the "medium" tells are a rationalisation rather than a cause, and p_ai is driven by something else.

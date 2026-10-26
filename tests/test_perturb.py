@@ -27,3 +27,11 @@ def test_consistent_mode_maps_equal_figures_equally():
     out = corrupt_figures("<p>$25.00 and again $25.00, but $18.90</p>", seed=2, consistent=True)
     a, b, c = __import__("re").findall(r"\$([\d.]+)", out)
     assert a == b != "25.00" and c != "18.90"
+
+
+def test_office_css_injected_last_and_content_unchanged():
+    from firm_memory.perturb import OFFICE_CSS, office_style
+    html = "<html><head><style>p{font-family:Inter}</style></head><body><p>$25.00</p></body></html>"
+    out = office_style(html)
+    assert out.index(OFFICE_CSS) > out.index("Inter") and "<p>$25.00</p>" in out
+    assert office_style("<p>x</p>").startswith("<style>")
