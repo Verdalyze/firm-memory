@@ -1,0 +1,46 @@
+import json
+
+from firm_memory.analysis import auc, judge_checks, paired, per_task, sign_test
+
+
+def _write(root, run, lines):
+    d = root / "bench/runs" / run
+    d.mkdir(parents=True)
+    (d / "judgements.jsonl").write_text("".join(json.dumps(l) + "\n" for l in lines))
+
+
+def _j(task, kind, result, order=None, subject=None):
+    return {"run": "r", "task": task, "kind": kind, "judge": "opus", "order": order, "subject": subject, "result": result}
+
+
+def test_per_task_pair_consistency_and_scores(tmp_path):
+    _write(tmp_path, "r", [
+        _j("t1", "pair", {"verdict": "better"}, "CR"), _j("t1", "pair", {"verdict": "better"}, "RC"),
+        _j("t2", "pair", {"verdict": "better"}, "CR"), _j("t2", "pair", {"verdict": "worse"}, "RC"),
+        _j("t1", "ai", {"p_ai": 0.7, "tells": []}, subject="candidate"),
+        _j("t1", "ai", {"p_ai": 0.1, "tells": []}, subject="real"),
+        _j("t1", "flaws", {"flaws": [{}, {}]}, subject="candidate"),
+        _j("t1", "content", {"met": [True, False, True, True]})])
+    rows = per_task(tmp_path, "r")
+    assert rows["t1"]["pair"] == 1 and rows["t1"]["consistent"]
+    assert rows["t2"]["pair"] == 0 and not rows["t2"]["consistent"]
+    assert rows["t1"]["ai_candidate"] == 0.7 and rows["t1"]["flaws_candidate"] == 2 and rows["t1"]["content"] == 0.75
+    assert judge_checks(rows)["position_consistency"] == 0.5
+
+
+def test_sign_test_exact():
+    assert sign_test([1] * 10) == 2 / 1024
+    assert sign_test([1, -1]) == 1.0
+    assert sign_test([0, 0]) == 1.0
+
+
+def test_paired_difference():
+    a = {"t1": {"m": 0.5}, "t2": {"m": 0.5}, "t3": {"m": 0.5}}
+    b = {"t1": {"m": 0.4}, "t2": {"m": 0.3}, "t3": {"m": 0.5}, "t4": {"m": 0.0}}
+    r = paired(a, b, "m")
+    assert r["n"] == 3 and abs(r["mean_diff"] + 0.1) < 1e-9 and r["down"] == 2 and r["up"] == 0
+
+
+def test_auc():
+    assert auc([0.9, 0.8], [0.1, 0.2]) == 1.0
+    assert auc([0.5], [0.5]) == 0.5

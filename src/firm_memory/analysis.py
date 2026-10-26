@@ -1,0 +1,75 @@
+"""Paired statistics over benchmark runs, so every claim in docs/research/ is reproducible."""
+import json
+import math
+import random
+from collections import defaultdict
+from pathlib import Path
+
+PAIR = {"better": 1, "same": 0, "worse": -1}
+
+
+def per_task(root: Path, run: str, judge: str = "opus") -> dict[str, dict]:
+    """One row per task: pair (+1 candidate wins, 0 tie, -1 loses), consistency, p_ai, content, flaws."""
+    lines = [json.loads(l) for l in (Path(root) / "bench/runs" / run / "judgements.jsonl").read_text().splitlines() if l]
+    by = defaultdict(lambda: defaultdict(list))
+    for l in lines:
+        if l["judge"] == judge:
+            by[l["task"]][l["kind"]].append(l)
+    out = {}
+    for task, k in by.items():
+        orders = {l["order"]: l["result"]["verdict"] for l in k["pair"]}
+        row = {}
+        if {"CR", "RC"} <= set(orders):
+            row["consistent"] = orders["CR"] == orders["RC"]
+            row["pair"] = PAIR[orders["CR"]] if row["consistent"] else 0
+        for kind, field in (("ai", "p_ai"), ("flaws", "flaws")):
+            for l in k[kind]:
+                v = l["result"][field]
+                row[f"{kind}_{l['subject']}"] = len(v) if kind == "flaws" else float(v)
+        for l in k["content"]:
+            met = l["result"]["met"]
+            row["content"] = sum(met) / len(met) if met else math.nan
+        out[task] = row
+    return out
+
+
+def bootstrap(values: list[float], n: int = 5000, seed: int = 0) -> tuple[float, float]:
+    rng = random.Random(seed)
+    means = sorted(sum(rng.choices(values, k=len(values))) / len(values) for _ in range(n))
+    return means[int(0.025 * n)], means[int(0.975 * n) - 1]
+
+
+def sign_test(diffs: list[float]) -> float:
+    """Exact two-sided sign test; zero differences are dropped."""
+    pos, neg = sum(d > 0 for d in diffs), sum(d < 0 for d in diffs)
+    n, k = pos + neg, min(pos, neg)
+    if n == 0:
+        return 1.0
+    return min(1.0, 2 * sum(math.comb(n, i) for i in range(k + 1)) / 2 ** n)
+
+
+def paired(a: dict, b: dict, metric: str) -> dict:
+    """b minus a over tasks both runs have; mean, 95% bootstrap CI, sign-test p."""
+    d = [b[t][metric] - a[t][metric] for t in sorted(set(a) & set(b))
+         if metric in a[t] and metric in b[t] and not math.isnan(a[t][metric] - b[t][metric])]
+    if not d:
+        return {"n": 0}
+    lo, hi = bootstrap(d)
+    return {"n": len(d), "mean_diff": sum(d) / len(d), "ci": [lo, hi], "p_sign": sign_test(d),
+            "up": sum(x > 0 for x in d), "down": sum(x < 0 for x in d)}
+
+
+def auc(pos: list[float], neg: list[float]) -> float:
+    """P(score of a positive > score of a negative), ties count half."""
+    if not pos or not neg:
+        return math.nan
+    return sum((p > q) + 0.5 * (p == q) for p in pos for q in neg) / (len(pos) * len(neg))
+
+
+def judge_checks(rows: dict) -> dict:
+    """Reliability of the model judge on one run."""
+    cons = [r["consistent"] for r in rows.values() if "consistent" in r]
+    cand = [r["ai_candidate"] for r in rows.values() if "ai_candidate" in r]
+    real = [r["ai_real"] for r in rows.values() if "ai_real" in r]
+    return {"tasks": len(rows), "position_consistency": sum(cons) / len(cons) if cons else math.nan,
+            "p_ai_auc": auc(cand, real)}
