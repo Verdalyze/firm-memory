@@ -93,3 +93,34 @@ def test_zip_oddities_become_valueerror(tmp_path, monkeypatch):
         monkeypatch.setattr(zipfile.ZipFile, "read", boom)
         with pytest.raises(ValueError):
             read_pptx(p)
+
+
+def test_modern_comment_replies_and_status_from_real_world_structure(tmp_path):
+    # XML shape as reported from real Microsoft 365 decks (docling issue #5977), not from our own fixture builder
+    import zipfile
+    src = make_pptx(tmp_path / "a.pptx", [{"title": "A"}], comments=[{"slide": 1, "author": "X", "text": "x"}],
+                    modern_comments=True)
+    authors = ('<p188:authorLst xmlns:p188="http://schemas.microsoft.com/office/powerpoint/2018/8/main">'
+               '<p188:author id="{A1}" name="Jane Doe" initials="JD" userId="jdoe@example.com" providerId="AD"/>'
+               '</p188:authorLst>')
+    cms = ('<p188:cmLst xmlns:p188="http://schemas.microsoft.com/office/powerpoint/2018/8/main" '
+           'xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main">'
+           '<p188:cm id="{C1}" authorId="{A1}" created="2026-10-01T12:00:00Z" status="resolved">'
+           '<p188:txBody><a:bodyPr/><a:lstStyle/><a:p><a:r><a:t>Use EV/EBITDA here</a:t></a:r></a:p></p188:txBody>'
+           '<p188:replyLst><p188:reply id="{R1}" authorId="{A1}" created="2026-10-01T12:05:00Z">'
+           '<p188:txBody><a:bodyPr/><a:lstStyle/><a:p><a:r><a:t>Done, switched the multiple</a:t></a:r></a:p></p188:txBody>'
+           '</p188:reply></p188:replyLst></p188:cm></p188:cmLst>')
+    out = tmp_path / "real.pptx"
+    with zipfile.ZipFile(src) as zin, zipfile.ZipFile(out, "w") as zout:
+        for item in zin.infolist():
+            data = zin.read(item.filename)
+            if item.filename == "ppt/authors.xml":
+                data = authors.encode()
+            elif item.filename.startswith("ppt/comments/modernComment_"):
+                data = cms.encode()
+            zout.writestr(item, data)
+    cs = read_pptx(out)["comments"]
+    assert [(c["text"], c["author"], c.get("reply_to"), c.get("status")) for c in cs] == [
+        ("Use EV/EBITDA here", "Jane Doe", None, "resolved"),
+        ("Done, switched the multiple", "Jane Doe", "{C1}", None)]
+    assert "jdoe@example.com" not in repr(cs)  # the author's account id is never read
