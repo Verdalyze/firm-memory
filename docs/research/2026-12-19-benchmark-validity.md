@@ -314,3 +314,23 @@ E7 judged 425 rubric items, each alone, for the 30 candidates of C1 no-pack run 
 - **Decision:**
   - If either prediction holds with a CI excluding 0, all slides are compared at matched sharpness from then on: candidates are degraded before judging. Earlier pair and p_ai results are flagged as crispness-confounded.
   - If neither holds, crispness is ruled out as an explanation of the 25/30 preference.
+
+### H13: image crispness drives the pair preference and p_ai. Result: rejected.
+E8 re-judged C1 no-pack run 1 with identical HTML but soft images: half resolution, scaled back up, JPEG quality 60. Position consistency 0.93, AUC 0.99.
+
+| Metric | Degraded − original | Rejudge − original (noise reference) |
+|---|---|---|
+| Pair | +0.067, CI [−0.07, +0.23] | +0.100, CI [0.00, +0.23] |
+| p_ai(candidate) | −0.023, CI [−0.08, +0.04] | −0.002, CI [−0.04, +0.04] |
+
+Neither prediction holds: the pair drop is not ≥ 0.3, and the p_ai drop is not ≥ 0.10. The soft candidates still beat the real slide on **26 of 30** tasks. **Crispness is ruled out** as the explanation of the judge's preference for AI candidates, and of the residual AI look (see also H6 for styling).
+
+Exploratory: degraded images draw more flaws, +0.53, CI [+0.03, +1.03], 15 up / 6 down, against −0.30 for the plain rejudge. The flaw judge partly scores image quality despite being told to ignore it. Flaw counts should therefore only be compared at matched image quality, which the benchmark already does between candidate runs.
+
+**Where this leaves the 25–26/30 preference:**
+- not position bias (consistency at least 0.93);
+- not styling (H6);
+- not crispness (H13);
+- not blindness to errors: corrupted candidates lose 12/12 (H2).
+
+What remains is either genuine (the candidates are clearer single slides than board-book pages written for a whole deck) or a model-family preference. Only the human check (Addendum H) can separate the two.
