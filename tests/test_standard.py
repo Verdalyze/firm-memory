@@ -36,7 +36,8 @@ def test_template_covers_every_pattern():
              mk("shape", "0,0,2,2", "0,0,1,1"), mk("shape", "5,5,1,1", "9,5,1,1"), mk("shape", "5,5,1,1", "1,5,1,1"),
              mk("shape", "5,5,1,1", "5,9,1,1"), mk("shape", "5,5,1,1", "5,1,1,1"), mk("shape", "0,0,1", "0,0,1"), mk("table", "a", "a\nb"), mk("table", "a\nb", "a"),
              mk("table", "a", "b"), mk("chart", "bar", "line"), mk("slide_added", "", ""),
-             mk("slide_removed", "", ""), mk("slide_moved", "", "")]
+             mk("slide_removed", "", ""), mk("slide_moved", "", ""),
+             mk("text", "a", "a\nSource: filings"), mk("text", "Key takeaways\nb", "b")]
     pats = {pattern(c) for c in cases}
     assert len(pats) >= 20
     for p in pats:

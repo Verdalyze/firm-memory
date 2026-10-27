@@ -119,3 +119,21 @@ def test_explained_matches_comment_on_old_slide_index():
     assert g(ed("text", "b", "bb", slide=1, from_slide=2)) == 1.0  # new index 1 came from old slide 2
     assert g(ed("text", "a", "aa", slide=2, from_slide=1)) == 0.6  # new index 2 matches the comment but old slide 1 does not
     assert g(ed("slide_added", None, "T", slide=2, from_slide=None)) == 0.6
+
+
+def test_text_patterns_name_what_reviewers_did_without_client_text():
+    from firm_memory.grade import pattern
+    t = lambda b, a: pattern({"kind": "text", "before": b, "after": a})
+    assert t("EV of $412m implies 8.5x", "EV of $412m implies 8.5x\nSource: Company filings, FactSet as of Mar-2026") == "text: source line added"
+    assert t("Peers trade at 9.1x\n(1) Excludes Acme", "Peers trade at 9.1x") != "text: source line added"
+    assert t("Key takeaways\nStrong growth\nMargin upside\nValuation range 8-10x", "Valuation range 8-10x") == "text: summary box removed"
+    assert t("Summary: buyers like it\nRange 8-10x", "Range 8-10x") == "text: summary box removed"
+    assert t("Revenue grew strongly across all segments this year", "Revenue grew") == "text: cut >20%"  # generic cut still works
+
+
+def test_text_patterns_work_on_flattened_shape_text():
+    from firm_memory.grade import pattern
+    t = lambda b, a: pattern({"kind": "text", "before": b, "after": a})
+    assert t("EV of € 416 m implies 8.0 x", "EV of €416m implies 8.0x Source: Company filings, Dec-2025") == "text: source line added"
+    assert t("Key takeaways Strong growth Margin upside Range 8-10x", "Range 8-10x") == "text: summary box removed"
+    assert t("Valuation summary Range 8-10x", "Valuation summary Range 8.0x-10.0x") != "text: summary box removed"

@@ -28,7 +28,7 @@ def test_demo_learns_house_rules_without_network_or_home(tmp_path, monkeypatch):
     r = cli.demo_run(tmp_path / "out")
     pats = [x["pattern"] for x in r["rules"]]
     assert len(pats) >= 3 and "title: topic → sentence" in pats
-    assert {"text: expanded >20%", "text: cut >20%", "text: numbers reformatted"} <= set(pats)
+    assert {"text: source line added", "text: summary box removed", "text: numbers reformatted"} <= set(pats)
     assert r["summary"]["comments"] > 0 and r["summary"]["versions"] >= 12
     assert r["review"].is_file() and (r["export"] / "SKILL.md").is_file() and (r["export"] / "instructions.md").is_file()
     assert "Falcon" not in (r["export"] / "SKILL.md").read_text()  # client codenames are redacted

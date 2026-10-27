@@ -6,6 +6,8 @@ TEMPLATES = {k: v + _S for k, v in {
     "title: topic → sentence": "Reviewers rewrite topic titles as full-sentence takeaways",
     "title: lengthened": "Reviewers lengthen slide titles",
     "title: shortened": "Reviewers shorten slide titles",
+    "text: source line added": "Reviewers add a source or note line under the content",
+    "text: summary box removed": "Reviewers remove summary or key-takeaway boxes",
     "text: cut >20%": "Reviewers cut body text by more than a fifth",
     "text: expanded >20%": "Reviewers expand body text by more than a fifth",
     "text: numbers reformatted": "Reviewers reformat numbers without changing them",
