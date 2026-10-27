@@ -1,4 +1,4 @@
-"""Builds tiny valid .pptx packages in code for tests (no real firm files)."""
+"""Builds small valid .pptx packages in code (test fixtures and `firm-memory demo`; no real firm files)."""
 import zipfile
 from pathlib import Path
 from xml.sax.saxutils import escape as esc
@@ -98,10 +98,15 @@ def make_pptx(path, slides, props=None, comments=None, modern_comments=False):
                 + _sp(2, "Notes", "body", _run(s["notes"])) + "</p:spTree></p:cSld></p:notes>")
         mine = [c for c in comments if c["slide"] == n]
         if mine:
-            if modern_comments:
+            if modern_comments:  # a comment may carry "status" and "replies": [{"author", "text", "date"}]
+                node = lambda tag, i, c, extra="", kids="": (
+                    f'<p188:{tag} id="{{{i}}}" authorId="{{{authors.setdefault(c["author"], len(authors))}}}" '
+                    f'created="{c.get("date") or ""}"{extra}><p188:txBody><a:bodyPr/>{_run(c["text"])}</p188:txBody>'
+                    f'{kids}</p188:{tag}>')
                 body = "".join(
-                    f'<p188:cm id="{{{k}}}" authorId="{{{authors.setdefault(c["author"], len(authors))}}}" '
-                    f'created="{c.get("date") or ""}"><p188:txBody><a:bodyPr/>{_run(c["text"])}</p188:txBody></p188:cm>'
+                    node("cm", k, c, f' status="{c["status"]}"' if c.get("status") else "",
+                         "<p188:replyLst>" + "".join(node("reply", f"{k}-{j}", r) for j, r in enumerate(c["replies"]))
+                         + "</p188:replyLst>" if c.get("replies") else "")
                     for k, c in enumerate(mine))
                 files[f"ppt/comments/modernComment_{n}.xml"] = (
                     f'<?xml version="1.0"?><p188:cmLst {NS} '
@@ -118,7 +123,9 @@ def make_pptx(path, slides, props=None, comments=None, modern_comments=False):
         files[f"ppt/slides/_rels/slide{n}.xml.rels"] = _rels(rels)
         ids.append(f'<p:sldId id="{255 + n}" r:id="rId{n}"/>')
         prels.append((f"rId{n}", RT + "slide", f"slides/slide{n}.xml"))
-    info = {c["author"]: c.get("initials") for c in comments}
+    info = {}
+    for c in comments + [r for c in comments for r in c.get("replies", [])]:
+        info[c["author"]] = info.get(c["author"]) or c.get("initials")
     if authors and modern_comments:
         al = "".join(f'<p188:author id="{{{i}}}" name="{esc(a)}" initials="{info[a] or ""}"/>' for a, i in authors.items())
         files["ppt/authors.xml"] = (f'<?xml version="1.0"?><p188:authorLst '

@@ -8,7 +8,7 @@ import sys
 import tempfile
 from pathlib import Path
 
-from . import anonymise as anon_mod, export, generate, graph as graph_mod, ingest as ingest_mod, sync as sync_mod, judge, library, mcp, pack, page, proxy, report, serve, standard, tasks
+from . import anonymise as anon_mod, demo, export, generate, graph as graph_mod, ingest as ingest_mod, sync as sync_mod, judge, library, mcp, pack, page, proxy, report, serve, standard, tasks
 from .harvest import RateLimitedFetcher, atomic_write, default_user_agent, harvest
 from .reader import read_slides
 
@@ -92,6 +92,19 @@ def standard_approve(firm: str, store: Path, draft_id: str, hash: str, by: str, 
     tool = re.compile("|".join(words(x) for x in (firm, "house standard") if x.strip()), re.I)
     leak = lambda t: anon_mod.leak_check(tool.sub(" ", t), names, people, hashes, salt)
     return export.approve(store, draft_id, hash, by, leak, firm)
+
+
+def demo_run(out: Path | None = None) -> dict:
+    """Build the fictional firm's decks, then ingest, draft (rules only, no model) and approve in a store beside them."""
+    decks = demo.build(out)
+    root, store = decks.parent, decks.parent / "store"  # never the user's ~/.firm-memory
+    names = root / "names.txt"
+    names.write_text("\n".join(demo.names()) + "\n", encoding="utf-8")
+    summary = ingest_mod.ingest(decks, demo.FIRM, store, demo.ROLES)
+    review, h = standard_draft(demo.FIRM, store, names, None, "none")
+    export_dir = standard_approve(demo.FIRM, store, review.parent.name, h, "demo", names)
+    rules = standard.rules_from(_rows(store, "edits.jsonl"), _rows(store, "comments.jsonl"))
+    return {"decks": decks, "store": store, "summary": summary, "rules": rules, "review": review, "export": export_dir}
 
 
 def main(argv: list[str] | None = None) -> None:
@@ -178,7 +191,26 @@ def main(argv: list[str] | None = None) -> None:
     lbb.add_argument("--root", type=Path, default=Path("corpus"))
     lbb.add_argument("--pack", type=Path, default=None)
     lbb.add_argument("--out", type=Path, required=True)
+    dm = sub.add_parser("demo", help="see what the kit learns from a fictional firm's decks (no model, no network)")
+    dm.add_argument("--out", type=Path, default=None, help="new or empty folder (default: a new temp folder)")
     a = p.parse_args(argv)
+    if a.cmd == "demo":
+        try:
+            r = demo_run(a.out)
+        except ValueError as e:
+            raise SystemExit(f"error: {e}")
+        s = r["summary"]
+        print(f"{demo.FIRM} (a fictional firm): {s['deliverables']} deliverables in 3 matters, {s['versions']} versions")
+        print(f"decks:   {r['decks']}")
+        print(f"learned: {s['edits']} graded edits, {s['comments']} review comments and replies")
+        print(f"\ntop rules ({len(r['rules'])}):")
+        for i, x in enumerate(r["rules"][:6], 1):
+            print(f"  {i}. {x['text']}")
+        print(f"\nreview page: {r['review']}")
+        print(f"export:      {r['export']}  (SKILL.md for Claude, instructions.md for ChatGPT/Copilot)")
+        print(f"serve it:    firm-memory serve --firm \"{demo.FIRM}\" --store {r['store']}")
+        print("The demo approves its own draft; with real decks a partner reads review.html first.")
+        return
     if a.cmd == "serve":
         store = (a.store or Path.home() / ".firm-memory" / a.firm).expanduser()
         mcp.Server("firm-memory", "0.6", serve.tools_for(store, a.library)).run(sys.stdin, sys.stdout)

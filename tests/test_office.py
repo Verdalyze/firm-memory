@@ -1,7 +1,7 @@
 import pytest
 
 from firm_memory.office import read_pptx
-from pptxfix import make_pptx
+from firm_memory.pptx_write import make_pptx
 
 
 def test_reads_titles_runs_and_order(tmp_path):
