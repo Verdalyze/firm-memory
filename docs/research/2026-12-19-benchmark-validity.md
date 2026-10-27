@@ -215,3 +215,12 @@ E5 re-judged C1 no-pack run 1 with identical HTML and a fresh Opus pass. Positio
 **Caveat:** the CI on the p_ai share spans 0.32–1.00. The data cannot rule out generation noise being the larger part, so the rule rests on a point estimate. That is stated wherever it is relied on.
 
 **C1:** it uses one judge pass per run, as pre-registered. Its analysis is unchanged. Adding rejudge passes to the C1 runs would be a design change, so it would only be reported as exploratory.
+
+## Addendum F (pre-registered 2026-12-20, before E7)
+**H10 (from PresentBench, see related-work):** judging each rubric item in a separate call gives the same content score as the single-call rubric, within 0.05.
+- **E7:** for the 30 candidates of C1 no-pack run 1, ask Opus each rubric item alone (`scripts/per_item_content.py`, the same image, one criterion per call).
+- **Estimator:** mean over tasks of (per-item score − single-call score), with a 95% bootstrap CI. Also item-level agreement: the share of items given the same verdict.
+- **Decision:**
+  - If the CI lies inside [−0.05, +0.05], the single-call rubric stays.
+  - If the CI lies wholly outside that band, the format biases the score. The benchmark switches to per-item judging, and earlier content results are flagged as format-dependent.
+  - Otherwise the result is inconclusive and is reported as such.
