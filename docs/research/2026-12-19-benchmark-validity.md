@@ -263,3 +263,13 @@ The effect is no smaller on deals the pack never saw.
 - one judge pass per run (H7 suggests 2);
 - one judge family;
 - no human validation (G1 in related-work).
+
+## Addendum G (pre-registered 2026-12-20, before any v3b run)
+**Observation that motivates the test:** v3 candidates overshoot the pack's own density guidance. Their median is 395 words and 82% exceed 350, against 352 words and 50% for no pack. The real-slide median over the 30 tasks is 308. Two lines of the pack ask for 250–350 words and call a dense page normal.
+
+**H12: a word ceiling keeps the p_ai gain without the density cost.**
+- **Manipulation:** pack v3b is identical to v3 except those two density lines. They become "stay at or under 320 words; cut before you crowd". The pack itself is private; the diff is exactly those 2 lines.
+- **Runs:** 2 fresh v3b runs, 30 tasks, Sonnet generator, Opus judge, one judge pass each, so it stays comparable with C1. They are compared with the C1 no-pack runs, which are reused. The time-order confound is noted.
+- **Manipulation check (must pass, or H12 is void):** words(v3b) − words(v3), CI upper bound below −30.
+- **Primary:** the C1 rule applied to v3b against no pack. The p_ai CI must exclude 0 in the negative direction; the content guard needs a lower bound above −0.05; the flaws-per-100-words guard needs an upper bound below +0.3. All three must hold for **confirmed**.
+- **Secondary:** v3b against v3 on p_ai. If p_ai rises by more than 0.05 with a CI excluding 0, the density itself is part of what looks human to the judge.
