@@ -2,6 +2,7 @@
 import json
 import random
 import re
+import subprocess
 from datetime import datetime
 from html.parser import HTMLParser
 from pathlib import Path
@@ -79,8 +80,15 @@ def office_style(html: str) -> str:
     return html[:i] + tag + html[i:] if i >= 0 else tag + html
 
 
+def degrade(jpg: Path) -> None:
+    """Halve the resolution and scale back up at JPEG quality 60, in place (macOS sips, as match_real uses)."""
+    w, h = real_size(jpg)
+    for args in (["-z", str(h // 2), str(w // 2)], ["-z", str(h), str(w), "-s", "formatOptions", "60"]):
+        subprocess.run(["sips", *args, str(jpg), "--out", str(jpg)], check=True, capture_output=True)
+
+
 def perturb_run(root: Path, source: str, kind: str = "figures", seed: int = 0,
-                render_fn=render, match_fn=match_real, size_fn=real_size) -> str:
+                render_fn=render, match_fn=match_real, size_fn=real_size, degrade_fn=None) -> str:
     """Copy a run with every candidate corrupted; returns the new run name."""
     root = Path(root)
     src = root / "bench/runs" / source
@@ -98,11 +106,13 @@ def perturb_run(root: Path, source: str, kind: str = "figures", seed: int = 0,
         text = (src / f"{tid}.html").read_text()
         if kind == "office-css":
             text = office_style(text)
-        elif kind != "rejudge":  # rejudge: identical slides, so a second judging pass measures judge noise alone
+        elif kind not in ("rejudge", "degrade"):  # rejudge: identical slides, so a second judging pass measures judge noise alone
             text = corrupt_figures(text, seed, kind == "figures-consistent")
         atomic_write(dst / f"{tid}.html", text.encode())
         render_fn(dst / f"{tid}.html", dst / f"{tid}.png", size)
         match_fn(dst / f"{tid}.png", real, dst / f"{tid}.jpg")
+        if kind == "degrade":  # same slide, softer image: tests whether crispness alone sways the judges
+            (degrade_fn or degrade)(dst / f"{tid}.jpg")
     atomic_write(dst / "run.json", json.dumps({**meta, "run": run, "perturbation": kind, "source": source,
                                                "seed": seed, "date": datetime.now().isoformat()}, indent=2).encode())
     return run
