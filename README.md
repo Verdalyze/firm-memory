@@ -36,6 +36,15 @@ uv run firm-memory report                               # scores per model and j
 - Review each new task's facts and rubric before `task approve`.
 - Every `claude` call is locked down to the Read tool only; the generating model never sees the real slide.
 
+### What the benchmark has shown so far
+The judges are tested before they are trusted. Hypotheses are pre-registered, and results are only appended: see `docs/research/2026-12-19-benchmark-validity.md` and `docs/research/2026-12-19-related-work.md`. Every number there can be rerun with `firm-memory bench compare` and `firm-memory bench perturb`.
+
+- The pair judge catches wrong figures, but only because it sees the real slide: corrupted slides lost on every task. Do not use it as a standalone fact-checker.
+- Run-to-run noise is about as large as the first pack effect we saw, so any claim needs at least 24 tasks and several runs per condition.
+- The content rubric written from proxy text rewards coverage: real banker slides meet only about 62% of it. Content is therefore also reported "calibrated", scored only on the items the real slide meets.
+- On 30 tasks × 2 runs, a house-style pack lowered the judged AI look (−0.09, CI excludes 0). It also made slides denser, and the pre-registered flaw guard failed, so this is reported as **not confirmed**.
+- Not done yet: agreement with human raters.
+
 ## Step 3: build the benchmark pack
 Learn a cross-bank house standard from the read slides, leaving out every benchmark deal's company:
 

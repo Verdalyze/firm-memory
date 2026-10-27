@@ -224,3 +224,42 @@ E5 re-judged C1 no-pack run 1 with identical HTML and a fresh Opus pass. Positio
   - If the CI lies inside [−0.05, +0.05], the single-call rubric stays.
   - If the CI lies wholly outside that band, the format biases the score. The benchmark switches to per-item judging, and earlier content results are flagged as format-dependent.
   - Otherwise the result is inconclusive and is reported as such.
+
+### C1: confirmatory test of pack v3 against no pack (30 tasks × 2 runs per arm). Result: not confirmed (a guard failed).
+Runs:
+- no pack: `sonnet-nopack-20261219231317`, `…232801`;
+- v3: `sonnet-xbank-v3-20261219234352`, `sonnet-xbank-v3-20261220000113`.
+
+All four judge passes were healthy: position consistency 0.93–0.97, p_ai AUC 0.985–0.999. Two-level bootstrap (`firm-memory bench compare`):
+
+| Metric | v3 − no pack | 95% CI | Pre-registered condition | Held? |
+|---|---|---|---|---|
+| **p_ai(candidate)** (primary) | **−0.089** | [−0.168, −0.007] | CI excludes 0 | yes |
+| Content (guard) | +0.009 | [−0.020, +0.037] | lower bound > −0.05 | yes |
+| **Flaws per 100 words** (guard) | **+0.146** | [−0.055, **+0.348**] | upper bound < +0.3 | **no** |
+| Calibrated content (exploratory, H8) | +0.031 | [−0.016, +0.076] | – | – |
+| Pair (exploratory) | −0.167 | [−0.400, +0.067] | – | – |
+
+**Verdict under the pre-registered rule: not confirmed.** The pack lowers the judged AI look, but a rise in flaws per word cannot be ruled out, so the claim "the pack makes slides look less AI-made" is **not** made without that qualification.
+
+Secondary analyses, as pre-registered (task means over runs):
+- sign test, p_ai: 20 of 30 down, p = 0.10;
+- words: 25 of 30 up, p < 0.001, about +52 words;
+- raw flaws: 20 up and 7 down, p = 0.019.
+
+Transfer check (exploratory):
+
+| Subset | p_ai | Words |
+|---|---|---|
+| Original 12 tasks | −0.070, CI [−0.20, +0.05] | +52 |
+| New 18 tasks, from unseen deals | **−0.101, CI [−0.19, −0.01]** | +52 |
+
+The effect is no smaller on deals the pack never saw.
+
+**Interpretation:** pack v3 trades a less AI-looking slide for a denser one. Density is the cost found in H3, and here it shows again: about 50 more words and more raw flaws. The obvious next test is whether a word budget keeps the p_ai gain without the density cost (H12).
+
+**Limits:**
+- the arms ran one after the other (execution note C1);
+- one judge pass per run (H7 suggests 2);
+- one judge family;
+- no human validation (G1 in related-work).
