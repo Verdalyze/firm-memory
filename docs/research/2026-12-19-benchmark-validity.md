@@ -199,3 +199,19 @@ The rubric was written from the whole proxy section, so it measures **coverage o
 **Fix, decided after seeing the data and labelled as such: calibrated content.** A candidate is scored only on the rubric items its real slide meets. This anchors the rubric in house practice. Raw content stays reported for continuity.
 
 **C1:** its pre-registered content guard is applied as written. Calibrated content is reported next to it as exploratory.
+
+### H7: judge noise is at least half of run-to-run noise on p_ai. Result: supported (point estimate), imprecise.
+E5 re-judged C1 no-pack run 1 with identical HTML and a fresh Opus pass. Position consistency was 0.97 and AUC 1.00. Judge share = MSD_rejudge / MSD_runs, with a 95% CI over tasks:
+
+| Metric | Judge share | CI | Reading |
+|---|---|---|---|
+| p_ai(candidate) | **0.57** | [0.32, 1.00] | about half the noise is the judge |
+| Content | 0.68 | [0.24, 1.51] | mostly the judge |
+| Flaws | 0.50 | [0.30, 0.79] | half and half |
+| Pair | 0.27 | [0.00, 1.50] | mostly generation |
+
+**Decision (pre-registered rule, on the point estimate 0.57 ≥ 0.5):** future experiments average at least 2 judge passes per slide for p_ai, content and flaws. This is cheaper than regenerating. The pair score needs more generation runs instead.
+
+**Caveat:** the CI on the p_ai share spans 0.32–1.00. The data cannot rule out generation noise being the larger part, so the rule rests on a point estimate. That is stated wherever it is relied on.
+
+**C1:** it uses one judge pass per run, as pre-registered. Its analysis is unchanged. Adding rejudge passes to the C1 runs would be a design change, so it would only be reported as exploratory.
