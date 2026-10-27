@@ -203,3 +203,14 @@ def listing(store: Path) -> list[str]:
     for p in _exports(store):
         out.append(f"export {p.name}")
     return out
+
+
+def truncation_note(export_dir: Path) -> str | None:
+    """Warn when instructions.md had to be cut to the 8,000-character limit of Copilot agents and ChatGPT GPTs/Projects."""
+    full = (Path(export_dir) / "standard.md").read_text()
+    short = (Path(export_dir) / "instructions.md").read_text()
+    if len(short) >= len(full.rstrip()):
+        return None
+    return (f"note: instructions.md holds {len(short):,} of {len(full):,} characters (the 8,000-character limit of "
+            "Copilot agents and ChatGPT GPTs/Projects). Paste it as the instructions, and upload standard.md as a "
+            "knowledge file so nothing is lost.")
