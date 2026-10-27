@@ -70,3 +70,13 @@ def test_per_task_flaws_per_100_words(tmp_path):
     _write(tmp_path, "r", [_j("t1", "flaws", {"flaws": [{}, {}, {}]}, subject="candidate")])
     (tmp_path / "bench/runs/r/t1.html").write_text("<style>a{b:1}</style><p>" + "w " * 60 + "</p>")
     assert per_task(tmp_path, "r")["t1"]["flaws_per100"] == 5.0
+
+
+def test_calibrated_content_scores_only_items_the_real_slide_meets(tmp_path):
+    from firm_memory.analysis import calibrated
+    _write(tmp_path, "r", [_j("t1", "content", {"met": [True, True, False, True]}),
+                           _j("t2", "content", {"met": [True, False]})])
+    real = {"t1": [True, False, False, True], "t2": [False, False]}
+    rows = calibrated(per_task(tmp_path, "r"), tmp_path, "r", real)
+    assert rows["t1"]["content_cal"] == 1.0  # meets both items the real slide meets (1 and 4)
+    assert "content_cal" not in rows["t2"]  # real slide meets nothing: undefined, not 0

@@ -128,3 +128,19 @@ def hier_paired(a_runs: list[dict], b_runs: list[dict], metric: str, n: int = 40
     stats.sort()
     ci = (stats[int(0.025 * n)], stats[int(0.975 * n) - 1]) if stats else (math.nan, math.nan)
     return {"n": len(tasks), "mean_diff": point, "ci": ci}
+
+
+def real_met(root: Path) -> dict[str, list[bool]]:
+    """Rubric items each real slide meets (scripts/real_content.py, docs/research H8); last line per task wins."""
+    f = Path(root) / "bench/real-content.jsonl"
+    return {d["task"]: d["result"]["met"] for d in map(json.loads, f.read_text().splitlines())} if f.exists() else {}
+
+
+def calibrated(rows: dict, root: Path, run: str, real: dict[str, list[bool]], judge: str = "opus") -> dict:
+    """Add content_cal: share of the rubric items the real slide meets that the candidate also meets (H8)."""
+    for l in map(json.loads, (Path(root) / "bench/runs" / run / "judgements.jsonl").read_text().splitlines()):
+        ref = real.get(l["task"])
+        if l["kind"] == "content" and l["judge"] == judge and ref and any(ref) and len(ref) == len(l["result"]["met"]):
+            hits = [c for c, r in zip(l["result"]["met"], ref) if r]
+            rows.setdefault(l["task"], {})["content_cal"] = sum(hits) / len(hits)
+    return rows
