@@ -84,3 +84,10 @@ def test_default_gen_runs_without_tools(tmp_path, monkeypatch):
     run_bench(tmp_path, "m", None, render_fn=lambda h, p, s: p.write_bytes(b"x"),
               match_fn=lambda p, r, o: o.write_bytes(b"j"), load=lambda root: [TASK], size_fn=lambda real: (1600, 900))
     assert seen["tools"] == ""
+
+
+def test_run_bench_missing_pack_leaves_no_empty_run(tmp_path):
+    import pytest
+    with pytest.raises(FileNotFoundError):
+        run_bench(tmp_path, "m", __import__("pathlib").Path("no-such-pack"), load=lambda r: [])
+    assert not (tmp_path / "bench" / "runs").exists() or not any((tmp_path / "bench" / "runs").iterdir())

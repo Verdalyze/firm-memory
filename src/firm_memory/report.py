@@ -1,7 +1,9 @@
 """Aggregate judgement files into separate scores with intervals, plus judge/human agreement."""
+import html
 import json
 import math
 import random
+import re
 from collections import defaultdict
 from itertools import combinations
 from pathlib import Path
@@ -46,6 +48,18 @@ def _stat(row: dict, name: str, values: list[float]) -> None:
     row[name + "_ci"] = bootstrap_ci(values)
 
 
+def _words(root: Path, run_dir: Path, task: str, subject: str) -> int:
+    if subject == "candidate":
+        f = run_dir / f"{task}.html"
+        if not f.exists():
+            return 0
+        text = re.sub(r"(?s)<(style|script).*?</\1>", " ", f.read_text())
+        return len(html.unescape(re.sub(r"<[^>]+>", " ", text)).split())
+    t = root / "bench" / "tasks" / f"{task}.json"
+    slide = (root / json.loads(t.read_text()).get("slide", "")).with_suffix(".json") if t.exists() else None
+    return len(json.loads(slide.read_text()).get("text", "").split()) if slide and slide.is_file() else 0
+
+
 def summarise(root: Path) -> list[dict]:
     # one row per (model, pack, judge): judges are never pooled, so each (run, task) counts once
     groups: dict[tuple, dict] = {}
@@ -60,7 +74,7 @@ def summarise(root: Path) -> list[dict]:
         content = defaultdict(list)
         seen = set()
         for l in _read_jsonl(rj.parent / "judgements.jsonl"):
-            key = (meta["model"], meta["pack"], l["judge"])
+            key = (meta["model"], meta["pack"], l["judge"], meta.get("perturbation"))  # controls never pool
             if key not in groups:
                 groups[key] = defaultdict(list) | {"pending": 0}
             g = groups[key]
@@ -74,6 +88,9 @@ def summarise(root: Path) -> list[dict]:
                 g["ai_" + l["subject"]].append(r["p_ai"])
             elif l["kind"] == "flaws":
                 g["flaws_" + l["subject"]].append(len(r["flaws"]))
+                w = _words(root, rj.parent, l["task"], l["subject"])
+                if w:  # flaws track density (docs/research): also report them per 100 words
+                    g["flaws_per100_" + l["subject"]].append(100 * len(r["flaws"]) / w)
             elif l["kind"] == "content" and approved.get(l["task"]) and r["met"]:
                 content[(key, l["task"])].append(sum(r["met"]) / len(r["met"]))
         for (key, _), ls in pairs.items():
@@ -82,9 +99,9 @@ def summarise(root: Path) -> list[dict]:
         for (key, _), v in content.items():
             groups[key]["content"].append(_mean(v))
     rows = []
-    for (model, pack, judge), g in sorted(groups.items(), key=lambda kv: tuple(x or "" for x in kv[0])):
+    for (model, pack, judge, variant), g in sorted(groups.items(), key=lambda kv: tuple(x or "" for x in kv[0])):
         o = g["outcomes"]
-        row = {"model": model, "pack": pack, "judge": judge, "tasks": len(o), "wins": o.count("better"),
+        row = {"model": model, "pack": pack, "judge": judge, "variant": variant, "tasks": len(o), "wins": o.count("better"),
                "ties": o.count("same"), "losses": o.count("worse"), "pending_rubric": g["pending"],
                "self_preference": judge == model}
         _stat(row, "win_rate", [float(x == "better") for x in o])
@@ -94,6 +111,8 @@ def summarise(root: Path) -> list[dict]:
         _stat(row, "content", g["content"])
         _stat(row, "flaws_candidate", g["flaws_candidate"])
         _stat(row, "flaws_real", g["flaws_real"])
+        _stat(row, "flaws_per100_candidate", g["flaws_per100_candidate"])
+        _stat(row, "flaws_per100_real", g["flaws_per100_real"])
         rows.append(row)
     return rows
 
@@ -142,10 +161,12 @@ def format_table(rows: list[dict]) -> str:
         v, (lo, hi) = row[k], row[k + "_ci"]
         return "n/a" if math.isnan(v) else f"{v:.2f} [{lo:.2f},{hi:.2f}]"
 
-    cols = ["win_rate", "win_or_tie", "p_ai_candidate", "p_ai_real", "content", "flaws_candidate", "flaws_real"]
-    out = ["model | pack | judge | tasks W/T/L | " + " | ".join(cols) + " | pending | note"]
+    cols = ["win_rate", "win_or_tie", "p_ai_candidate", "p_ai_real", "content", "flaws_candidate", "flaws_real",
+            "flaws_per100_candidate", "flaws_per100_real"]
+    out = ["model | pack | variant | judge | tasks W/T/L | " + " | ".join(cols) + " | pending | note"]
     for r in rows:
-        out.append(" | ".join([r["model"], r["pack"] or "nopack", r["judge"], f'{r["tasks"]} {r["wins"]}/{r["ties"]}/{r["losses"]}']
+        out.append(" | ".join([r["model"], r["pack"] or "nopack", r.get("variant") or "-", r["judge"],
+                               f'{r["tasks"]} {r["wins"]}/{r["ties"]}/{r["losses"]}']
                               + [f(r, c) for c in cols]
                               + [str(r["pending_rubric"]), "self-preference" if r["self_preference"] else ""]))
     return "\n".join(out)
