@@ -52,3 +52,15 @@ def test_cli_demo_prints_paths_and_rules(tmp_path, capsys):
     assert "versions" in out and "comments" in out and "full-sentence takeaways" in out
     with pytest.raises(SystemExit):
         cli.main(["demo", "--out", str(tmp_path / "out")])
+
+
+def test_demo_includes_word_and_excel_and_learns_from_them(tmp_path):
+    from firm_memory.office import read_office
+    r = cli.demo_run(tmp_path / "out")
+    memos, models = sorted(r["decks"].rglob("*.docx")), sorted(r["decks"].rglob("*.xlsx"))
+    assert len(memos) >= 4 and len(models) >= 4
+    assert any(read_office(m).get("revisions") for m in memos)  # partner edits arrive as tracked changes
+    assert any(c["reply_to"] for m in models for c in read_office(m)["comments"])  # threaded Excel comments
+    pats = [x["pattern"] for x in r["rules"]]
+    assert "format: number format changed" in pats
+    assert "Falcon" not in (r["export"] / "SKILL.md").read_text()

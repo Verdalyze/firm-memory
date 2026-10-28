@@ -12,7 +12,7 @@ Status: design stage. See [docs/DESIGN.md](docs/DESIGN.md) and [GLOSSARY.md](GLO
 uv run firm-memory demo                  # or: --out PATH (a new or empty folder outside this repo)
 ```
 
-It writes a fictional boutique's history (3 matters, 4 deliverables, 15 versions, with partner comments and associate replies) into a new temp folder. It then runs steps 4–5 on those decks in a store in that same folder: ingest, draft the standard (rules only, no model), approve, export. It prints the learned rules and the paths of `review.html`, `SKILL.md` and `instructions.md`. No model calls, no network, and nothing is written to `~/.firm-memory`. Every name in the demo is invented.
+It writes a fictional boutique's history into a new temp folder: 3 matters, 10 deliverables and 27 versions, made of board decks (PowerPoint), board memos whose partner edits are tracked changes (Word) and valuation models (Excel), with partner comments and associate replies. It then runs steps 4–5 on those decks in a store in that same folder: ingest, draft the standard (rules only, no model), approve, export. It prints the learned rules and the paths of `review.html`, `SKILL.md` and `instructions.md`. No model calls, no network, and nothing is written to `~/.firm-memory`. Every name in the demo is invented.
 
 ## Step 1: build the public corpus
 
@@ -60,13 +60,15 @@ Learn a cross-bank house standard from the read slides, leaving out every benchm
 
 It writes `corpus/packs/v1.md` (the pack) and `v1.json` (provenance), and removes any line that names a bank. Use it with `bench run --pack corpus/packs/v1.md`.
 
-## Step 4: learn from your firm's decks (local only)
-Point it at a folder of your firm's PowerPoint deliverables:
+## Step 4: learn from your firm's deliverables (local only)
+Point it at a folder of your firm's PowerPoint, Word and Excel deliverables:
 
     uv run firm-memory ingest FOLDER --firm NAME [--roles roles.json] [--store DIR]
 
 - Ingestion runs entirely on this machine: no network, no subprocess, no model call.
-- Each first-level subfolder is one matter. Versions of a deck are grouped, diffed and graded.
+- Each first-level subfolder is one matter. Versions of a deliverable are grouped, diffed and graded.
+- PowerPoint is read slide by slide, Word section by section (each heading starts one) and Excel sheet by sheet. Word tracked changes count as the reviewer's own edits, even with a single saved version; Excel number-format changes (8.5 to 8.5x) count as edits. Formulas are never evaluated. Comment threads and resolved status are kept in all three formats; the reviewers' account emails stored in Word and Excel files are never read.
+- A pattern becomes a rule only if it recurs across at least a quarter of the deliverables that could show it (minimum 2) and in a consistent direction. This was tested on 560 generated firm histories: see `docs/research/2026-12-20-rule-recovery.md`.
 - Data is stored in `~/.firm-memory/NAME/` (or `--store`), never in this repo; a store inside the repo is refused.
 - The store holds `deliverables.jsonl`, `edits.jsonl`, `comments.jsonl`, `errors.jsonl` and `summary.json`. These files contain firm content: keep them private.
 - `roles.json` maps a person's name to a role (partner, md, director, vp, associate, analyst).
@@ -97,7 +99,7 @@ Claude Desktop (`claude_desktop_config.json`; `"command"` may need the full path
 - Tools: `house_standard`, `rules`, `exemplars`, `visual_types`, `visual_type`. A new approval is served on the next call, with no restart. `--library` is optional; without it the visual tools say none is configured.
 
 ## Step 7: sync from SharePoint (optional)
-Mirror every saved version of the decks in a SharePoint folder, then learn from them. The connector is read-only, and tokens live in memory only.
+Mirror every saved version of the PowerPoint, Word and Excel files in a SharePoint folder, then learn from them. The connector is read-only, and tokens live in memory only.
 
 1. In Microsoft Entra ID, register an app: single tenant, no client secret. Under Authentication, set "Allow public client flows" to Yes.
 2. Under API permissions add the delegated Microsoft Graph permissions `Files.Read.All` and `Sites.Read.All`. Grant admin consent if your tenant requires it.
