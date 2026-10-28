@@ -121,3 +121,19 @@ def test_ingest_learns_from_word_and_excel_without_leaking_emails(tmp_path):
     assert "example.com" not in "".join(p.read_text() for p in (tmp_path / "store").iterdir() if p.is_file())
     assert all(json.loads(l)["deliverable"].endswith(("(docx)", "(xlsx)"))
                for l in (tmp_path / "store" / "deliverables.jsonl").read_text().splitlines())
+
+
+def test_tracked_change_first_seen_in_a_later_version_counts_once(tmp_path):
+    d1 = read_office(make_docx(tmp_path / "memo v1.docx", [H("Valuation"), "Multiple 8.5 times", "Peers trade at 9.1x"]))
+    rev = {"text": "Multiple ", "del": "8.5 times", "ins": "8.5x", "author": "Pat Partner", "date": "2026-03-02T10:00:00Z"}
+    d2 = read_office(make_docx(tmp_path / "memo v2.docx", [H("Valuation"), rev, "Peers trade at 9.1x"]))
+    es = [e for e in edits_for("m", [d1, d2]) if e["kind"] in ("text", "title")]
+    assert len(es) == 1 and es[0]["author"] == "Pat Partner"  # the revision, not also the version diff
+
+
+def test_tracked_change_accepted_in_the_next_version_counts_once(tmp_path):
+    rev = {"text": "Multiple ", "del": "8.5 times", "ins": "8.5x", "author": "Pat Partner", "date": "2026-03-02T10:00:00Z"}
+    d1 = read_office(make_docx(tmp_path / "memo v1.docx", [H("Valuation"), rev]))
+    d2 = read_office(make_docx(tmp_path / "memo v2.docx", [H("Valuation"), "Multiple 8.5x"]))  # accepted
+    es = [e for e in edits_for("m", [d1, d2]) if e["kind"] in ("text", "title")]
+    assert len(es) == 1 and es[0]["author"] == "Pat Partner"
