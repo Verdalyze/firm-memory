@@ -80,3 +80,12 @@ def test_calibrated_content_scores_only_items_the_real_slide_meets(tmp_path):
     rows = calibrated(per_task(tmp_path, "r"), tmp_path, "r", real)
     assert rows["t1"]["content_cal"] == 1.0  # meets both items the real slide meets (1 and 4)
     assert "content_cal" not in rows["t2"]  # real slide meets nothing: undefined, not 0
+
+
+def test_mean_rows_averages_judge_passes_per_task_and_metric():
+    from firm_memory.analysis import mean_rows
+    a = {"t1": {"m": 0.2, "k": 1}, "t2": {"m": 0.4}}
+    b = {"t1": {"m": 0.6}, "t3": {"m": 1.0}}
+    out = mean_rows(a, b)
+    assert abs(out["t1"]["m"] - 0.4) < 1e-9 and out["t1"]["k"] == 1  # a metric only one pass has keeps that value
+    assert out["t2"]["m"] == 0.4 and out["t3"]["m"] == 1.0
