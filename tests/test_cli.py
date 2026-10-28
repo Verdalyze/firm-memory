@@ -70,3 +70,16 @@ def test_bench_compare_and_perturb(monkeypatch, tmp_path, capsys):
     out = capsys.readouterr().out
     assert "ai_candidate" in out and "n=5" in out and "-0.100" in out and "r1-office-css" in out
     assert calls == [("r1", "office-css", 0)]
+
+
+def test_bench_compare_by_deal_reports_deal_count(monkeypatch, tmp_path, capsys):
+    import json
+    from firm_memory import analysis
+    rows = {"r1": 0.5, "r2": 0.4}
+    monkeypatch.setattr(analysis, "per_task", lambda root, run, judge="opus": {f"t{i}": {"ai_candidate": rows[run]} for i in range(4)})
+    (tmp_path / "bench" / "tasks").mkdir(parents=True)
+    for i in range(4):
+        (tmp_path / "bench" / "tasks" / f"t{i}.json").write_text(json.dumps({"id": f"t{i}", "accession": "A" if i < 3 else "B"}))
+    cli.main(["bench", "compare", "--a", "r1", "--b", "r2", "--metrics", "ai_candidate", "--by-deal", "--root", str(tmp_path)])
+    out = capsys.readouterr().out
+    assert "n=4" in out and "deals=2" in out and "-0.100" in out

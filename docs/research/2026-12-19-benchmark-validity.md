@@ -386,3 +386,15 @@ C2 retests pack v3b against no pack, with every design lesson so far applied **i
 - **Decision:** the claim "a word-ceiling house pack lowers the judged AI look without costing content or adding flaws per word" may be made only if **both** C2 and R1-C2 pass. If C2 passes and R1-C2 fails, the effect is reported as specific to the original deals.
 
 **Sensitivity, deal-clustered intervals (applies to C2 and R1-C2, reported next to the pre-registered intervals):** the bootstrap resamples **deals**, then tasks within deals, crossed with runs as before. If a verdict changes under deal clustering, that is stated, and the clustered interval is the one quoted in the README.
+
+**K, first deal-clustered numbers (exploratory, applied to the already-reported H12 runs; `bench compare --by-deal`):**
+
+| Metric | Task bootstrap | Deal-clustered (8 deals) |
+|---|---|---|
+| p_ai | −0.160 [−0.226, −0.090] | −0.160 [−0.240, −0.052] |
+| Calibrated content | −0.006 [−0.058, +0.043] | −0.006 [**−0.104**, +0.056] |
+| Flaws per 100 words | +0.012 [−0.186, +0.206] | +0.012 [−0.195, +0.253] |
+
+- The drop in AI look survives clustering.
+- The content interval roughly doubles. Under clustering, a guard of "lower bound > −0.05" could not be passed with only 8 deals.
+- This is the concentration problem Addendum K describes, measured. Set R's added deals are what can narrow it.
