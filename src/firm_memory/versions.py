@@ -1,6 +1,6 @@
 """Group a matter's decks into deliverables, order versions, align slides, extract edits.
 
-Works on plain dicts in the Version/Slide shapes read by office.read_pptx.
+Works on plain dicts in the Version/Slide shapes read by office.read_office (.pptx slides, .docx sections, .xlsx sheets).
 """
 import re
 from difflib import SequenceMatcher
@@ -20,7 +20,9 @@ def deliverable_key(filename: str) -> str:
     name = stem.lower().replace("_", " ")
     name = _MARKER_RE.sub("\0", name)
     name = re.sub(r"\0(?:[\s-]+[a-z]{2,3})?(?=$)", "\0", name)  # trailing initials after a marker
-    return re.sub(r"[\s\-\0]+", " ", name.replace("\0", " ")).strip()
+    key = re.sub(r"[\s\-\0]+", " ", name.replace("\0", " ")).strip()
+    ext = PurePath(filename).suffix.lower()
+    return f"{key} ({ext[1:]})" if ext in (".docx", ".xlsx") else key  # a memo and a deck of the same name differ
 
 
 def _marker(v) -> tuple | None:
@@ -110,6 +112,9 @@ def _slide_edits(o: dict, n: dict) -> list:
     if o["tables"] != n["tables"]:
         rows = lambda ts: "\n".join(" | ".join(r) for t in ts for r in t)  # grade.pattern counts rows by line
         out.append(("table", rows(o["tables"]), rows(n["tables"])))
+    of, nf = o.get("formats") or {}, n.get("formats") or {}
+    for pair in sorted({(of.get(r), nf.get(r)) for r in set(of) & set(nf) if of.get(r) != nf.get(r)}):
+        out.append(("format", *pair))  # one edit per distinct change on a sheet, not per cell
     if o["charts"] != n["charts"]:
         out.append(("chart", ", ".join(o["charts"]) or None, ", ".join(n["charts"]) or None))
     return out
@@ -144,4 +149,14 @@ def edits_for(matter: str, versions: list) -> list:
         vs = version_order(vs)
         for old, new in zip(vs, vs[1:]):
             edits += diff_versions(old, new, matter, key)
+        seen = set()
+        for v in vs:  # Word tracked changes: the reviewer's own edits, with author and date, once per deliverable
+            for r in v.get("revisions", []):
+                k = (r["author"], r["date"], r["before"], r["after"])
+                if k in seen:
+                    continue
+                seen.add(k)
+                edits.append({"matter": matter, "deliverable": key, "from_version": v["path"], "to_version": v["path"],
+                              "author": r["author"], "date": r["date"], "slide": r["slide"], "from_slide": r["slide"],
+                              "kind": "title" if r["heading"] else "text", "before": r["before"], "after": r["after"]})
     return edits

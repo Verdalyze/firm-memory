@@ -1,7 +1,7 @@
 """Rules and exemplars from graded edits. anon/ask are injected; no model or network access here."""
 from collections import defaultdict
 
-_S = " ({edits} edits across {deliverables} decks, {matters} matters)."
+_S = " ({edits} edits across {deliverables} deliverables, {matters} matters)."
 TEMPLATES = {k: v + _S for k, v in {
     "title: topic → sentence": "Reviewers rewrite topic titles as full-sentence takeaways",
     "title: lengthened": "Reviewers lengthen slide titles",
@@ -30,6 +30,7 @@ TEMPLATES = {k: v + _S for k, v in {
     "table: rows added": "Reviewers add table rows",
     "table: rows removed": "Reviewers remove table rows",
     "table: cells edited": "Reviewers edit table cells",
+    "format: number format changed": "Reviewers change number formats in spreadsheets",
     "slide: added": "Reviewers add slides",
     "slide: removed": "Reviewers remove slides",
     "slide: moved": "Reviewers reorder slides",

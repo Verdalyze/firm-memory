@@ -1,4 +1,5 @@
-"""Native .pptx reader: slides, runs, shapes, tables, charts, notes, comments, core props."""
+"""Native Office readers. .pptx here (slides, runs, shapes, tables, charts, notes, comments, core props);
+.docx and .xlsx in word.py and excel.py, returned in the same deck shape by read_office."""
 import posixpath
 import xml.etree.ElementTree as ET
 import zipfile
@@ -175,9 +176,39 @@ def _read(zf, path):
         s, rels = _slide(zf, i, prels[sid.get(R + "id")][1])
         slides.append(s)
         comments += _comments(zf, i, rels, authors, modern)
+    props = _props(zf)
+    return {"path": path, "kind": "pptx", "props": props, "slides": slides, "comments": comments}
+
+
+def _props(zf):
     core = zf.opt("docProps/core.xml")
     g = lambda q: (core.findtext(q, namespaces=CORE) or None) if core is not None else None
     rev = g("cp:revision")
-    props = {"creator": g("dc:creator"), "last_modified_by": g("cp:lastModifiedBy"),
-             "modified": g("dcterms:modified"), "revision": int(rev) if rev and rev.isdigit() else None}
-    return {"path": path, "props": props, "slides": slides, "comments": comments}
+    return {"creator": g("dc:creator"), "last_modified_by": g("cp:lastModifiedBy"),
+            "modified": g("dcterms:modified"), "revision": int(rev) if rev and rev.isdigit() else None}
+
+
+SUFFIXES = (".pptx", ".docx", ".xlsx")
+
+
+def read_office(path):
+    """Any supported Office file in the deck shape; .docx adds "revisions" (tracked changes)."""
+    from . import excel, word
+    kind = str(path).lower().rsplit(".", 1)[-1]
+    if kind == "pptx":
+        return read_pptx(path)
+    if kind not in ("docx", "xlsx"):
+        raise ValueError(f"unsupported file type: {path}")
+    try:
+        with zipfile.ZipFile(path) as z:
+            zf = _Zip(z)
+            if kind == "docx":
+                slides, comments, revisions = word.read(zf, str(path))
+                extra = {"revisions": revisions}
+            else:
+                slides, comments = excel.read(zf, str(path))
+                extra = {}
+            return {"path": str(path), "kind": kind, "props": _props(zf), "slides": slides, "comments": comments, **extra}
+    except (zipfile.BadZipFile, zipfile.LargeZipFile, KeyError, ET.ParseError, OSError, AttributeError,
+            NotImplementedError, RuntimeError, EOFError) as e:
+        raise ValueError(f"not a readable .{kind}: {path}: {e}") from e

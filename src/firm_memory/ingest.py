@@ -1,4 +1,4 @@
-"""Local-only ingestion of a firm's .pptx deliverables. No network, no subprocess."""
+"""Local-only ingestion of a firm's .pptx, .docx and .xlsx deliverables. No network, no subprocess."""
 import json
 from collections import defaultdict
 from datetime import date
@@ -6,7 +6,7 @@ from pathlib import Path, PurePath
 
 from .grade import grade_edits
 from .harvest import atomic_write
-from .office import read_pptx
+from .office import SUFFIXES, read_office
 from .versions import deliverable_key, edits_for, version_order
 
 
@@ -31,14 +31,14 @@ def ingest(folder: Path, firm: str, store: Path | None = None, roles: dict | Non
     errors, files = [], 0
     mf = Path(manifest) if manifest else None  # written by `graph sync`: SharePoint authors/dates beat file core properties
     mrows = {r["path"]: r for r in map(json.loads, mf.read_text().splitlines())} if mf and mf.is_file() else {}
-    for f in sorted(folder.glob("**/*.pptx")):
-        if f.name.startswith("~$"):
+    for f in sorted(folder.glob("**/*")):
+        if not f.is_file() or f.suffix.lower() not in SUFFIXES or f.name.startswith("~$"):
             continue
         files += 1
         rel = f.relative_to(folder)
         matter = rel.parts[0] if len(rel.parts) > 1 else folder.resolve().name
         try:
-            v = read_pptx(f)
+            v = read_office(f)
             if (row := mrows.get(rel.as_posix())):
                 for prop, key in (("last_modified_by", "modified_by"), ("modified", "modified")):
                     if row.get(key):
