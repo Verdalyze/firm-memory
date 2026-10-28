@@ -61,3 +61,64 @@ R1 is evaluated on **fresh seeds 1000–1039**, never on the seeds used to disco
 - Synthetic histories test the pipeline's arithmetic and thresholds, not how real reviewers behave. The planted and noise rates are assumptions.
 - The habits planted are the ones the classifier has names for. A real habit with no pattern name, such as a change of storyline, is invisible to this study and to the pipeline.
 - A real firm's check comes from a pilot, read by a partner.
+
+## Results (appended 2026-12-20; nothing above was edited)
+Run: `scripts/rule_recovery.py main|format|noise|r1`; summary: `scripts/rule_recovery_report.py`. 400 generated firms with about 7,000 Office files for the pre-registered conditions, plus 160 fresh firms for R1. Means are over seeds, with 95% bootstrap CIs.
+
+**Instrument check, before reading anything else:** one smoke run (seed 5, D = 6, outside the plan) checked that the simulator ran; it is not used below.
+
+### V1, planted edits get their intended label. Result: passed.
+0.969 at D = 8 in the main condition (0.962 for the format condition, 0.965 for noise), above the 0.95 bar. The misses are concentrated in topic-to-sentence titles; see the alignment finding below.
+
+### Main condition: current rule (a pattern seen in ≥2 deliverables becomes a rule)
+| D | Recall | Precision | Ranking AUC | Rules per firm |
+|---|---|---|---|---|
+| 2 | 0.99 [0.97, 1.00] | 0.81 [0.72, 0.90] | 0.51 | 1.7 |
+| 4 | 0.95 [0.91, 0.99] | 0.64 [0.58, 0.71] | 0.65 | 4.2 |
+| 8 | 0.99 [0.98, 1.00] | **0.56** [0.52, 0.59] | **0.71** [0.66, 0.76] | 8.0 |
+| 16 | 0.99 [0.98, 1.00] | 0.44 [0.42, 0.47] | 0.80 | 11.2 |
+| 32 | 1.00 | 0.37 [0.36, 0.39] | 0.84 | 13.7 |
+
+- **H14, recall ≥ 0.9 at D ≥ 4: supported.** The pipeline finds the habits a firm has, at every size.
+- **H15, precision ≥ 0.7 at D = 8: rejected (0.56), as predicted.** Almost half the rules a partner would read are noise.
+- **H16, ranking AUC ≥ 0.85 at D = 8: rejected (0.71).** Noise rules are not reliably ranked below real ones.
+- **H18, precision falls with D: supported.** Spearman ρ = −0.67, CI [−0.78, −0.56]. The more history a firm gives, the more noise reaches the fixed bar of 2 deliverables: from 0.81 at 2 deliverables to 0.37 at 32.
+- **False rules, by number of firms:** cut text 140, expand text 130 (often both in the same firm, so they contradict each other), Excel table rows added 128 or removed 78, table cells edited 74, reworded 72, slides added or removed 45 each.
+
+### Format condition (D = 8, one format per firm)
+| Format | Recall | Precision | AUC |
+|---|---|---|---|
+| PowerPoint | 0.99 | 0.57 | 0.76 |
+| Word | 0.99 | 0.63 | 0.73 |
+| Excel | 1.00 | **0.38** | 0.69 |
+
+**H17, recall ≥ 0.85 per format with a gap ≤ 0.10: supported** (the gap is 0.006). Exploratory: Excel precision is the worst. Adding a source row to a sheet is also read as "table rows added", so one real habit creates a false rule as a side effect.
+
+### Noise sensitivity (exploratory, D = 8, p_noise 0.5)
+Recall 0.99, precision 0.50, AUC 0.61. Doubling the noise mostly hurts ranking.
+
+### Remedy R1 on fresh seeds 1000–1039. Result: rejected.
+| D | Recall, current → R1 | Precision, current → R1 |
+|---|---|---|
+| 4 | 0.96 → 0.96 | 0.72 → 0.78 |
+| 8 | 1.00 → 1.00 | 0.58 → **0.67** |
+| 16 | 1.00 → **0.86** | 0.46 → 0.74 |
+| 32 | 1.00 → **0.90** | 0.36 → 0.78 |
+
+The adoption rule needed precision ≥ 0.7 at every D *and* a recall loss ≤ 0.05. Precision misses at D = 8, and recall falls by 0.10–0.15 at D = 16 and 32. **R1 is not adopted, and the current rule stays the default for now.**
+
+**Why, from the per-habit misses:** R1's bar counts *all* deliverables. A habit that can only occur in one format, such as Excel number formats in a firm whose deliverables are mostly decks, never reaches 25% of all deliverables. The direction test (b) works, because contradictory cut and expand pairs largely disappear. The share test (a) is aimed at the wrong denominator.
+
+### Exploratory finding: slide alignment confuses similar slides
+"Slide added" and "slide removed" appear as false rules in 45 firms each, and most V1 misses are retitled slides. The generated units use the same templates ("EV of € … implies …"), as a bank's pages often do. When a title changes, the text-similarity pass in `versions.align` can pair a slide with a *different* similar slide before the position pass runs. That splits one real edit into spurious edits. This is a pipeline weakness worth a fix, tested below.
+
+### Next (pre-registered here, before any run)
+**R2:** R1 with two changes:
+- (a′) the share is computed over **eligible deliverables only**: those whose format can show the pattern. Format changes count only for Excel; slide and shape patterns only for PowerPoint. The bar is max(2, ⌈0.25·eligible⌉).
+- (c) an Excel "table: rows added/removed" edit on the same sheet and step as a "text: source line added" edit is not counted. It is the same change seen twice.
+
+The direction test (b) is unchanged. Same adoption rule as R1, on **new fresh seeds 2000–2039**.
+
+**A1 (alignment):** when two versions have the same number of slides, the position pass runs before the text-similarity pass.
+- Test: V1 title misses fall by at least half, and "slide: added/removed" false rules fall by at least half, on seeds 2000–2039, against the current alignment.
+- Existing alignment unit tests must still pass.
