@@ -47,9 +47,11 @@ if __name__ == "__main__":
     print("  missed labels:", dict(miss))
     print("current rule:")
     table(rs, "fmt" if cond == "format" else "D")
-    if cond == "r1":
-        print("remedy R1 (same fresh seeds):")
-        table(rs, "D", "r1")
+    if cond in ("r1", "r2"):
+        print(f"remedy {cond.upper()} (same fresh seeds):")
+        table(rs, "D", cond)
+    if "slide_add_remove" in rs[0]:
+        print("slide added/removed edits per firm:", round(sum(r["slide_add_remove"] for r in rs) / len(rs), 3))
     if cond == "main":
         ok = [r for r in rs if r["precision"] is not None]
         rho = spearman([r["D"] for r in ok], [r["precision"] for r in ok])
