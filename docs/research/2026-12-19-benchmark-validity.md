@@ -334,3 +334,26 @@ Exploratory: degraded images draw more flaws, +0.53, CI [+0.03, +1.03], 15 up / 
 - not blindness to errors: corrupted candidates lose 12/12 (H2).
 
 What remains is either genuine (the candidates are clearer single slides than board-book pages written for a whole deck) or a model-family preference. Only the human check (Addendum H) can separate the two.
+
+### H12: a word ceiling keeps the p_ai gain without the density cost. Result: not confirmed (the raw-content guard failed).
+Runs: v3b `sonnet-xbank-v3b-20261220001951` and `…003513`. Judges healthy: consistency 0.93–0.97, AUC 0.97–0.99.
+
+| Comparison | Result | 95% CI | Rule | Held? |
+|---|---|---|---|---|
+| Manipulation: words, v3b − v3 | −124 | [−149, −100] | upper bound < −30 | yes |
+| **p_ai, v3b − no pack** (primary) | **−0.160** | [−0.226, −0.090] | excludes 0 | yes |
+| **Content, v3b − no pack** (guard) | −0.041 | [**−0.078**, −0.008] | lower bound > −0.05 | **no** |
+| Flaws per 100 words, v3b − no pack (guard) | +0.012 | [−0.186, +0.206] | upper bound < +0.3 | yes |
+| Calibrated content (exploratory) | −0.006 | [−0.058, +0.043] | – | – |
+| Words, v3b − no pack | −72 | [−97, −47] | – | – |
+| Pair (exploratory) | −0.167 | [−0.43, +0.07] | – | – |
+
+**Verdict under the pre-registered rule: not confirmed.** The raw-content guard failed.
+
+**Reading:**
+- The ceiling worked: slides got about 124 words shorter than v3 and 72 shorter than no pack.
+- p_ai fell twice as much as with v3.
+- Flaws per word no longer rose.
+- Raw content fell slightly. By H8, raw content measures coverage of the proxy section, so a shorter slide loses exactly that. Calibrated content, which counts only what the real slide shows, did not fall. It is tempting to swap the guard after the fact, so this is **not** done here. The corrected guard is pre-registered for a fresh test (C2).
+
+**Secondary prediction, reversed:** density did not look human. v3b against v3 on p_ai was **−0.071, CI [−0.145, −0.002]**. Shorter slides look *less* AI-made.
