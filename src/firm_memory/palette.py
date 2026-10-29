@@ -74,16 +74,30 @@ def _parse(m):
     return tuple(int(m.group(i)) for i in (2, 3, 4))
 
 
+def _light(rgb):
+    return 0.299 * rgb[0] + 0.587 * rgb[1] + 0.114 * rgb[2]
+
+
 def recolour(html: str, palette: list[tuple]) -> str:
-    """Map the slide's chromatic colours to `palette` by rank of use (near shades merged); greys stay.
-    With no chromatic palette (a monochrome real slide), colours become greys of the same lightness."""
+    """Map the slide's chromatic colours (near shades merged) onto `palette`, most-used first, each to the unused
+    palette colour of nearest lightness, so dark text stays dark (H19 amendment 1). Greys stay. With no chromatic
+    palette (a monochrome real slide), colours become greys of the same lightness."""
     uses = Counter(_bin(_parse(m)) for m in _COL.finditer(html) if chromatic(_parse(m)))
-    rank = {k: i for i, (k, _) in enumerate(uses.most_common())}
+    first = {}
+    for m in _COL.finditer(html):
+        first.setdefault(_bin(_parse(m)), _parse(m))
+    pick, free = {}, list(palette)
+    for k, _ in uses.most_common() if palette else []:
+        pool = free or palette
+        best = min(pool, key=lambda c: abs(_light(c) - _light(first[k])))
+        pick[k] = best
+        if free:
+            free.remove(best)
 
     def target(rgb):
         if palette:
-            return palette[rank[_bin(rgb)] % len(palette)]
-        y = round(0.299 * rgb[0] + 0.587 * rgb[1] + 0.114 * rgb[2])
+            return pick[_bin(rgb)]
+        y = round(_light(rgb))
         return (y, y, y)
 
     def sub(m):

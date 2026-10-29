@@ -20,13 +20,13 @@ def test_chromatic_separates_greys_from_colours():
     assert chromatic((11, 37, 69)) and chromatic((183, 121, 31))
 
 
-def test_recolour_maps_by_rank_merges_near_shades_and_keeps_greys():
+def test_recolour_keeps_lightness_merges_near_shades_and_keeps_greys():
     html = ("<style>.a{color:#0b2545}.b{background:#0b2546}.c{fill:#0B2545}.d{color:rgb(183,121,31)}"
             ".e{color:#ffffff;border:1px solid #c9ced6}.f{color:rgba(183, 121, 31, 0.5)}</style>")
-    out = recolour(html, [(200, 30, 30), (20, 120, 60)])
-    # navy is used 3 times (two near-identical shades merged), gold twice: navy -> 1st real colour, gold -> 2nd
-    assert out.count("#c81e1e") == 3 and "rgb(20,120,60)" in out and "rgba(20,120,60, 0.5)" in out
-    assert "#ffffff" in out and "#c9ced6" in out
+    # the pale tint covers the most area, but dark navy text must not become pale: nearest lightness, each used once
+    out = recolour(html, [(195, 231, 247), (0, 88, 163), (57, 194, 162)])
+    assert out.count("#0058a3") == 3 and "rgb(57,194,162)" in out and "rgba(57,194,162, 0.5)" in out
+    assert "#c3e7f7" not in out and "#ffffff" in out and "#c9ced6" in out
 
 
 def test_recolour_to_a_monochrome_palette_turns_colours_grey():
