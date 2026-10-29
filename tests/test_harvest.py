@@ -75,6 +75,17 @@ def test_failing_image_skips_only_its_exhibit(tmp_path, capsys):
     assert "img002" in capsys.readouterr().err
 
 
+def test_filing_listed_twice_is_harvested_once_under_its_subject(tmp_path):
+    fake = FakeFetch()
+    # form.idx lists a 13E-3 once per filer: the buyer's row must not duplicate the deal.
+    fake.pages[IDX.format(1)] += (b"SC 13E3          Zeta Buyer LP                                                 9999999     "
+                                  b"2025-01-23  edgar/data/9999999/0001104659-25-005457.txt         \n")
+    harvest([2025], None, tmp_path, fake)
+    m = [r for r in manifest(tmp_path) if r["accession"] == "0001104659-25-005457"]
+    assert len(m) == len({r["exhibit"] for r in m}) > 0
+    assert {r["cik"] for r in m} == {"1606745"}
+
+
 def test_missing_quarter_is_skipped(tmp_path):
     fake = FakeFetch()
     harvest([2025], None, tmp_path, fake)

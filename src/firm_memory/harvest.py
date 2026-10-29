@@ -11,7 +11,7 @@ from pathlib import Path
 from typing import Callable
 from urllib.parse import urljoin
 
-from .edgar import filing_base_url, parse_exhibit_images, parse_filing_index, parse_form_idx
+from .edgar import filing_base_url, parse_exhibit_images, parse_filing_index, parse_form_idx, parse_subject
 
 INDEX = "https://www.sec.gov/Archives/edgar/full-index/{year}/QTR{q}/form.idx"
 
@@ -83,13 +83,16 @@ def harvest(years: list[int], deals: int | None, root: Path, fetch: Callable[[st
                 if e.code != 404:  # a future quarter has no index yet
                     raise
     filings.sort(key=lambda f: f.date, reverse=True)
+    filings = list({f.accession: f for f in reversed(filings)}.values())[::-1]  # one row per filing, first listing wins
 
     saved = seen = 0
     for f in filings:
         if deals is not None and seen >= deals:
             break
         base = filing_base_url(f)
-        exhibits = parse_filing_index(fetch(f"{base}/{f.accession}-index.htm").decode("latin1"))
+        index = fetch(f"{base}/{f.accession}-index.htm").decode("latin1")
+        exhibits = parse_filing_index(index)
+        company, cik = parse_subject(index) or (f.company, f.cik)
         if not exhibits:
             continue
         seen += 1
@@ -111,7 +114,7 @@ def harvest(years: list[int], deals: int | None, root: Path, fetch: Callable[[st
                 print(f"harvest: skipped {f.accession} {name}: {e.url}: {e}", file=sys.stderr)
                 continue
             # Manifest line last: an interrupted exhibit is redone on the next run.
-            row = {"accession": f.accession, "form": f.form, "company": f.company, "cik": f.cik,
+            row = {"accession": f.accession, "form": f.form, "company": company, "cik": cik,
                    "date": f.date, "exhibit": name, "type": etype, "url": url,
                    "images": [Path(s).name for s in images], "source": "official",
                    "downloaded_at": datetime.now(timezone.utc).isoformat(timespec="seconds")}

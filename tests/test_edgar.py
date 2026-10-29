@@ -28,3 +28,9 @@ def test_exhibit_images_in_order():
 
 def test_exhibit_without_images():
     assert parse_exhibit_images("<html><p>Fairness opinion letter</p></html>") == []
+
+
+def test_subject_company_from_filing_index():
+    from firm_memory.edgar import parse_subject
+    assert parse_subject(read("filing-index.htm")) == ("Liberty TripAdvisor Holdings, Inc.", "1606745")
+    assert parse_subject("<html>no header</html>") is None
