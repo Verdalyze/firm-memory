@@ -131,6 +131,7 @@ def main(argv: list[str] | None = None) -> None:
     br.add_argument("--model", required=True)
     br.add_argument("--pack", type=Path, default=None)
     br.add_argument("--limit", type=int, default=None)
+    br.add_argument("--tasks", type=Path, default=None, help="file of task ids, one per line (a frozen task set)")
     bj = b.add_parser("judge", help="score a run with the automatic judge")
     bj.add_argument("run")
     bj.add_argument("--judge", default="sonnet")
@@ -280,7 +281,7 @@ def main(argv: list[str] | None = None) -> None:
             print(f"approved {a.id}")
     elif a.cmd == "bench":
         if a.bench_cmd == "run":
-            print(generate.run_bench(a.root, a.model, a.pack, a.limit))
+            print(generate.run_bench(a.root, a.model, a.pack, a.limit, task_ids=a.tasks))
         elif a.bench_cmd == "compare":
             from . import analysis
             real = analysis.real_met(a.root) if "content_cal" in a.metrics else {}  # docs/research H8

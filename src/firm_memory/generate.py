@@ -66,12 +66,20 @@ def match_real(png: Path, real: Path, out_jpg: Path) -> None:
 
 
 def run_bench(root: Path, model: str, pack: Path | None, limit: int | None = None, workers: int = 3,
-              gen=None, render_fn=render, match_fn=match_real, load=None, size_fn=real_size) -> str:
+              gen=None, render_fn=render, match_fn=match_real, load=None, size_fn=real_size,
+              task_ids: Path | None = None) -> str:
     if load is None:
         from .tasks import load_tasks as load  # built in parallel (Task 3)
     root = Path(root)
     pack_text = Path(pack).read_text() if pack else None  # before mkdir: a bad path leaves no empty run
-    tasks = load(root)[:limit]
+    tasks = load(root)
+    if task_ids:  # a frozen task set (one id per line), e.g. the held-out set R
+        want = [l.strip() for l in Path(task_ids).read_text().splitlines() if l.strip()]
+        missing = set(want) - {t["id"] for t in tasks}
+        if missing:
+            raise ValueError(f"task set lists unknown tasks: {sorted(missing)}")
+        tasks = [t for t in tasks if t["id"] in set(want)]
+    tasks = tasks[:limit]
     now = datetime.now()
     run = f"{model}-{pack.stem if pack else 'nopack'}-{now:%Y%m%d%H%M%S}"
     run_dir = root / "bench" / "runs" / run
