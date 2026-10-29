@@ -50,7 +50,7 @@ The judges are tested before they are trusted. Hypotheses are pre-registered, an
 - The pair judge catches wrong figures, but only because it sees the real slide: corrupted slides lost on every task. Do not use it as a standalone fact-checker.
 - Run-to-run noise is about as large as the first pack effect we saw, so any claim needs at least 24 tasks and several runs per condition.
 - The content rubric written from proxy text rewards coverage: real banker slides meet only about 62% of it. Content is therefore also reported "calibrated", scored only on the items the real slide meets.
-- A house-style pack lowered the judged AI look in four separate experiments (−0.09 to −0.16, every CI excludes 0). With a word ceiling, flaws per word do not rise. But the pre-registered content guard has failed narrowly each time (C2: lower bound −0.051 against −0.05), so the claim is **not confirmed**: a small content cost is not ruled out. A held-out set with more deals is being built to settle it.
+- A house-style pack with a word ceiling lowered the judged AI look on the original 8 deals (−0.146) and again on 12 held-out deals it never saw (−0.156). Every interval excludes 0, and flaws per word did not rise. On the held-out deals content did not fall. On the original deals, the content guard missed by 0.001. The pre-registered rule needed both sets to pass, so the claim stays **not confirmed** under that rule. The human rating is the remaining test.
 - 10 of the 30 tasks come from one deal. Intervals that resample deals rather than tasks (`bench compare --by-deal`) are wider and are reported next to the pre-registered ones.
 - Not done yet: agreement with human raters.
 
