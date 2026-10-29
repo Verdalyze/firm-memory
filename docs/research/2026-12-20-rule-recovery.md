@@ -154,3 +154,30 @@ All conditions hold, so **R2 is the default** (`standard.rules_from`). On 40 of 
 - Precision no longer falls with firm size; it rises from 0.79 to 0.90. H18's problem was the fixed bar, and R2's share bar removes it.
 
 **Where this leaves the pipeline:** across 560 generated firms, it recovers at least 96% of planted habits, from 4 to 32 deliverables and in all three formats. With R2, about 4 out of 5 rules a partner reads are real habits. These are synthetic histories; the real test is a partner reading a real firm's rules.
+
+## Ranking remedy R3 (pre-registered 2026-12-20, before any R3 code was written or run)
+**Problem.** Under R2 the rule list is ordered by `sum_grade`, and ranking AUC among the adopted rules is only 0.64–0.77. `sum_grade` mixes three things: how often a pattern recurs, how good each edit is, and how many deliverables *could* show it. A habit only Excel can show (number formats) is summed over a third of the deliverables, while a text noise pattern is summed over all of them. And one deliverable recorded as tracked changes yields one edit per paragraph, which inflates volume without saying anything about habit.
+
+**Signals the real pipeline has** (nothing new is invented): per rule `deliverables`, `edits`, `sum_grade`, `mean_grade` (the product of the five grade factors: author role, survival to the final version, a linked comment, recurrence, recency), and the eligible deliverables already used by R2's share bar. In the simulator, author role and recency carry no information about planted versus noise; survival (noise is undone with probability 0.3) and linked comments (0.3 for planted against 0.1 for noise) do.
+
+**Variants.** All keep R2's rule *set* unchanged and only reorder it. Ties break by `sum_grade`, then by pattern name.
+- **R3a, share:** rank by `deliverables / eligible`, the share of the deliverables that can show the pattern.
+- **R3b, mean grade:** rank by `mean_grade`, the quality per edit with volume removed.
+- **R3c, density:** rank by `sum_grade / eligible`, today's score corrected only for eligibility.
+
+**Data.** Fresh seeds 3000–3039, D ∈ {4, 8, 16, 32}, mixed formats, p_noise 0.25, current pipeline (R2 rules, A1′ alignment). These seeds have never been run.
+
+**Primary metric.** Ranking AUC, as defined above: over the rule list in its order, the share of (planted, false) rule pairs in which the planted rule comes first; per firm, over firms with at least one of each. Baseline = the same rules in `sum_grade` order, on the same firms.
+
+**H21, ranking remedy.** A variant is **eligible for adoption** only if all of these hold:
+1. Its rule set equals R2's on every firm (so precision and recall are unchanged by construction). If not, the variant is void as an implementation error.
+2. At each D ∈ {8, 16, 32}, the mean per-firm paired gain (variant AUC − baseline AUC) has a bootstrap CI (4000 resamples of firms, seed 0) whose lower bound is above 0. The CI is 98.33% (Bonferroni over three variants).
+3. At D = 4 the same CI's upper bound is not below 0 (not significantly worse at small firms).
+
+If more than one variant is eligible, the one with the largest mean gain over all firms at D ∈ {8, 16, 32} together is adopted. If none is, `sum_grade` stays the default and the result is reported as a rejection.
+
+**Secondary (descriptive, no decision):** whether the adopted variant reaches H16's bar of AUC ≥ 0.85 at D = 8.
+
+**Predictions, written now:** R3a and R3c improve on the baseline, R3a the most; R3b does not, because two of its five factors are pure noise in the simulator and recurrence is already capped at D ≥ 8.
+
+**If adopted:** the variant becomes the order in `standard.rules_from`, test first, with `uv run pytest -q` green.
