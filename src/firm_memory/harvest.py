@@ -1,6 +1,7 @@
 """Download board-book exhibits and their slide images from SEC EDGAR, with provenance."""
 import json
 import os
+import sys
 import threading
 import time
 import urllib.error
@@ -96,15 +97,19 @@ def harvest(years: list[int], deals: int | None, root: Path, fetch: Callable[[st
             if (f.accession, name) in done:
                 continue
             url = f"{base}/{name}"
-            html = fetch(url).decode("latin1")
-            folder = out / f.accession / Path(name).stem
-            folder.mkdir(parents=True, exist_ok=True)
-            atomic_write(folder / "exhibit.htm", html.encode("latin1"))
-            images = parse_exhibit_images(html)
-            for src in images:
-                target = folder / Path(src).name
-                if not target.exists():
-                    atomic_write(target, fetch(resolve(base, src)))
+            try:
+                html = fetch(url).decode("latin1")
+                folder = out / f.accession / Path(name).stem
+                folder.mkdir(parents=True, exist_ok=True)
+                atomic_write(folder / "exhibit.htm", html.encode("latin1"))
+                images = parse_exhibit_images(html)
+                for src in images:
+                    target = folder / Path(src).name
+                    if not target.exists():
+                        atomic_write(target, fetch(resolve(base, src)))
+            except urllib.error.HTTPError as e:  # one dead file must not block every later filing
+                print(f"harvest: skipped {f.accession} {name}: {e.url}: {e}", file=sys.stderr)
+                continue
             # Manifest line last: an interrupted exhibit is redone on the next run.
             row = {"accession": f.accession, "form": f.form, "company": f.company, "cik": f.cik,
                    "date": f.date, "exhibit": name, "type": etype, "url": url,
