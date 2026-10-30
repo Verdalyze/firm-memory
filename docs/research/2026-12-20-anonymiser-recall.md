@@ -67,3 +67,35 @@ Predictions, written now: A1 **fails** in names_uncertain_off, because `_name_re
 - Proxy prose is denser in legal boilerplate than a deal team's slides; slide fragments (tables, bullets) are mostly excluded by the passage rule.
 - Leaks are counted by re-detection; an output phrase that matches a ground-truth pattern only by coincidence would count as a leak (conservative).
 - Names-file parsing is automatic; a counterparty it fails to parse is not in the names file, which is the realistic case of an incomplete names file, and shows up in other_org.
+
+---
+
+## Results 1: dev, before any fix (2026-12-20)
+17 companies, `scripts/anonymiser_recall.py CORPUS run --split dev`, anonymiser at commit 87f34b7.
+
+Recall (input spans in brackets):
+
+| Class | names | no_names | names_uncertain_off |
+|---|---|---|---|
+| names_file (224) | 99.55% | 99.55% | **3.12%** |
+| other_org (121) | 95.04% | 95.04% | 1.65% |
+| adviser (231) | 100% | 100% | 0% |
+| person (175) | 100% | 100% | 0% |
+| money (168) | 100% | 100% | 100% |
+| percent (93) | 100% | 100% | 100% |
+| grouped_number (67) | 100% | 100% | 100% |
+| date (335) | 100% | 100% | 100% |
+
+Documents with a leak (of 17): names / no_names: names_file 1, other_org 1, all other classes 0. names_uncertain_off: names_file 9, other_org 14, adviser 15, person 17, figures and dates 0.
+
+Over-redaction (names mode; no_names identical): all harmless tokens **9.79%** of 66,727; capitalised **62.3%** of 10,292; finance list **2.42%** of 2,434 (all of it capitalised "Stockholders" 40, "Opinion" 12, "Fairness" 7). Most destroyed: Agreement 439, Special 279, Parent 223, Common 218, S 178 and U 166 (from "U.S."), Act 128, Time 119, Effective 117, Exchange 83, Meeting 82.
+
+Verdicts:
+- **A1 fails.** names mode: 1 leak, the lowercase phrase "distribution solutions" ("value-added distribution solutions") in the filing of Distribution Solutions Group, whose names-file entry is the full legal name. names_uncertain_off: 217 of 224 mentions leak. Cause, as predicted: `_name_re` needs every token of the entry, so "Greenfire Resources Ltd." never matches "Greenfire", "Utz Brands, Inc." never matches "Utz", "Soho House & Co Inc." never matches "Soho House". In the draft the uncertain pass hides this, but the model-reply path (uncertain off) and `leak_check` at approval rely on the names file alone.
+- **A2 passes** (99.55% ≥ 99%; the one miss is the same lowercase phrase).
+- **A3 fails on other_org** (95.04%). All 7 counted leaks were read by hand: they are ground-truth false positives, lowercase common words that the case-insensitive detector matched to a mis-parsed org core ("closing" ×4, "existing", "amended"). No real organisation name leaked. adviser and person pass (100%).
+- **A4 passes** in every mode.
+- **O1 fails** (2.42% > 1%), as predicted. **O2 fails** (9.79% > 5%), against the prediction: the uncertain pass destroys capitalised defined terms of legal prose (Agreement, Special, Parent, Common, Effective Time...), and these are frequent. O3: 62.3%, above the predicted 30–60% band.
+- Not a rule, but noted: in names_uncertain_off advisers and people pass untouched. In the product that path is the model's reply, which is then leak-checked against hashes of the input's uncertain words, so this is covered only by that check.
+
+Planned fixes (per protocol): (1) names-file entries also match their core without corporate suffixes and their first token, in `anonymise` and `leak_check`; (2) add stockholder(s), opinion(s), fairness to `FINANCE_WORDS`. O2 is not fixed: the destroyed words are outside the finance list and the protocol forbids a general allow-list.
