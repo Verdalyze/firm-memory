@@ -1,0 +1,69 @@
+# Research log: does the anonymiser remove client-identifying text from real deal text?
+
+Status: **pre-registered** 2026-12-20. Corpus, ground truth, metrics and decision rules below were committed before `firm_memory.anonymise` was run on any evaluation text. Results are appended below; nothing above them is edited. Amendments, if any, are labelled and dated and are only made before the data they affect exists.
+
+## Why
+`anonymise.py` is the product's confidentiality boundary: a learned house standard leaves the firm only after it. It has only been tested on hand-written strings. This study runs it on real public deal prose (SEC merger proxies) and asks two things: how much client-identifying text gets through, and how much harmless text it destroys.
+
+## Corpus (fixed)
+- Source: the merger proxy statements already downloaded in the main checkout, `corpus/edgar/*/proxy.txt` (git-ignored; read in place, nothing copied into the repo). Company and CIK from `corpus/edgar/manifest.jsonl`.
+- Filings: every `proxy.txt` of at least 200,000 bytes; one filing per CIK (the first accession in sorted order). This gives **33 companies**.
+- Split, by company so no company is in both: companies sorted by `sha256(cik)`; the first 17 are **dev**, the other 16 are **held-out**. The held-out split is not run through the anonymiser until all fixes are made (see below).
+- Document = one filing. Passages: prose blocks (runs of lines ≥ 80 chars plus the closing short line, which handles both hard-wrapped and one-line-per-paragraph files), cut into whole-sentence chunks of at most 1,200 chars; chunks of 300–3,000 chars are the pool; 40 are sampled with `random.Random(accession)` and joined with blank lines. About 25–40k chars per document, ~1.05M chars in all.
+- Everything is computed by `scripts/anonymiser_recall.py` (committed with this log).
+
+## Ground truth (independent of the anonymiser)
+Detectors written in the script, sharing no code or vocabulary with `anonymise.py` (they use `/usr/share/dict/web2` and `/usr/share/dict/propernames`, never `FINANCE_WORDS`). Text is first normalised exactly as the anonymiser does (NFKC, curly apostrophes to `'`), so strings compare like for like. **The same detector is run on the input and on the anonymised output; any span it still finds in the output is a leak.** Recall for a class = 1 − (leaks / input spans), with leaks per document capped at that document's input count.
+
+| Class | Detector |
+|---|---|
+| names_file | Core of each names-file entry (legal name minus corporate suffixes such as Inc., Ltd., Group, Holdings, plc, LLC; leading "the"/"Company"), plus its first token if multi-word, ≥ 3 letters and not a word in web2 in any case (so "Utz", "Penske", not "European"). Case-insensitive phrase, optional possessive. |
+| other_org | Cores of every other corporate-suffixed name occurring ≥ 2 times in the whole filing, whose first token is not a lowercase web2 word, excluding names-file names and advisers. |
+| adviser | Fixed list in the script, written before data: ~95 banks, law firms, proxy solicitors and agents (Goldman Sachs, Wachtell, Innisfree, Computershare...). Case-sensitive. |
+| person | "Mr./Ms./Mrs./Dr. Surname" for surnames seen after an honorific anywhere in the filing; and "First [M.] Last" where First is in propernames and is not a lowercase web2 word. |
+| money | `$` followed by a number. |
+| percent | number + `%` or "percent". |
+| grouped_number | comma-grouped numbers (share counts and the like), not part of a `$` amount. |
+| date | "Month D", "Month D, YYYY", "Month YYYY", "D/M/Y". Bare years ("in 2025") are **out of scope**: the anonymiser keeps standalone years by design, and they are not counted. |
+
+Names file used in the names modes ("what a user would paste"): the target's legal name exactly as in the manifest, plus the corporate parties parsed from the first "by and among / by and between" clause of the filing. Its size is 1–3 names per company.
+
+Not counted as identifying: defined terms ("the Company", "Parent", "Merger Sub"), statute references, section numbers.
+
+### Ground-truth spot check (done before running the anonymiser)
+40 spans sampled from dev with `random.Random(20261220)` and read by hand: 39/40 correct. The one error was "Revised Projections" as a person ("Revised" is in `propernames`); "Revised" was removed from the first-name list before this commit. Recall of the detectors themselves is not complete (e.g. "Kennedy Wilson" without a hyphen, adviser short forms not on the list, first-name-less people). Misses of the detector only shrink the denominator; they cannot create false leaks, so they are a limit on coverage, not on the leak counts.
+
+Dev ground-truth counts (input): date 335, adviser 231, names_file 224, person 178, money 168, other_org 121, percent 93, grouped_number 67.
+
+## Modes
+All with `people=[]` (the product's people list is the firm's own staff, who do not appear in SEC text), `allow=∅`, fixed salt.
+- **names**: names file + uncertain pass on. This is `standard draft --names`.
+- **no_names**: no names file, uncertain pass on. This is `standard draft` without `--names`.
+- **names_uncertain_off**: names file, uncertain pass off. This is the path the product uses on a model's reply (`cli.standard_draft`, `uncertain=False`, then `leak_check`). Diagnostic, but held to the names-file rule because a miss there is a real leak path.
+
+## Over-redaction (harmless text destroyed)
+Harmless tokens: ASCII words that are lowercase web2 words (or in the finance list below), not inside any ground-truth span, not a token of any ground-truth name, and not number words (which are redacted on purpose). Destroyed = Σ over word types of max(0, input count − output count), case-sensitive. Reported for all harmless tokens, for capitalised ones, and for the fixed finance list:
+`ebitda premium precedent valuation multiple multiples discount consideration merger transaction fairness opinion board committee shareholders stockholders synergies revenue margin enterprise equity financing dividend projections analysis comparable liquidity leverage acquisition offer bid` (case-insensitive).
+
+## Decision rules (fixed now)
+- **A1 (primary, safety):** in **names** and **names_uncertain_off**, names_file recall = **100%** and zero documents with a names_file leak. Any miss is a bug.
+- **A2:** in **no_names**, names_file recall ≥ 99%.
+- **A3:** adviser, other_org and person recall ≥ 99% in names and no_names.
+- **A4:** money, percent, grouped_number and date recall ≥ 99% in every mode.
+- **A5:** residual-leak rate per document is reported for every class and mode; for names_file it is bound by A1.
+- **O1:** finance-list destruction ≤ 1% (names mode).
+- **O2:** all-harmless-token destruction ≤ 5% (names mode).
+- **O3 (report only):** capitalised harmless-token destruction. The uncertain pass is fail-closed by design, so this will be high.
+
+Predictions, written now: A1 **fails** in names_uncertain_off, because `_name_re` needs every token of the listed name, so a legal name "X, Inc." in the names file does not match a bare "X" in text; in names mode the uncertain pass hides that. A4 date may miss forms with unusual spacing. O1 **fails**: capitalised "Fairness", "Opinion", "Stockholders", "Synergies" are not in `FINANCE_WORDS`. O2 passes (lowercase words are almost never touched). O3 lands between 30% and 60%.
+
+## Fix protocol
+- Only failures on **dev** motivate fixes. Each fix starts with a minimal failing unit test in `tests/test_anonymise.py` using invented names, then the change in `anonymise.py`; `set -o pipefail; uv run pytest -q` stays green.
+- Recall fixes: any change that removes more identifying text. Over-redaction fixes are limited to adding words of the finance list above to `FINANCE_WORDS`; no general dictionary allow-list (it would let company names made of common words through).
+- After fixes, the **held-out** split is run once and its numbers are the headline. Dev is re-run for comparison only. If held-out fails a rule, that is recorded as a failure; a further fix may be made but is reported as not validated on unseen text.
+
+## Limits, stated in advance
+- Ground truth is regex- and dictionary-based, checked by a 40-span hand sample; its own recall is incomplete.
+- Proxy prose is denser in legal boilerplate than a deal team's slides; slide fragments (tables, bullets) are mostly excluded by the passage rule.
+- Leaks are counted by re-detection; an output phrase that matches a ground-truth pattern only by coincidence would count as a leak (conservative).
+- Names-file parsing is automatic; a counterparty it fails to parse is not in the names file, which is the realistic case of an incomplete names file, and shows up in other_org.
