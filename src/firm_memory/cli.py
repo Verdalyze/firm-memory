@@ -196,7 +196,20 @@ def main(argv: list[str] | None = None) -> None:
     lbb.add_argument("--out", type=Path, required=True)
     dm = sub.add_parser("demo", help="see what the kit learns from a fictional firm's decks (no model, no network)")
     dm.add_argument("--out", type=Path, default=None, help="new or empty folder (default: a new temp folder)")
+    dk = sub.add_parser("deck", help="generate a 5-slide board deck for one harvested deal, timed (uses Claude)")
+    dk.add_argument("accession")
+    dk.add_argument("--start", required=True, help="first words of the proxy's financial-analysis section")
+    dk.add_argument("--end", required=True, help="first words after that section")
+    dk.add_argument("--pack", type=Path, default=None)
+    dk.add_argument("--out", type=Path, required=True)
+    dk.add_argument("--model", default="sonnet")
+    dk.add_argument("--root", type=Path, default=Path("corpus"))
     a = p.parse_args(argv)
+    if a.cmd == "deck":
+        from .deck import build_deck
+        r = build_deck(a.root, a.accession, a.start, a.end, a.pack.read_text() if a.pack else None, a.out, a.model)
+        print(f"deck: {r['pdf']}\nseconds per slide: {r['slides']}\ntotal: {r['total_seconds']} s")
+        return
     if a.cmd == "demo":
         try:
             r = demo_run(a.out)

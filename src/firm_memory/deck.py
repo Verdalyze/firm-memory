@@ -1,0 +1,75 @@
+"""A short board deck for one deal, from its proxy's financial-analysis section and a house pack.
+Slide 1 is generated first and becomes the template; the others are generated in parallel with its HTML as the
+style reference, so the deck reads as one document. Each slide is timed."""
+import json
+import os
+import subprocess
+import tempfile
+import time
+from concurrent.futures import ThreadPoolExecutor
+from functools import partial
+from pathlib import Path
+
+from . import llm
+from .generate import CHROME, build_prompt, render
+from .harvest import atomic_write
+from .proxy import cut_section
+
+SLIDES = [
+    "Transaction overview: the offer, its premium to the unaffected share price, and the key terms in the facts",
+    "Valuation summary (football field): every analysis's per-share range against the unaffected price and the offer",
+    "Comparable companies analysis: the peer set, its multiples, and the implied per-share range",
+    "Precedent transactions and premiums paid: the premia applied and the implied per-share range",
+    "Discounted cash flow analysis: the projections basis, discount rate, terminal assumptions and implied range",
+]
+BRAND = ("Prepared by Kestrel Lane Advisory, a fictional advisory firm: put that name in the header or footer. "
+         "Do not use the name, logo or visual identity of any real bank. Credit the analyses to their source in a footnote.")
+SIZE = (1600, 900)
+
+
+def print_pdf(html: Path, pdf: Path) -> None:
+    with tempfile.TemporaryDirectory() as profile:
+        subprocess.run([os.environ.get("CHROME", CHROME), "--headless", f"--user-data-dir={profile}",
+                        "--no-pdf-header-footer", f"--print-to-pdf={pdf}", f"file://{Path(html).resolve()}"],
+                       check=True, capture_output=True, timeout=120)
+
+
+def build_deck(root: Path, accession: str, start: str, end: str, pack: str | None, out: Path, model: str = "sonnet",
+               gen=None, render_fn=render, pdf_fn=print_pdf, workers: int = 4) -> dict:
+    out = Path(out)
+    if out.exists() and any(out.iterdir()):
+        raise ValueError(f"{out} is not empty; pick a new folder")
+    root = Path(root)
+    row = next(r for r in map(json.loads, (root / "edgar/manifest.jsonl").read_text().splitlines())
+               if r["accession"] == accession)
+    facts = cut_section((root / "edgar" / accession / "proxy.txt").read_text(), start, end)
+    out.mkdir(parents=True, exist_ok=True)
+    gen = gen or partial(llm.ask, model=model, tools="")
+    timing = [None] * len(SLIDES)
+
+    def one(i, template=None):
+        t0 = time.monotonic()
+        task = {"audience": "board", "company": row["company"], "slide_type": SLIDES[i], "facts": facts}
+        prompt = build_prompt(task, pack, SIZE) + f"\n\n{BRAND}\nThis is slide {i + 1} of {len(SLIDES)}; put {i + 1} as the page number."
+        if template:
+            prompt += ("\n\nDeck template (binding): match this slide's colours, fonts, title and subtitle style, header, "
+                       f"footer and margins exactly; change only the content.\n{template}")
+        html = llm.extract_html(gen(prompt, cwd=out))
+        atomic_write(out / f"slide{i + 1}.html", html.encode())
+        render_fn(out / f"slide{i + 1}.html", out / f"slide{i + 1}.png", SIZE)
+        timing[i] = round(time.monotonic() - t0, 1)
+        return html
+
+    t0 = time.monotonic()
+    first = one(0)
+    with ThreadPoolExecutor(workers) as ex:
+        list(ex.map(lambda i: one(i, first), range(1, len(SLIDES))))
+    pages = "".join(f'<img src="slide{i}.png">' for i in range(1, len(SLIDES) + 1))
+    atomic_write(out / "deck.html", (f"<!doctype html><style>@page{{size:{SIZE[0]}px {SIZE[1]}px;margin:0}}"
+                                     f"body{{margin:0}}img{{display:block;width:{SIZE[0]}px;height:{SIZE[1]}px;"
+                                     f"page-break-after:always}}</style>{pages}").encode())
+    pdf_fn(out / "deck.html", out / "deck.pdf")
+    total = round(time.monotonic() - t0, 1)
+    atomic_write(out / "timing.json", json.dumps({"slides": timing, "total_seconds": total, "model": model,
+                                                  "accession": accession}, indent=2).encode())
+    return {"pdf": out / "deck.pdf", "slides": timing, "total_seconds": total}
