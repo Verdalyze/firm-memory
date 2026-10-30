@@ -76,5 +76,5 @@ E1 (readable files with ≥1 non-empty unit): .pptx 62/84, .docx 95/114, .xlsx 3
 ### Limits
 - Small tracked-change sample (3 files); H3 for revisions is weak evidence.
 - POI files are bug reports and fuzz cases more than deliverables; they test survival, not extraction quality.
-- Not fixed: packages with backslash part names (`49609.xlsx`) are rejected with `ValueError`; Office itself rejects such packages.
+- Not fixed: packages with backslash part names (`49609.xlsx`) are rejected with `ValueError` (the OPC spec requires forward slashes; not checked whether Office opens them).
 - No SEC EDGAR files were used.
