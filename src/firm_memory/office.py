@@ -1,6 +1,7 @@
 """Native Office readers. .pptx here (slides, runs, shapes, tables, charts, notes, comments, core props);
 .docx and .xlsx in word.py and excel.py, returned in the same deck shape by read_office."""
 import posixpath
+import re
 import xml.etree.ElementTree as ET
 import zipfile
 
@@ -15,6 +16,12 @@ CORE = {"cp": "http://schemas.openxmlformats.org/package/2006/metadata/core-prop
 
 
 MAX_MEMBER = 50 * 1024 * 1024  # zip-bomb guard per member
+_EMAIL = re.compile(r"[\w.+-]+@[\w-]+(?:\.[\w-]+)+")
+
+
+def who(v):
+    """A person field as written, unless it holds an email address: account emails never leave the readers."""
+    return None if v and _EMAIL.search(v) else v
 
 
 class _Zip:
@@ -167,9 +174,9 @@ def _read(zf, path):
     pres = zf.xml("ppt/presentation.xml")
     prels = zf.rels("ppt/presentation.xml")
     auth = zf.opt("ppt/commentAuthors.xml")
-    authors = {a.get("id"): (a.get("name", ""), a.get("initials") or None) for a in auth} if auth is not None else {}
+    authors = {a.get("id"): (who(a.get("name")) or "", who(a.get("initials")) or None) for a in auth} if auth is not None else {}
     mauth = zf.opt("ppt/authors.xml")
-    modern = ({a.get("id"): (a.get("name", ""), a.get("initials") or None) for a in mauth}
+    modern = ({a.get("id"): (who(a.get("name")) or "", who(a.get("initials")) or None) for a in mauth}
               if mauth is not None else {})
     slides, comments = [], []
     for i, sid in enumerate(pres.findall(f"{P}sldIdLst/{P}sldId"), 1):
@@ -184,7 +191,7 @@ def _props(zf):
     core = zf.opt("docProps/core.xml")
     g = lambda q: (core.findtext(q, namespaces=CORE) or None) if core is not None else None
     rev = g("cp:revision")
-    return {"creator": g("dc:creator"), "last_modified_by": g("cp:lastModifiedBy"),
+    return {"creator": who(g("dc:creator")), "last_modified_by": who(g("cp:lastModifiedBy")),
             "modified": g("dcterms:modified"), "revision": int(rev) if rev and rev.isdigit() else None}
 
 
