@@ -104,7 +104,7 @@ def rules_from(edits, comments, min_deliverables=2, min_share=0.25):
         if r["deliverables"] >= max(min_deliverables, math.ceil(min_share * eligible)) and \
                 (o is None or r["sum_grade"] >= 2 * o["sum_grade"]):
             rules.append((r["deliverables"] / eligible, r))
-    # ranked by share of eligible deliverables (research log R3a, H21), then sum_grade
+    # ranked by share of eligible deliverables (research log R3a, H23), then sum_grade
     return [r for _, r in sorted(rules, key=lambda x: (-x[0], -x[1]["sum_grade"], x[1]["pattern"]))]
 
 
