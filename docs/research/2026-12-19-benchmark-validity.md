@@ -568,3 +568,17 @@ Prompted by the user's verdict on the Soho House deck ("it looks so AI generated
 3. **Derived numbers need receipts.** The deck's AI-computed sensitivity grids are exactly what hire-your-mck routes through a sourced, formula-backed workbook.
 
 **Proposed H25 (to be pre-registered before any run): spec + native renderer.** The model writes only a JSON spec: figures, ranges, markers and footnotes, each figure tied to a quote from the proxy. A deterministic renderer (stdlib, extending `pptx_write`) draws a native .pptx, using layouts measured from the real board books in `corpus/edgar`. It is rendered to an image with LibreOffice headless; PowerPoint is also installed. The comparison is p_ai, calibrated content, flaws and pair against v3b HTML on set R. For the product this matters most: a firm's own .pptx masters become the renderer's templates, which is Firm Memory's thesis applied to output.
+
+## H25: spec + native renderer looks less AI-made than free HTML (pre-registered 2026-12-20, before any code)
+**Design:** `docs/design/slide-spec.md`. The model writes only a JSON spec with receipts. `spec.check` validates it; a failed check gets one repair round, then the task counts as failed. `render_pptx` draws native .pptx with fixed geometry measured from real board books, and LibreOffice renders it. The pack (v3b) and the facts are unchanged; the output format and the layout authority change.
+
+**Design:** set R (35 tasks, 12 deals), 4 fresh interleaved runs: v3b HTML, native, v3b HTML, native. Each run is judged twice by Opus. Candidates are matched to the real slide size as before.
+
+**Predictions (deal-clustered bootstrap, seed 0):**
+- **H25a (primary):** p_ai(candidate), native − HTML ≤ −0.05, with the CI excluding 0.
+- **Guard 1:** calibrated content lower bound > −0.05. Fixed layouts must not lose content.
+- **Guard 2:** flaws per 100 words upper bound < +0.3.
+- **H25b (receipts):** on native candidates, every shown number is either in the facts or recomputed from a receipt. This is checked by code; target 100% of slides that pass `spec.check`. It is reported with the spec failure rate (tasks that fail after one repair).
+- **Reported:** pair, words.
+
+**Decision:** if H25a and both guards hold, `firm-memory deck` and the product default to the native route.
