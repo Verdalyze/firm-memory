@@ -99,3 +99,40 @@ Verdicts:
 - Not a rule, but noted: in names_uncertain_off advisers and people pass untouched. In the product that path is the model's reply, which is then leak-checked against hashes of the input's uncertain words, so this is covered only by that check.
 
 Planned fixes (per protocol): (1) names-file entries also match their core without corporate suffixes and their first token, in `anonymise` and `leak_check`; (2) add stockholder(s), opinion(s), fairness to `FINANCE_WORDS`. O2 is not fixed: the destroyed words are outside the finance list and the protocol forbids a general allow-list.
+
+## Fixes (test-first, all on dev evidence unless stated)
+1. `0fe178c` names-file entries also match their core without corporate suffixes and the core's first token (≥ 3 chars, not a finance word), in `anonymise` and in `leak_check` (shared `_client_res`). Emails and URLs are now replaced before names: with the short form "Acme" a name inside `zed@acme.com` would otherwise have stranded `zed@`; the existing `test_spans_never_hold_original` caught this. Added `stockholder(s)`, `opinion(s)`, `fairness` to `FINANCE_WORDS`. Tests: `test_client_legal_name_also_matches_core_and_first_token`, `test_capitalised_proxy_vocabulary_kept`.
+2. `6456fa8` (**found on held-out, not validated on unseen text**): a capitalised name behind a lowercase elision ("d'Ivoire") was never a candidate for the uncertain pass, nor for `leak_check`. Test: `test_capitalised_name_after_lowercase_elision_redacted`.
+
+## Results 2: held-out, after fix 1 (the one pre-registered held-out run)
+16 companies, never run through the anonymiser before. Dev re-run with the same code for comparison.
+
+| Class | dev before | dev after | **held-out** (spans) |
+|---|---|---|---|
+| names_file, names mode | 99.55% | 100% | **100%** (374) |
+| names_file, names_uncertain_off | 3.12% | 100% | **100%** |
+| names_file, no_names | 99.55% | 99.55% | **100%** |
+| other_org, names | 95.04% | 95.04% | **98.24%** (170) |
+| adviser, names | 100% | 100% | **100%** (282) |
+| person, names | 100% | 100% | **100%** (189) |
+| money / percent / grouped_number / date, all modes | 100% | 100% | **100%** (106 / 57 / 60 / 313) |
+| over-redaction, all harmless (names) | 9.79% | 9.61% | **9.85%** (61,808) |
+| over-redaction, capitalised | 62.3% | 61.2% | **61.2%** |
+| over-redaction, finance list | 2.42% | 0% | **0%** (2,118) |
+
+Held-out documents with a leak (names and no_names): names_file 0, other_org 2, every other class 0. names_uncertain_off: names_file 0; advisers, people and other organisations pass untouched by design (15, 12 and 13 of 16 documents).
+
+Held-out verdicts: **A1 passes** (100%, no document with a names_file leak, in both names modes). **A2 passes** (100%). **A3 fails on other_org** (98.24%): 3 leaks, 2 are the lowercase word "partners" ("potential transaction partners") matched to a mis-parsed core (ground-truth false positive), 1 is real: "Ivoire" in "Côte d'Ivoire", which led to fix 2. adviser and person pass. **A4 passes.** **O1 passes** (0%). **O2 fails** (9.85% > 5%). O3: 61%.
+
+After fix 2, held-out other_org is 98.82%, the remaining 2 leaks being the "partners" false positive. This number is graded on the text that motivated fix 2 and is not evidence on its own.
+
+## Conclusions
+- With a names file, no client name mention leaked on 33 real proxies (598 mentions). Before fix 1 that held only because the uncertain pass caught what the names matcher missed; the matcher alone (the model-reply path and approval `leak_check`) missed 97%. That was the one serious bug.
+- Figures and dates: no leak in 1,192 spans of the forms measured.
+- The price is over-redaction: ~10% of harmless dictionary tokens and ~61% of capitalised ones are destroyed, mostly defined terms of legal prose (Agreement, Special, Parent, Common, Effective Time) and "U.S.". O2 stays failed; fixing it needs an allow-list beyond what this protocol permits, and every word on such a list is a word a company name could hide behind.
+
+## Residual risks
+- Coverage is what the detectors see: no bare years (kept by design), no spelled dates ("the 30th of December"), no adviser or person forms outside the list and the honorific / first-name patterns, no lowercase name mentions other than the names-file core.
+- The first-token rule over-redacts common words when a client's name starts with one ("Select", "Golden" are redacted everywhere for that client). Fail-closed, but it costs text.
+- The uncertain-off path still passes advisers, people and unlisted counterparties; it relies on `leak_check` hashes of words seen in the input, so a model that introduces a new name is not caught.
+- Proxy prose is not slide text; tables and bullets were excluded.
