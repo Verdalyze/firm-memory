@@ -128,7 +128,7 @@ After fix 2, held-out other_org is 98.82%, the remaining 2 leaks being the "part
 
 ## Conclusions
 - With a names file, no client name mention leaked on 33 real proxies (598 mentions). Before fix 1 that held only because the uncertain pass caught what the names matcher missed; the matcher alone (the model-reply path and approval `leak_check`) missed 97%. That was the one serious bug.
-- Figures and dates: no leak in 1,192 spans of the forms measured.
+- Figures and dates: no leak in 1,199 spans of the forms measured.
 - The price is over-redaction: ~10% of harmless dictionary tokens and ~61% of capitalised ones are destroyed, mostly defined terms of legal prose (Agreement, Special, Parent, Common, Effective Time) and "U.S.". O2 stays failed; fixing it needs an allow-list beyond what this protocol permits, and every word on such a list is a word a company name could hide behind.
 
 ## Residual risks
