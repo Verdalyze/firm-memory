@@ -554,3 +554,17 @@ The AI's many "colours" are near-grey tints of one dark navy or slate. Clearly s
 - The five slides keep one template.
 - A spot check against the source section: precedents, multiples, WACC inputs, the ranges and $9.00 all appear in it. **Derived figures do not:** the DCF sensitivity grids, Soho House's own comparables row and the $1,784m equity value are the model's own calculations. Footnotes label them as reconstructions, but they are unverified.
 - On slide 5, the WACC table touches the source footnote.
+
+## Related work, second survey (2026-12-20): why generated decks look generated
+Prompted by the user's verdict on the Soho House deck ("it looks so AI generated"). Sources were read in full; licences were checked through the GitHub API.
+- **gorajing/ib-deck-engine** (MIT, 0 stars, April 2026). *"AI is great at financial reasoning but bad at spatial layout."* The model fills a JSON spec, and a deterministic renderer draws native .pptx from 12 investment-banking templates reverse-engineered from real bank decks: football field, trading comps, sensitivity grid and others. It lists the same failures we see: misaligned numbers, labels colliding, sources cut off below the footer.
+- **brianlee0113/hire-your-mck** (MIT, about 2,000 stars, active). It produces native, editable PowerPoint charts, not pictures; a storyline approved before any data work; a source workbook with one sheet per slide, where every derived number is a live formula; and a QA pass against written rules.
+- **brycewang-stanford/many-ppt-skills** (licence unclear, so cited, not copied). It compares 37 deck skills on the HTML and native-PPTX routes. Its principle 2: "make it beautiful" changes nothing, while **checkable bans** do. An independent skill and Anthropic's own pptx skill both ban accent lines under titles and decorative colour bars as AI tells. Its principle 7: audit the rendered image, not the source.
+- **anthropics/financial-services** (Apache-2.0): an investment-banking plugin whose pitch-deck skill *populates firm templates*, not free layouts.
+
+**Reading against our own evidence:**
+1. Our candidates are **HTML screenshots**. Real board books are PowerPoint, mostly with think-cell. H6 changed only the CSS styling; a native .pptx render was logged as untested. Every serious tool above renders native .pptx.
+2. **Free layout lands on the average.** Our template prompt even sets that average: "navy, one accent colour". Fixed renderers built from real bank layouts take layout away from the model.
+3. **Derived numbers need receipts.** The deck's AI-computed sensitivity grids are exactly what hire-your-mck routes through a sourced, formula-backed workbook.
+
+**Proposed H25 (to be pre-registered before any run): spec + native renderer.** The model writes only a JSON spec: figures, ranges, markers and footnotes, each figure tied to a quote from the proxy. A deterministic renderer (stdlib, extending `pptx_write`) draws a native .pptx, using layouts measured from the real board books in `corpus/edgar`. It is rendered to an image with LibreOffice headless; PowerPoint is also installed. The comparison is p_ai, calibrated content, flaws and pair against v3b HTML on set R. For the product this matters most: a firm's own .pptx masters become the renderer's templates, which is Firm Memory's thesis applied to output.
