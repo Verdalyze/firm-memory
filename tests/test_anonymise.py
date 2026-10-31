@@ -124,3 +124,18 @@ def test_banker_month_year_dates_redacted():
 def test_two_digit_year_dates_redacted():
     out = anon("signed Mar-26, launch Sept '25, close Dec 25")[0]
     assert out == "signed [DATE], launch [DATE], close [DATE]"
+
+
+def test_client_legal_name_also_matches_core_and_first_token():
+    # names file holds the legal name; text uses the short forms (anonymiser recall study, A1)
+    for name in ("Zorvex Brands, Inc.", "Zorvex Brands Holdings Ltd.", "The Zorvex Brands Group plc"):
+        t = "Zorvex Brands, Inc. agreed. Zorvex's board and the zorvex brands team; ZORVEX BRANDS met."
+        out = anonymise(t, [name], [], set(), "s", uncertain=False)[0]
+        assert "orvex" not in out.lower() and "brands" not in out.lower(), (name, out)
+    assert leak_check("Zorvex said yes", ["Zorvex Brands, Inc."], [], set(), "s") == ["client"]
+    out = anonymise("Kelda & Co Inc. and Kelda", ["Kelda & Co Inc."], [], set(), "s", uncertain=False)[0]
+    assert "Kelda" not in out
+
+
+def test_capitalised_proxy_vocabulary_kept():
+    assert anon("The Stockholders received the Fairness Opinion.")[0] == "The Stockholders received the Fairness Opinion."
