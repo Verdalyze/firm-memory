@@ -582,3 +582,6 @@ Prompted by the user's verdict on the Soho House deck ("it looks so AI generated
 - **Reported:** pair, words.
 
 **Decision:** if H25a and both guards hold, `firm-memory deck` and the product default to the native route.
+
+### H25 pilot, spec half only (set A, not test data; 2026-12-20)
+Five set-A tasks, one of each slide type (football field, precedents, comps, DCF, premiums), Sonnet with the v3b pack: **all five specs passed `spec.check`**. Three passed first time and two after their one repair round. Spec time was 17–35 s per slide. Every derived number carries a receipt that recomputes from the facts (e.g. a 24.2% premium = (9.65/7.77 − 1) × 100; a comps mean over nine listed multiples). Set R is untouched until the renderer is final.
