@@ -1,0 +1,691 @@
+"""Draws a slide spec v1 (docs/design/slide-spec.md) as a native 16:9 .pptx: shapes, lines and real tables, no pictures.
+
+The model writes the spec; this module owns every coordinate. Geometry is fixed house style, measured (as a
+fraction of slide width W / height H) from real board books in corpus/edgar:
+
+  MS9   Morgan Stanley football field, 0001140361-25-035726 ...ex16-ciislide9 (also slide18 comps table)
+  GS5   Goldman Sachs valuation summary, 0001104659-26-043531 ...ex99-cxiiiimg005
+  PJT5  PJT Partners valuation summary, 0001193125-26-067535 ...g95008ex99_c2p5g1
+  CV7   Centerview Partners public companies table, 0001104659-26-134396 ...ex16-cxxviimg008
+
+  convention                     measured                                  used here
+  side margins                   MS9 5.7% W, GS5 4.7%, CV7 6.5%            5.7% W
+  title                          bold sans, ~3.5% H, dark navy, top-left    20pt bold, primary
+  subtitle                       bold, accent blue, ~60% of title (MS9/GS5) 12pt bold, accent
+  rule                           thin grey full-width rule under header     0.75pt grey (GS5, CV7)
+  table rules                    no vertical rules; hairline row rules;     same; header bold with 1pt
+                                 header bottom rule; bold median with top   bottom rule; subtotal bold +
+                                 rule; tinted target rows (CV7, MS18)       1pt top rule; highlight tint
+  numbers                        right-aligned, same decimals per column    right-aligned
+  football field                 vertical category band ~1.7% W at left;    band 0.28in, label column to
+                                 label column to ~28% W; bars ~50% of row   29% W, bar 50% of row pitch,
+                                 pitch; value labels outside bar ends;      end labels outside the bar,
+                                 dashed reference lines labelled at the     dashed lines labelled at top,
+                                 top; diamonds with labels; dashed boxes    diamonds, dashed alt boxes,
+                                 for alternative cases; grey reference rows grey reference rows
+  footnotes                      Source line, then numbered notes, ~6pt,    7pt (floor 6pt), ends at 92% H
+                                 directly above the footer
+  footer                         rule at ~93% H; project name left, page    rule at 93% H; firm, status,
+                                 number right, ~8pt (MS9, MS18)             page number
+
+Colours come from THEME (two blue families plus greys; no bank's brand colours), never from the spec.
+Text never overflows: every box is sized from its content with a font-size floor; if it cannot fit, ValueError.
+"""
+import re
+import shutil
+import subprocess
+import tempfile
+import zipfile
+from pathlib import Path
+from xml.sax.saxutils import escape as esc
+
+from .pptx_write import NS, RT, _rels
+
+THEME = {
+    "font": "Arial",
+    "primary": "0B2D5B",      # navy family
+    "primary_mid": "2F5F98",
+    "accent": "2E86C1",       # sky-blue family
+    "accent_light": "9CC8E8",
+    "tint": "E3EEF8",
+    "text": "1A1A1A",
+    "grey_dark": "4D4D4D",
+    "grey": "8C8C8C",
+    "grey_light": "C8C8C8",
+    "grey_faint": "E9E9E9",
+    "white": "FFFFFF",
+}
+
+EMU_IN, PT = 914400, 12700
+W, H = 12192000, 6858000              # H is the 16:9 default; render(size=...) derives the real one
+MX = round(0.057 * W)                  # side margin
+CW = W - 2 * MX                        # content width
+TITLE_Y = 0.065                        # fractions of slide height
+TITLE_PT, TITLE_FLOOR = 20, 16
+SUB_PT, SUB_FLOOR = 12, 10
+BODY_PT, BODY_FLOOR = 9, 7
+NOTE_PT, NOTE_FLOOR = 7, 6
+FOOT_RULE_Y = 0.93
+NOTES_BOTTOM = 0.92
+LINE = 1.2                              # line height / font size
+
+# Helvetica/Arial advance widths (1/1000 em) for ASCII 32..126; other characters count as 600.
+_AW = [int(v) for v in (
+    "278 278 355 556 556 889 667 191 333 333 389 584 278 333 278 278 556 556 556 556 556 556 556 556 556 556 "
+    "278 278 584 584 584 556 1015 667 667 722 722 667 611 778 722 278 500 667 556 833 722 778 667 778 722 667 "
+    "611 722 667 944 667 667 611 278 278 278 469 556 333 556 556 500 556 556 278 556 556 222 222 500 222 833 "
+    "556 556 556 556 333 500 278 556 500 722 500 500 500 334 260 334 584").split()]
+
+
+def text_w(text, pt, bold=False):
+    """Width in EMU, with 5% headroom (and 8% more for bold) so renderer differences never overflow."""
+    units = sum(_AW[ord(c) - 32] if 32 <= ord(c) <= 126 else 600 for c in text)
+    return units / 1000 * pt * PT * (1.08 if bold else 1.0) * 1.05
+
+
+def _wrap(text, pt, width, bold=False):
+    lines, cur = [], ""
+    for word in text.split():
+        trial = f"{cur} {word}".strip()
+        if text_w(trial, pt, bold) <= width:
+            cur = trial
+            continue
+        if text_w(word, pt, bold) > width:
+            return None
+        lines.append(cur)
+        cur = word
+    return [ln for ln in lines + [cur] if ln] or [""]
+
+
+def fit(text, width, height, size, floor, bold=False):
+    """Largest size (0.5pt steps, not below floor) at which `text` wraps into the box; returns (size, lines)."""
+    pt = size
+    while pt >= floor:
+        lines = _wrap(text, pt, width, bold)
+        if lines and len(lines) * pt * LINE * PT <= height:
+            return pt, lines
+        pt -= 0.5
+    raise ValueError(f"text does not fit {width / EMU_IN:.2f}in x {height / EMU_IN:.2f}in: {text[:60]!r}")
+
+
+# --- shapes --------------------------------------------------------------------------------------------------
+
+class _Slide:
+    def __init__(self, h=H):
+        self.parts, self.n, self.h = [], 1, h
+
+    def _id(self):
+        self.n += 1
+        return self.n
+
+    def add(self, xml):
+        self.parts.append(xml)
+
+
+def _fill(c):
+    return f'<a:solidFill><a:srgbClr val="{c}"/></a:solidFill>' if c else "<a:noFill/>"
+
+
+def _ln(color=None, pt=0.75, dash=None):
+    if not color:
+        return '<a:ln><a:noFill/></a:ln>'
+    d = f'<a:prstDash val="{dash}"/>' if dash else ""
+    return f'<a:ln w="{round(pt * PT)}">{_fill(color)}{d}</a:ln>'
+
+
+def _run(text, pt, color=None, bold=False, italic=False):
+    attrs = f' sz="{round(pt * 100)}" b="{int(bold)}" i="{int(italic)}"'
+    f = THEME["font"]
+    return (f'<a:r><a:rPr lang="en-US"{attrs} dirty="0">{_fill(color or THEME["text"])}'
+            f'<a:latin typeface="{f}"/><a:cs typeface="{f}"/></a:rPr><a:t>{esc(text)}</a:t></a:r>')
+
+
+def _p(runs, algn="l", pt=BODY_PT):
+    return (f'<a:p><a:pPr algn="{algn}"><a:lnSpc><a:spcPct val="100000"/></a:lnSpc><a:spcBef><a:spcPts val="0"/>'
+            f'</a:spcBef></a:pPr>{"".join(runs)}<a:endParaRPr lang="en-US" sz="{round(pt * 100)}"/></a:p>')
+
+
+def _xfrm(x, y, w, h):
+    return f'<a:xfrm><a:off x="{round(x)}" y="{round(y)}"/><a:ext cx="{round(w)}" cy="{round(h)}"/></a:xfrm>'
+
+
+def shape(s, name, x, y, w, h, fill=None, line=None, prst="rect", paras=None, anchor="t", vert=None):
+    body = "".join(paras) if paras else "<a:p><a:endParaRPr lang=\"en-US\"/></a:p>"
+    v = f' vert="{vert}"' if vert else ""
+    s.add(f'<p:sp><p:nvSpPr><p:cNvPr id="{s._id()}" name="{esc(name)}"/><p:cNvSpPr/><p:nvPr/></p:nvSpPr>'
+          f'<p:spPr>{_xfrm(x, y, w, h)}<a:prstGeom prst="{prst}"><a:avLst/></a:prstGeom>{_fill(fill)}'
+          f'{line or _ln()}</p:spPr><p:txBody><a:bodyPr wrap="square" lIns="0" tIns="0" rIns="0" bIns="0" '
+          f'anchor="{anchor}"{v}><a:noAutofit/></a:bodyPr><a:lstStyle/>{body}</p:txBody></p:sp>')
+
+
+def text(s, name, x, y, w, h, lines, pt, color=None, bold=False, algn="l", anchor="t", italic=False, fill=None):
+    """A frameless text box; `lines` are already wrapped to fit."""
+    shape(s, name, x, y, w, h, paras=[_p([_run(t, pt, color, bold, italic)], algn, pt) for t in lines],
+          anchor=anchor, fill=fill)
+
+
+def line(s, name, x1, y1, x2, y2, color, pt=0.75, dash=None):
+    s.add(f'<p:cxnSp><p:nvCxnSpPr><p:cNvPr id="{s._id()}" name="{esc(name)}"/><p:cNvCxnSpPr/><p:nvPr/>'
+          f'</p:nvCxnSpPr><p:spPr>{_xfrm(min(x1, x2), min(y1, y2), abs(x2 - x1), abs(y2 - y1))}'
+          f'<a:prstGeom prst="line"><a:avLst/></a:prstGeom>{_ln(color, pt, dash)}</p:spPr></p:cxnSp>')
+
+
+def _border(tag, color, pt):
+    if not color:
+        return f'<a:{tag} w="0"><a:noFill/></a:{tag}>'
+    return f'<a:{tag} w="{round(pt * PT)}">{_fill(color)}<a:prstDash val="solid"/></a:{tag}>'
+
+
+def table(s, name, x, y, cols, rows):
+    """rows: [{"h": emu, "cells": [{"paras": [...], "fill", "top": (color, pt), "bottom": (color, pt)}]}]."""
+    grid = "".join(f'<a:gridCol w="{round(c)}"/>' for c in cols)
+    trs = ""
+    for r in rows:
+        tcs = ""
+        for c in r["cells"]:
+            top, bot = c.get("top") or (None, 0), c.get("bottom") or (None, 0)
+            tcs += (f'<a:tc><a:txBody><a:bodyPr/><a:lstStyle/>{"".join(c["paras"])}</a:txBody>'
+                    f'<a:tcPr marL="{CELL_MX}" marR="{CELL_MX}" marT="{CELL_MY}" marB="{CELL_MY}" anchor="ctr">'
+                    f'{_border("lnL", None, 0)}{_border("lnR", None, 0)}{_border("lnT", *top)}{_border("lnB", *bot)}'
+                    f'{_fill(c.get("fill"))}</a:tcPr></a:tc>')
+        trs += f'<a:tr h="{round(r["h"])}">{tcs}</a:tr>'
+    s.add(f'<p:graphicFrame><p:nvGraphicFramePr><p:cNvPr id="{s._id()}" name="{esc(name)}"/><p:cNvGraphicFramePr>'
+          f'<a:graphicFrameLocks noGrp="1"/></p:cNvGraphicFramePr><p:nvPr/></p:nvGraphicFramePr>'
+          f'<p:xfrm><a:off x="{round(x)}" y="{round(y)}"/><a:ext cx="{round(sum(cols))}" '
+          f'cy="{round(sum(r["h"] for r in rows))}"/></p:xfrm><a:graphic><a:graphicData '
+          f'uri="http://schemas.openxmlformats.org/drawingml/2006/table"><a:tbl><a:tblPr firstRow="1"/>'
+          f'<a:tblGrid>{grid}</a:tblGrid>{trs}</a:tbl></a:graphicData></a:graphic></p:graphicFrame>')
+
+
+CELL_MX, CELL_MY = round(0.05 * EMU_IN), round(0.02 * EMU_IN)
+
+
+# --- page furniture ------------------------------------------------------------------------------------------
+
+def _header(s, sl):
+    t = THEME
+    pt, lines = fit(sl["title"], CW, 2 * TITLE_PT * LINE * PT, TITLE_PT, TITLE_FLOOR, bold=True)
+    h = len(lines) * pt * LINE * PT
+    text(s, "Title", MX, TITLE_Y * s.h, CW, h, lines, pt, t["primary"], bold=True, anchor="b")
+    y = TITLE_Y * s.h + h + 0.03 * EMU_IN
+    if sl.get("subtitle"):
+        spt, sub = fit(sl["subtitle"], CW, SUB_PT * LINE * PT, SUB_PT, SUB_FLOOR, bold=True)
+        text(s, "Subtitle", MX, y, CW, spt * LINE * PT, sub, spt, t["accent"], bold=True)
+        y += spt * LINE * PT
+    y += 0.06 * EMU_IN
+    line(s, "Header rule", MX, y, MX + CW, y, t["grey_light"], 0.75)
+    return y + 0.14 * EMU_IN
+
+
+def _notes(s, sl):
+    """Source line, then numbered notes, bottom-aligned above the footer; returns the block's top."""
+    paras = ([("Source: " + sl["source"], False)] if sl.get("source") else [])
+    notes = sl.get("footnotes") or []
+    if notes:
+        paras.append(("Notes:", True))
+        paras += [(f"{i}. {n}", False) for i, n in enumerate(notes, 1)]
+    if not paras:
+        return NOTES_BOTTOM * s.h
+    for pt in [NOTE_PT - k * 0.5 for k in range(int((NOTE_PT - NOTE_FLOOR) * 2) + 1)]:
+        wrapped = [(_wrap(p, pt, CW, b), b) for p, b in paras]
+        n = sum(len(w) for w, _ in wrapped if w)
+        if all(w for w, _ in wrapped) and n * pt * LINE * PT <= 0.16 * s.h:
+            break
+    else:
+        raise ValueError("footnotes and source do not fit above the footer")
+    h = n * pt * LINE * PT
+    top = NOTES_BOTTOM * s.h - h
+    shape(s, "Notes", MX, top, CW, h, anchor="b", paras=[
+        _p([_run(ln, pt, THEME["grey_dark"], b)], "l", pt) for w, b in wrapped for ln in w])
+    return top
+
+
+def _footer(s, deck, page):
+    t, pt, y = THEME, 7.5, FOOT_RULE_Y * s.h
+    line(s, "Footer rule", MX, y, MX + CW, y, t["grey_light"], 0.75)
+    h, y = pt * LINE * PT, y + 0.07 * EMU_IN
+    firm = deck.get("firm", "Kestrel Lane Advisory").upper()
+    status = " | ".join(v for v in (deck.get("company"), deck.get("status"), deck.get("date")) if v)
+    text(s, "Footer firm", MX, y, CW * 0.4, h, [firm], pt, t["primary"], bold=True)
+    text(s, "Footer status", MX + CW * 0.3, y, CW * 0.4, h, [status], pt, t["grey"], algn="ctr")
+    text(s, "Page number", MX + CW * 0.8, y, CW * 0.2, h, [str(page)], pt, t["grey_dark"], algn="r")
+
+
+# --- football field ------------------------------------------------------------------------------------------
+
+def _num(v):
+    return float(str(v).replace(",", "").replace("$", "").replace("%", "").replace("x", ""))
+
+
+def _fmt(fmt):
+    m = re.fullmatch(r"(\D*)0(?:\.(0+))?(\D*)", fmt or "0.00")
+    if not m:
+        raise ValueError(f"unsupported axis format {fmt!r}")
+    pre, dec, suf = m.group(1), len(m.group(2) or ""), m.group(3)
+    return lambda v: f"{pre}{_num(v):,.{dec}f}{suf}"
+
+
+def _football_field(s, sl, top, bottom):
+    t = THEME
+    ax = sl["axis"]
+    lo, hi, step = float(ax["min"]), float(ax["max"]), float(ax["step"])
+    if hi <= lo or step <= 0:
+        raise ValueError("axis needs max > min and step > 0")
+    f = _fmt(ax.get("format"))
+    band_w = 0.28 * EMU_IN
+    label_x = MX + band_w + 0.1 * EMU_IN
+    label_w = 0.29 * W - label_x
+    pad = 0.6 * EMU_IN                                    # room for end labels at the axis extremes
+    x0, x1 = MX + label_w + band_w + 0.1 * EMU_IN + pad, MX + CW - pad
+    k = (x1 - x0) / (hi - lo)
+    X = lambda v: x0 + (_num(v) - lo) * k
+
+    # reference-line labels at the top, in as many tiers as needed to avoid collisions
+    lpt = 7.5
+    tier_h = 2 * lpt * LINE * PT
+    lines = sorted(sl.get("lines") or [], key=lambda ln: _num(ln["value"]))
+    gap = 0.05 * EMU_IN
+    clamp = lambda bx, w: min(max(bx, x0 - pad), x1 + pad - w)
+
+    def options(ln):
+        """(left, width, tier, align) candidates: centred, then beside the line on either side; lower tiers first."""
+        w = max(text_w(ln["label"], lpt, True), text_w(f(ln["value"]), lpt, True)) + 0.06 * EMU_IN
+        x = X(ln["value"])
+        for tier in range(3):
+            for bx, al in ((x - w / 2, "ctr"), (x - gap - w, "r"), (x + gap, "l")):
+                yield clamp(bx, w), w, tier, al
+
+    def ok(c, x, placed):
+        bx, w, tier, _ = c
+        for (pbx, pw, pt_, _), px in placed:
+            if pt_ == tier and bx < pbx + pw and pbx < bx + w:
+                return False                                  # boxes overlap
+            if (pt_ > tier and bx <= px <= bx + w) or (tier > pt_ and pbx <= x <= pbx + pw):
+                return False                                  # a taller line would cross this label
+        return True
+
+    def place(i, placed):
+        if i == len(lines):
+            return placed
+        x = X(lines[i]["value"])
+        for c in options(lines[i]):
+            if ok(c, x, placed) and (done := place(i + 1, placed + [(c, x)])):
+                return done
+        return None
+
+    placed = place(0, [])
+    if placed is None:
+        raise ValueError("reference-line labels do not fit above the chart")
+    tiers = max((c[2] for c, _ in placed), default=-1) + 1
+    rows_top = top + tiers * tier_h + (0.06 * EMU_IN if tiers else 0)
+    placed = [(c, ln) for (c, _), ln in zip(placed, lines)]
+    for (bx, w, tier, al), ln in placed:
+        color = t["primary"] if ln.get("emphasis") else t["grey_dark"]
+        text(s, f"Line label: {ln['label']}", bx, rows_top - (tier + 1) * tier_h - 0.04 * EMU_IN, w, tier_h,
+             [ln["label"], f(ln["value"])], lpt, color, bold=True, algn=al, anchor="b")
+
+    tick_h = 8 * LINE * PT + 0.08 * EMU_IN
+    axis_y = bottom - tick_h
+    rows = [(g, gi, r) for gi, g in enumerate(sl["groups"]) for r in g["rows"]]
+    if not rows:
+        raise ValueError("football field has no rows")
+    pitch = (axis_y - rows_top) / len(rows)
+    # marker labels go above the bar and alt labels below; reserve room only if some row has them, shrinking to fit
+    has_m = any(r.get("markers") for _, _, r in rows)
+    has_a = any(r.get("alt") for _, _, r in rows)
+    for spt in (7, 6.5, 6):
+        small = spt * LINE * PT
+        bar_h = min(0.3 * EMU_IN, pitch - (has_m + has_a) * small - 0.04 * EMU_IN)
+        if bar_h >= 0.08 * EMU_IN:
+            break
+    else:
+        raise ValueError(f"{len(rows)} football-field rows do not fit")
+
+    # gridlines and axis
+    n_ticks = round((hi - lo) / step)
+    for i in range(n_ticks + 1):
+        v = lo + i * step
+        line(s, f"Gridline {v:g}", X(v), rows_top, X(v), axis_y, t["grey_faint"], 0.5)
+        lw = text_w(f(v), 8) + 0.1 * EMU_IN
+        text(s, f"Tick {v:g}", X(v) - lw / 2, axis_y + 0.06 * EMU_IN, lw, 8 * LINE * PT, [f(v)], 8, t["grey_dark"],
+             algn="ctr")
+    line(s, "Axis", x0, axis_y, x1, axis_y, t["grey"], 0.75)
+
+    families = [(t["primary"], t["primary_mid"]), (t["accent"], t["accent_light"])]
+    y = rows_top
+    fam = 0
+    for gi, g in enumerate(sl["groups"]):
+        if not g["rows"]:
+            continue
+        ref = g.get("reference")
+        bar_c, mark_c = (t["grey_light"], t["grey"]) if ref else families[fam % 2]
+        fam += 0 if ref else 1
+        gh = pitch * len(g["rows"])
+        if y > rows_top:
+            line(s, f"Group rule {gi}", MX, y, MX + CW, y, t["grey_light"], 0.5)
+        bpt, blines = fit(g["name"], gh - 0.08 * EMU_IN, band_w - 0.04 * EMU_IN, 8, 6, bold=True)
+        shape(s, f"Band: {g['name']}", MX, y + 0.04 * EMU_IN, band_w, gh - 0.08 * EMU_IN,
+              fill=t["grey"] if ref else t["primary"], anchor="ctr", vert="vert270",
+              paras=[_p([_run(ln, bpt, t["white"], True)], "ctr", bpt) for ln in blines])
+        txt_c = t["grey_dark"] if ref else t["text"]
+        for r in g["rows"]:
+            cy = y + pitch / 2
+            # row label and basis
+            lpt_, ll = fit(r["label"], label_w, 9 * LINE * PT, 9, 7, bold=True)
+            bl, bpt_ = [], 7
+            if r.get("basis"):
+                bpt_, bl = fit(r["basis"], label_w, pitch - lpt_ * LINE * PT - 0.04 * EMU_IN, 7, 6)
+            bh = lpt_ * LINE * PT + len(bl) * bpt_ * LINE * PT
+            shape(s, f"Label: {r['label']}", label_x, cy - bh / 2, label_w, bh, anchor="t",
+                  paras=[_p([_run(ll[0], lpt_, txt_c, True)], "l", lpt_)]
+                  + [_p([_run(b, bpt_, t["grey"])], "l", bpt_) for b in bl])
+            # bar and end labels
+            bx0, bx1 = X(r["low"]), X(r["high"])
+            if bx1 < bx0:
+                raise ValueError(f"{r['label']}: low above high")
+            shape(s, f"Bar: {r['label']}", bx0, cy - bar_h / 2, bx1 - bx0, bar_h, fill=bar_c)
+            # alternative case: dashed outline box with its own label below
+            if r.get("alt"):
+                a = r["alt"]
+                ax0, ax1 = X(a["low"]), X(a["high"])
+                shape(s, f"Alt: {r['label']}", ax0, cy - bar_h / 2, ax1 - ax0, bar_h,
+                      line=_ln(mark_c, 1, "dash"))
+                lab = f"{a['label']}: {f(a['low'])}–{f(a['high'])}"
+                aw = text_w(lab, spt) + 0.02 * EMU_IN
+                ax = min(max((ax0 + ax1) / 2 - aw / 2, x0 - pad), x1 + pad - aw)
+                text(s, f"Alt label: {r['label']}", ax, cy + bar_h / 2 + 0.02 * EMU_IN, aw, small, [lab], spt,
+                     mark_c if not ref else t["grey_dark"], algn="ctr")
+            vpt, gap = 8, 0.04 * EMU_IN
+            for v, xx, al in ((r["low"], bx0 - gap, "r"), (r["high"], bx1 + gap, "l")):
+                vw = text_w(f(v), vpt) + 0.02 * EMU_IN
+                text(s, f"Value: {r['label']} {v}", xx - vw if al == "r" else xx, cy - vpt * LINE * PT / 2, vw,
+                     vpt * LINE * PT, [f(v)], vpt, txt_c, algn=al, anchor="ctr", fill=t["white"])  # white ground over dashed alt edges
+            # markers: diamond on the bar, label above
+            for m in r.get("markers") or []:
+                d = min(0.16 * EMU_IN, bar_h * 0.8)
+                shape(s, f"Marker: {r['label']} {m['label']}", X(m["value"]) - d / 2, cy - d / 2, d, d,
+                      fill=t["white"] if not ref else t["grey_dark"], prst="diamond",
+                      line=_ln(t["grey_dark"] if not ref else t["white"], 0.75))
+                lab = f"{m['label']}: {f(m['value'])}"
+                mw = text_w(lab, spt) + 0.02 * EMU_IN
+                text(s, f"Marker label: {r['label']} {m['label']}", X(m["value"]) - mw / 2,
+                     cy - bar_h / 2 - small - 0.02 * EMU_IN, mw, small, [lab], spt, t["grey_dark"], algn="ctr")
+            y += pitch
+
+    # reference lines on top of the bars
+    for (_, _, tier, _), ln in placed:
+        emph = ln.get("emphasis")
+        line(s, f"Line: {ln['label']}", X(ln["value"]), rows_top - tier * tier_h - 0.04 * EMU_IN, X(ln["value"]),
+             axis_y, t["primary"] if emph else t["grey_dark"], 1.5 if emph else 0.75, "dash")
+
+
+# --- tables --------------------------------------------------------------------------------------------------
+
+def _is_num(c):
+    return bool(re.fullmatch(r"[\s$€£(+−–-]*[\d.,]+[\s%xX)bnmk]*", c or "")) or c in ("n.a.", "n.m.", "–", "")
+
+
+def _table_panel(s, p, x, y, w, h):
+    t = THEME
+    cols = p["columns"]
+    align = p.get("align") or ["left"] + ["right"] * (len(cols) - 1)
+    rows = p["rows"]
+    for pt in [BODY_PT - k * 0.5 for k in range(int((BODY_PT - BODY_FLOOR) * 2) + 1)]:
+        lh = pt * LINE * PT
+        # natural width per column: widest body cell, or the widest header word (headers may wrap)
+        nat = []
+        for j, c in enumerate(cols):
+            body = max((text_w(r["cells"][j], pt, r.get("style") == "subtotal") for r in rows), default=0)
+            head = max((text_w(wd, pt, True) for wd in c.split()), default=0)
+            nat.append(max(body, head) + 2 * CELL_MX + 0.08 * EMU_IN)
+        if sum(nat) > w:
+            continue
+        extra = (w - sum(nat)) / len(nat)
+        widths = [n + extra for n in nat]
+        heads = [_wrap(c, pt, cw - 2 * CELL_MX, True) for c, cw in zip(cols, widths)]
+        hl = max(len(hh) for hh in heads)
+        head_h = hl * lh + 2 * CELL_MY + 0.04 * EMU_IN
+        row_h = min(0.3 * EMU_IN, max(lh + 2 * CELL_MY + 0.06 * EMU_IN, (h - head_h) / max(len(rows), 1)))
+        if hl <= 2 and head_h + row_h * len(rows) <= h:
+            break
+    else:
+        raise ValueError(f"table {p.get('title')!r} does not fit its panel ({len(rows)} rows, {len(cols)} columns)")
+
+    al = lambda a: {"left": "l", "right": "r", "center": "ctr"}[a]
+    dark = (t["primary"], 1)
+    trs = [{"h": head_h, "cells": [
+        {"paras": [_p([_run(ln, pt, t["primary"], True)], al(align[j]), pt) for ln in heads[j]],
+         "bottom": dark} for j in range(len(cols))]}]
+    for i, r in enumerate(rows):
+        sub, hil = r.get("style") == "subtotal", r.get("style") == "highlight"
+        last = i == len(rows) - 1
+        trs.append({"h": row_h, "cells": [
+            {"paras": [_p([_run(c, pt, t["text"], sub or hil)], al(align[j]) if not (j and _is_num(c))
+                          else "r", pt)],
+             "fill": t["tint"] if hil else None,
+             "top": dark if sub else None,
+             "bottom": (t["grey_light"], 0.5) if not last else (t["grey"], 0.75)}
+            for j, c in enumerate(r["cells"])]})
+    table(s, f"Table: {p.get('title', '')}", x, y, widths, trs)
+
+
+def _labelled_panel(s, p, x, y, w, h):
+    t = THEME
+    rows = p["rows"]
+    for pt in [BODY_PT - k * 0.5 for k in range(int((BODY_PT - BODY_FLOOR) * 2) + 1)]:
+        lh = pt * LINE * PT
+        lw = min(0.4 * w, max(text_w(r["cells"][0], pt, True) for r in rows) + 2 * CELL_MX + 0.1 * EMU_IN)
+        tw = w - lw
+        wrapped = [(_wrap(r["cells"][0], pt, lw - 2 * CELL_MX, True), _wrap(r["cells"][1], pt, tw - 2 * CELL_MX))
+                   for r in rows]
+        if not all(a and b for a, b in wrapped):
+            continue
+        hs = [max(len(a), len(b)) * lh + 2 * CELL_MY + 0.12 * EMU_IN for a, b in wrapped]
+        if sum(hs) <= h:
+            break
+    else:
+        raise ValueError(f"labelled panel {p.get('title')!r} does not fit")
+    trs = [{"h": rh, "cells": [
+        {"paras": [_p([_run(ln, pt, t["white"], True)], "l", pt) for ln in a], "fill": t["primary"],
+         "bottom": (t["white"], 1.5)},
+        {"paras": [_p([_run(ln, pt, t["text"])], "l", pt) for ln in b], "bottom": (t["grey_light"], 0.5)}]}
+        for (a, b), rh in zip(wrapped, hs)]
+    table(s, f"Labelled: {p.get('title', '')}", x, y, [lw, tw], trs)
+
+
+def _tables(s, sl, top, bottom):
+    panels = sl["panels"]
+    if not 1 <= len(panels) <= 3:
+        raise ValueError("a tables slide has 1 to 3 panels")
+    gap = 0.35 * EMU_IN
+    weights = [len(p["columns"]) if p["kind"] == "table" else 2.5 for p in panels]
+    avail = CW - gap * (len(panels) - 1)
+    x = MX
+    for p, wt in zip(panels, weights):
+        w = avail * wt / sum(weights)
+        y = top
+        if p.get("title"):
+            tpt, tl = fit(p["title"], w, 10 * LINE * PT, 10, 8, bold=True)
+            text(s, f"Panel title: {p['title']}", x, y, w, tpt * LINE * PT, tl, tpt, THEME["accent"], bold=True)
+            y += tpt * LINE * PT + 0.08 * EMU_IN
+        if p["kind"] == "table":
+            _table_panel(s, p, x, y, w, bottom - y)
+        elif p["kind"] == "labelled":
+            _labelled_panel(s, p, x, y, w, bottom - y)
+        else:
+            raise ValueError(f"unknown panel kind {p['kind']!r}")
+        x += w + gap
+
+
+# --- package -------------------------------------------------------------------------------------------------
+
+def _slide_xml(sl, deck, page, h):
+    s = _Slide(h)
+    top = _header(s, sl)
+    bottom = _notes(s, sl) - 0.12 * EMU_IN
+    if sl["layout"] == "football_field":
+        _football_field(s, sl, top, bottom)
+    elif sl["layout"] == "tables":
+        _tables(s, sl, top, bottom)
+    else:
+        raise ValueError(f"unknown layout {sl['layout']!r}")
+    _footer(s, deck, page)
+    return (f'<?xml version="1.0" encoding="UTF-8" standalone="yes"?><p:sld {NS}><p:cSld><p:spTree><p:nvGrpSpPr>'
+            '<p:cNvPr id="1" name=""/><p:cNvGrpSpPr/><p:nvPr/></p:nvGrpSpPr><p:grpSpPr><a:xfrm><a:off x="0" y="0"/>'
+            '<a:ext cx="0" cy="0"/><a:chOff x="0" y="0"/><a:chExt cx="0" cy="0"/></a:xfrm></p:grpSpPr>'
+            f'{"".join(s.parts)}</p:spTree></p:cSld><p:clrMapOvr><a:masterClrMapping/></p:clrMapOvr></p:sld>')
+
+
+def _theme_xml():
+    t, f = THEME, THEME["font"]
+    clr = lambda n, c: f'<a:{n}><a:srgbClr val="{c}"/></a:{n}>'
+    scheme = (clr("dk1", "000000") + clr("lt1", "FFFFFF") + clr("dk2", t["primary"]) + clr("lt2", t["grey_faint"])
+              + clr("accent1", t["primary"]) + clr("accent2", t["accent"]) + clr("accent3", t["primary_mid"])
+              + clr("accent4", t["accent_light"]) + clr("accent5", t["grey"]) + clr("accent6", t["grey_light"])
+              + clr("hlink", t["accent"]) + clr("folHlink", t["primary_mid"]))
+    solid = '<a:solidFill><a:schemeClr val="phClr"/></a:solidFill>'
+    ln = lambda w: f'<a:ln w="{w}">{solid}</a:ln>'
+    return ('<?xml version="1.0" encoding="UTF-8" standalone="yes"?><a:theme '
+            'xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" name="House"><a:themeElements>'
+            f'<a:clrScheme name="House">{scheme}</a:clrScheme><a:fontScheme name="House">'
+            f'<a:majorFont><a:latin typeface="{f}"/><a:ea typeface=""/><a:cs typeface=""/></a:majorFont>'
+            f'<a:minorFont><a:latin typeface="{f}"/><a:ea typeface=""/><a:cs typeface=""/></a:minorFont></a:fontScheme>'
+            f'<a:fmtScheme name="House"><a:fillStyleLst>{solid * 3}</a:fillStyleLst>'
+            f'<a:lnStyleLst>{ln(6350)}{ln(12700)}{ln(19050)}</a:lnStyleLst>'
+            f'<a:effectStyleLst>{"<a:effectStyle><a:effectLst/></a:effectStyle>" * 3}</a:effectStyleLst>'
+            f'<a:bgFillStyleLst>{solid * 3}</a:bgFillStyleLst></a:fmtScheme></a:themeElements>'
+            '<a:objectDefaults/><a:extraClrSchemeLst/></a:theme>')
+
+
+_EMPTY_TREE = ('<p:cSld{name}><p:spTree><p:nvGrpSpPr><p:cNvPr id="1" name=""/><p:cNvGrpSpPr/><p:nvPr/></p:nvGrpSpPr>'
+               '<p:grpSpPr/></p:spTree></p:cSld>')
+_CT = "application/vnd.openxmlformats-officedocument."
+
+
+def render(spec: dict, out: Path, size=(1600, 900)) -> None:
+    """Writes `spec` (slide spec v1) as a native .pptx at `out`, width 12192000 EMU and the aspect ratio of `size`
+    (pixels; default 16:9). Raises ValueError if content cannot fit."""
+    h = round(W * size[1] / size[0])
+    if spec.get("spec") != 1:
+        raise ValueError("expected slide spec v1")
+    deck = spec.get("deck") or {}
+    slides = [_slide_xml(sl, deck, i, h) for i, sl in enumerate(spec["slides"], 1)]
+    files = {
+        "ppt/theme/theme1.xml": _theme_xml(),
+        "ppt/slideMasters/slideMaster1.xml": (
+            f'<?xml version="1.0" encoding="UTF-8" standalone="yes"?><p:sldMaster {NS}>'
+            + _EMPTY_TREE.format(name="").replace("<p:cSld>", '<p:cSld><p:bg><p:bgPr><a:solidFill><a:schemeClr val="bg1"/>'
+                                                  '</a:solidFill><a:effectLst/></p:bgPr></p:bg>')
+            + '<p:clrMap bg1="lt1" tx1="dk1" bg2="lt2" tx2="dk2" accent1="accent1" accent2="accent2" '
+              'accent3="accent3" accent4="accent4" accent5="accent5" accent6="accent6" hlink="hlink" folHlink="folHlink"/>'
+              '<p:sldLayoutIdLst><p:sldLayoutId id="2147483649" r:id="rId1"/></p:sldLayoutIdLst></p:sldMaster>'),
+        "ppt/slideMasters/_rels/slideMaster1.xml.rels": _rels([
+            ("rId1", RT + "slideLayout", "../slideLayouts/slideLayout1.xml"), ("rId2", RT + "theme", "../theme/theme1.xml")]),
+        "ppt/slideLayouts/slideLayout1.xml": (
+            f'<?xml version="1.0" encoding="UTF-8" standalone="yes"?><p:sldLayout {NS} type="blank" preserve="1">'
+            + _EMPTY_TREE.format(name=' name="Blank"')
+            + '<p:clrMapOvr><a:masterClrMapping/></p:clrMapOvr></p:sldLayout>'),
+        "ppt/slideLayouts/_rels/slideLayout1.xml.rels": _rels([
+            ("rId1", RT + "slideMaster", "../slideMasters/slideMaster1.xml")]),
+        "ppt/presProps.xml": f'<?xml version="1.0" encoding="UTF-8" standalone="yes"?><p:presentationPr {NS}/>',
+        "ppt/viewProps.xml": f'<?xml version="1.0" encoding="UTF-8" standalone="yes"?><p:viewPr {NS}/>',
+        "ppt/tableStyles.xml": ('<?xml version="1.0" encoding="UTF-8" standalone="yes"?><a:tblStyleLst '
+                                'xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" '
+                                'def="{5C22544A-7EE6-4342-B048-85BDC9FD1C3A}"/>'),
+        "docProps/core.xml": (
+            '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><cp:coreProperties '
+            'xmlns:cp="http://schemas.openxmlformats.org/package/2006/metadata/core-properties" '
+            'xmlns:dc="http://purl.org/dc/elements/1.1/">'
+            f'<dc:title>{esc(deck.get("company", ""))}</dc:title><dc:creator>{esc(deck.get("firm", ""))}</dc:creator>'
+            '</cp:coreProperties>'),
+        "docProps/app.xml": (
+            '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Properties '
+            'xmlns="http://schemas.openxmlformats.org/officeDocument/2006/extended-properties">'
+            f'<Application>Firm Memory</Application><Slides>{len(slides)}</Slides></Properties>'),
+        "_rels/.rels": _rels([
+            ("rId1", RT + "officeDocument", "ppt/presentation.xml"),
+            ("rId2", "http://schemas.openxmlformats.org/package/2006/relationships/metadata/core-properties",
+             "docProps/core.xml"),
+            ("rId3", RT + "extended-properties", "docProps/app.xml")]),
+    }
+    prels = [("rId1", RT + "slideMaster", "slideMasters/slideMaster1.xml"), ("rId2", RT + "theme", "theme/theme1.xml"),
+             ("rId3", RT + "presProps", "presProps.xml"), ("rId4", RT + "viewProps", "viewProps.xml"),
+             ("rId5", RT + "tableStyles", "tableStyles.xml")]
+    ids = ""
+    for n, xml in enumerate(slides, 1):
+        files[f"ppt/slides/slide{n}.xml"] = xml
+        files[f"ppt/slides/_rels/slide{n}.xml.rels"] = _rels([("rId1", RT + "slideLayout",
+                                                               "../slideLayouts/slideLayout1.xml")])
+        prels.append((f"rId{n + 10}", RT + "slide", f"slides/slide{n}.xml"))
+        ids += f'<p:sldId id="{255 + n}" r:id="rId{n + 10}"/>'
+    files["ppt/presentation.xml"] = (
+        f'<?xml version="1.0" encoding="UTF-8" standalone="yes"?><p:presentation {NS} saveSubsetFonts="1">'
+        '<p:sldMasterIdLst><p:sldMasterId id="2147483648" r:id="rId1"/></p:sldMasterIdLst>'
+        f'<p:sldIdLst>{ids}</p:sldIdLst><p:sldSz cx="{W}" cy="{h}"/><p:notesSz cx="6858000" cy="9144000"/>'
+        '</p:presentation>')
+    files["ppt/_rels/presentation.xml.rels"] = _rels(prels)
+    over = [("/ppt/presentation.xml", "presentationml.presentation.main+xml"),
+            ("/ppt/slideMasters/slideMaster1.xml", "presentationml.slideMaster+xml"),
+            ("/ppt/slideLayouts/slideLayout1.xml", "presentationml.slideLayout+xml"),
+            ("/ppt/theme/theme1.xml", "theme+xml"),
+            ("/ppt/presProps.xml", "presentationml.presProps+xml"),
+            ("/ppt/viewProps.xml", "presentationml.viewProps+xml"),
+            ("/ppt/tableStyles.xml", "presentationml.tableStyles+xml"),
+            ("/docProps/app.xml", "extended-properties+xml")]
+    over += [(f"/ppt/slides/slide{n}.xml", "presentationml.slide+xml") for n in range(1, len(slides) + 1)]
+    files["[Content_Types].xml"] = (
+        '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
+        '<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types">'
+        '<Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/>'
+        '<Default Extension="xml" ContentType="application/xml"/>'
+        + "".join(f'<Override PartName="{p}" ContentType="{_CT}{c}"/>' for p, c in over)
+        + '<Override PartName="/docProps/core.xml" ContentType="application/vnd.openxmlformats-package.core-properties+xml"/>'
+        '</Types>')
+    out = Path(out)
+    with zipfile.ZipFile(out, "w", zipfile.ZIP_DEFLATED) as z:
+        z.writestr("[Content_Types].xml", files.pop("[Content_Types].xml"))
+        for name in sorted(files):
+            z.writestr(zipfile.ZipInfo(name, (2026, 1, 1, 0, 0, 0)), files[name], zipfile.ZIP_DEFLATED)
+
+
+# --- PNG via LibreOffice -------------------------------------------------------------------------------------
+
+def _soffice():
+    for c in (shutil.which("soffice"), "/opt/homebrew/bin/soffice", "/Applications/LibreOffice.app/Contents/MacOS/soffice"):
+        if c and Path(c).exists():
+            return c
+    raise RuntimeError("LibreOffice (soffice) not found")
+
+
+def to_png(pptx: Path, outdir: Path, width: int = 1600) -> list[Path]:
+    """One PNG per slide, at the deck's aspect ratio: renders single-slide copies of the deck with LibreOffice headless (private profile)."""
+    pptx, outdir = Path(pptx), Path(outdir)
+    outdir.mkdir(parents=True, exist_ok=True)
+    with zipfile.ZipFile(pptx) as z:
+        parts = {n: z.read(n) for n in z.namelist()}
+    pres = parts["ppt/presentation.xml"].decode()
+    # shortcut: assumes <p:sldId .../> tags as written by render(); upgrade to an XML parse for foreign decks.
+    ids = re.findall(r"<p:sldId [^>]*/>", pres)
+    cx, cy = map(int, re.search(r'<p:sldSz cx="(\d+)" cy="(\d+)"', pres).groups())
+    filt = ('png:impress_png_Export:{"PixelWidth":{"type":"long","value":"%d"},'
+            '"PixelHeight":{"type":"long","value":"%d"}}' % (width, round(width * cy / cx)))
+    with tempfile.TemporaryDirectory() as td:
+        td = Path(td)
+        copies = []
+        for i, sid in enumerate(ids, 1):
+            one = re.sub(r"<p:sldIdLst>.*?</p:sldIdLst>", f"<p:sldIdLst>{sid}</p:sldIdLst>", pres, flags=re.S)
+            c = td / f"{pptx.stem}-{i}.pptx"
+            with zipfile.ZipFile(c, "w", zipfile.ZIP_DEFLATED) as z:
+                for n, data in parts.items():
+                    z.writestr(n, one if n == "ppt/presentation.xml" else data)
+            copies.append(c)
+        r = subprocess.run([_soffice(), f"-env:UserInstallation={(td / 'profile').as_uri()}", "--headless",
+                            "--convert-to", filt, "--outdir", str(td / "png"), *map(str, copies)],
+                           capture_output=True, text=True, timeout=300)
+        pngs = []
+        for c in copies:
+            src = td / "png" / (c.stem + ".png")
+            if not src.exists() or not src.stat().st_size:
+                raise RuntimeError(f"LibreOffice did not render {c.name}: {r.stderr.strip()[-300:]}")
+            pngs.append(Path(shutil.move(src, outdir / src.name)))
+    return pngs
