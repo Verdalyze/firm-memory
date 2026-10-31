@@ -535,3 +535,11 @@ The AI's many "colours" are near-grey tints of one dark navy or slate. Clearly s
 - H22 tests the slides the benchmark produces. A "supported" H22 would not show that models default to muted colour.
 - In v3c, H20's colour-family clause conflicts with this template line. The pack is marked binding and comes first, but the template comes last. Whether v3c's colours change is reported, not assumed.
 - **Next test, to be registered separately:** a template without colour instructions, against the current one.
+
+## H24: our own colour instruction causes the muted look (pre-registered 2026-12-20, before any run)
+**Intervention:** `generate.TEMPLATE` without its colour clause ("dark navy text and headings, one accent colour") against the current template. Everything else is identical: pack v3b, set R, Sonnet. 4 fresh interleaved runs (current, no-colour, current, no-colour), each judged twice by Opus.
+**Predictions (deal-clustered, seed 0):**
+- **H24a (manipulation):** vivid colours per slide (the H22 measure, channels differ by ≥ 72), no-colour − current ≥ +0.5, with the CI excluding 0.
+- **H24b:** p_ai(candidate), no-colour − current < 0, with the CI excluding 0. If H24a holds and H24b does not, colour freedom does not change the judged AI look.
+- **Guard:** flaws per 100 words, upper bound < +0.3. Calibrated content and pair are reported.
+**Order:** runs only after H20 and the user's deck have finished.
