@@ -107,3 +107,31 @@ def test_run_bench_only_runs_the_listed_task_set(tmp_path):
     ids.write_text("a-2\nmissing\n")
     with pytest.raises(ValueError, match="missing"):  # a frozen set that no longer matches must not run silently
         run_bench(tmp_path, "m", None, task_ids=ids, **kw)
+
+
+def test_native_route_writes_spec_pptx_text_and_image(tmp_path):
+    (tmp_path / "bench" / "tasks").mkdir(parents=True)
+    spec = {"spec": 1, "deck": {}, "slides": [{"layout": "tables", "title": "Revenue 100", "panels": [],
+                                               "footnotes": ["EBITDA 20"], "source": "Proxy"}], "receipts": []}
+    drawn = []
+    run = run_bench(tmp_path, "m", None, route="native", gen=lambda p, cwd=None: json.dumps(spec),
+                    load=lambda root: [TASK], size_fn=lambda real: (1280, 960),
+                    native_fn=lambda s, pptx, size: drawn.append(size) or pptx.write_bytes(b"P"),
+                    png_fn=lambda pptx, png: png.write_bytes(b"x"),
+                    match_fn=lambda p, r, o: o.write_bytes(b"j"))
+    d = tmp_path / "bench" / "runs" / run
+    assert "native" in run and drawn == [(1600, 1200)]
+    assert json.loads((d / "a-1.spec.json").read_text())["slides"][0]["title"] == "Revenue 100"
+    assert (d / "a-1.pptx").exists() and (d / "a-1.jpg").exists()
+    assert "Revenue 100" in (d / "a-1.html").read_text() and "EBITDA 20" in (d / "a-1.html").read_text()  # words for flaws/100
+
+
+def test_native_route_logs_a_spec_that_fails_its_checks(tmp_path):
+    (tmp_path / "bench" / "tasks").mkdir(parents=True)
+    bad = {"spec": 1, "slides": [{"layout": "tables", "title": "Invented $77.77", "panels": []}], "receipts": []}
+    run = run_bench(tmp_path, "m", None, route="native", gen=lambda p, cwd=None: json.dumps(bad),
+                    load=lambda root: [TASK], size_fn=lambda real: (1280, 960),
+                    native_fn=lambda *a: None, png_fn=lambda *a: None, match_fn=lambda *a: None)
+    d = tmp_path / "bench" / "runs" / run
+    fail = json.loads((d / "failures.jsonl").read_text())
+    assert fail["task"] == "a-1" and "77.77" in fail["error"] and not (d / "a-1.jpg").exists()

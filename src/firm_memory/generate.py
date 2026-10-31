@@ -1,4 +1,5 @@
 import json
+from html import escape
 import os
 import subprocess
 import tempfile
@@ -65,9 +66,22 @@ def match_real(png: Path, real: Path, out_jpg: Path) -> None:
                    check=True, capture_output=True)
 
 
+def _render_native(spec, pptx, size):
+    from . import render_pptx
+    render_pptx.render(spec, pptx, size=size)
+
+
+def _pptx_png(pptx: Path, png: Path) -> None:
+    import shutil
+    import tempfile
+    from . import render_pptx
+    with tempfile.TemporaryDirectory() as tmp:
+        shutil.move(render_pptx.to_png(pptx, Path(tmp))[0], png)
+
+
 def run_bench(root: Path, model: str, pack: Path | None, limit: int | None = None, workers: int = 3,
               gen=None, render_fn=render, match_fn=match_real, load=None, size_fn=real_size,
-              task_ids: Path | None = None) -> str:
+              task_ids: Path | None = None, route: str = "html", native_fn=None, png_fn=None) -> str:
     if load is None:
         from .tasks import load_tasks as load  # built in parallel (Task 3)
     root = Path(root)
@@ -81,22 +95,38 @@ def run_bench(root: Path, model: str, pack: Path | None, limit: int | None = Non
         tasks = [t for t in tasks if t["id"] in set(want)]
     tasks = tasks[:limit]
     now = datetime.now()
-    run = f"{model}-{pack.stem if pack else 'nopack'}-{now:%Y%m%d%H%M%S}"
+    tag = "-native" if route == "native" else ""
+    run = f"{model}-{pack.stem if pack else 'nopack'}{tag}-{now:%Y%m%d%H%M%S}"
     run_dir = root / "bench" / "runs" / run
     run_dir.mkdir(parents=True)
     gen = gen or partial(llm.ask, model=model, tools="")
     atomic_write(run_dir / "run.json", json.dumps(
         {"run": run, "model": model, "pack": str(pack) if pack else None, "date": now.isoformat(),
-         "tasks": [t["id"] for t in tasks]}, indent=2).encode())
+         "route": route, "tasks": [t["id"] for t in tasks]}, indent=2).encode())
+
+    def _native(task, size):  # H25: the model writes a spec; our renderer draws native PowerPoint
+        from . import spec as spec_mod
+        tid = task["id"]
+        spec, probs = spec_mod.make_spec(task, pack_text, lambda p: gen(p, cwd=run_dir))
+        atomic_write(run_dir / f"{tid}.spec.json", json.dumps(spec, indent=1).encode())
+        if probs:
+            raise ValueError("spec failed its checks after one repair: " + "; ".join(probs[:10]))
+        words = " ".join(escape(t) for t in spec_mod._strings(spec.get("slides", [])))
+        atomic_write(run_dir / f"{tid}.html", f"<html><body><p>{words}</p></body></html>".encode())  # words for flaws/100
+        (native_fn or _render_native)(spec, run_dir / f"{tid}.pptx", size)
+        (png_fn or _pptx_png)(run_dir / f"{tid}.pptx", run_dir / f"{tid}.png")
 
     def one(task):
         tid = task["id"]
         try:
             rw, rh = size_fn(root / task["slide"])  # candidate keeps the real slide's aspect ratio
             size = (1600, round(1600 * rh / rw))
-            html = llm.extract_html(gen(build_prompt(task, pack_text, size), cwd=run_dir))
-            atomic_write(run_dir / f"{tid}.html", html.encode())
-            render_fn(run_dir / f"{tid}.html", run_dir / f"{tid}.png", size)
+            if route == "native":
+                _native(task, size)
+            else:
+                html = llm.extract_html(gen(build_prompt(task, pack_text, size), cwd=run_dir))
+                atomic_write(run_dir / f"{tid}.html", html.encode())
+                render_fn(run_dir / f"{tid}.html", run_dir / f"{tid}.png", size)
             match_fn(run_dir / f"{tid}.png", root / task["slide"], run_dir / f"{tid}.jpg")
         except Exception as e:  # one bad task must not sink the batch
             with _log_lock, open(run_dir / "failures.jsonl", "a") as f:
