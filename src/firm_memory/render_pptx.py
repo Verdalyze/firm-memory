@@ -121,6 +121,16 @@ class _Slide:
     def add(self, xml):
         self.parts.append(xml)
 
+    def trial(self):
+        """A scratch slide sharing this slide's shape ids; `absorb` keeps what was drawn on it."""
+        t = _Slide(self.h)
+        t.n = self.n
+        return t
+
+    def absorb(self, t):
+        self.parts += t.parts
+        self.n = t.n
+
 
 def _fill(c):
     return f'<a:solidFill><a:srgbClr val="{c}"/></a:solidFill>' if c else "<a:noFill/>"
@@ -137,7 +147,7 @@ def _run(text, pt, color=None, bold=False, italic=False):
     attrs = f' sz="{round(pt * 100)}" b="{int(bold)}" i="{int(italic)}"'
     f = THEME["font"]
     return (f'<a:r><a:rPr lang="en-US"{attrs} dirty="0">{_fill(color or THEME["text"])}'
-            f'<a:latin typeface="{f}"/><a:cs typeface="{f}"/></a:rPr><a:t>{esc(text)}</a:t></a:r>')
+            f'<a:latin typeface="{f}"/><a:cs typeface="{f}"/></a:rPr><a:t>{esc(text) or "\u00a0"}</a:t></a:r>')  # empty: renderers fall back to 18pt
 
 
 def _p(runs, algn="l", pt=BODY_PT):
@@ -218,12 +228,10 @@ def _header(s, sl):
 
 
 def _notes(s, sl):
-    """Source line, then numbered notes, bottom-aligned above the footer; returns the block's top."""
-    paras = ([("Source: " + sl["source"], False)] if sl.get("source") else [])
-    notes = sl.get("footnotes") or []
-    if notes:
-        paras.append(("Notes:", True))
-        paras += [(f"{i}. {n}", False) for i, n in enumerate(notes, 1)]
+    """Source line, then the notes as written, bottom-aligned above the footer; returns the block's top."""
+    src = re.sub(r"^\s*sources?:\s*", "", sl.get("source") or "", flags=re.I)
+    paras = [("Source: " + src, False)] if src else []
+    paras += [(n, False) for n in sl.get("footnotes") or []]  # shown as written: the model marks them (1), (2)
     if not paras:
         return NOTES_BOTTOM * s.h
     for pt in [NOTE_PT - k * 0.5 for k in range(int((NOTE_PT - NOTE_FLOOR) * 2) + 1)]:
@@ -425,48 +433,70 @@ def _is_num(c):
     return bool(re.fullmatch(r"[\s$€£(+−–-]*[\d.,]+[\s%xX)bnmk]*", c or "")) or c in ("n.a.", "n.m.", "–", "")
 
 
+def _natural(cols, rows, pt):
+    """Width each column needs unwrapped: widest body cell, or the widest header word (headers may wrap)."""
+    out = []
+    for j, c in enumerate(cols):
+        body = max((text_w(r["cells"][j], pt, r.get("style") == "subtotal") for r in rows), default=0)
+        head = max((text_w(wd, pt, True) for wd in c.split()), default=0)
+        out.append(max(body, head) + 2 * CELL_MX + 0.08 * EMU_IN)
+    return out
+
+
+def _table_layout(cols, rows, w, h):
+    """Font size, column widths, wrapped header and body cells, header and row heights; the first
+    (label) column wraps to 3 lines when the numbers need the room."""
+    for pt in [BODY_PT - k * 0.5 for k in range(int((BODY_PT - BODY_FLOOR) * 2) + 1)]:
+        lh = pt * LINE * PT
+        nat = _natural(cols, rows, pt)
+        if sum(nat) > w:
+            rest = sum(nat[1:])
+            if w - rest < 0.9 * EMU_IN:
+                continue
+            nat[0] = w - rest
+        widths = [n + (w - sum(nat)) / len(nat) for n in nat]
+        heads = [_wrap(c, pt, cw - 2 * CELL_MX, True) for c, cw in zip(cols, widths)]
+        body = [[_wrap(c, pt, cw - 2 * CELL_MX, r.get("style") in ("subtotal", "highlight")) for c, cw in zip(r["cells"], widths)]
+                for r in rows]
+        lines = [max(len(c) for c in r) for r in body]
+        if max(len(hh) for hh in heads) > 2 or (lines and max(lines) > 3):
+            continue
+        head_h = max(len(hh) for hh in heads) * lh + 2 * CELL_MY + 0.04 * EMU_IN
+        pad = 2 * CELL_MY + 0.03 * EMU_IN
+        need = head_h + sum(n * lh + pad for n in lines)
+        if need > h:
+            continue
+        spare = min((h - need) / max(len(rows), 1), 0.3 * EMU_IN - (lh + pad), 0.06 * EMU_IN)  # air, capped
+        return pt, widths, heads, body, head_h, [n * lh + pad + max(spare, 0) for n in lines]
+    return None
+
+
 def _table_panel(s, p, x, y, w, h):
     t = THEME
     cols = p["columns"]
     align = p.get("align") or ["left"] + ["right"] * (len(cols) - 1)
     rows = p["rows"]
-    for pt in [BODY_PT - k * 0.5 for k in range(int((BODY_PT - BODY_FLOOR) * 2) + 1)]:
-        lh = pt * LINE * PT
-        # natural width per column: widest body cell, or the widest header word (headers may wrap)
-        nat = []
-        for j, c in enumerate(cols):
-            body = max((text_w(r["cells"][j], pt, r.get("style") == "subtotal") for r in rows), default=0)
-            head = max((text_w(wd, pt, True) for wd in c.split()), default=0)
-            nat.append(max(body, head) + 2 * CELL_MX + 0.08 * EMU_IN)
-        if sum(nat) > w:
-            continue
-        extra = (w - sum(nat)) / len(nat)
-        widths = [n + extra for n in nat]
-        heads = [_wrap(c, pt, cw - 2 * CELL_MX, True) for c, cw in zip(cols, widths)]
-        hl = max(len(hh) for hh in heads)
-        head_h = hl * lh + 2 * CELL_MY + 0.04 * EMU_IN
-        row_h = min(0.3 * EMU_IN, max(lh + 2 * CELL_MY + 0.06 * EMU_IN, (h - head_h) / max(len(rows), 1)))
-        if hl <= 2 and head_h + row_h * len(rows) <= h:
-            break
-    else:
+    lay = _table_layout(cols, rows, w, h)
+    if lay is None:
         raise ValueError(f"table {p.get('title')!r} does not fit its panel ({len(rows)} rows, {len(cols)} columns)")
-
+    pt, widths, heads, body, head_h, row_hs = lay
     al = lambda a: {"left": "l", "right": "r", "center": "ctr"}[a]
     dark = (t["primary"], 1)
     trs = [{"h": head_h, "cells": [
         {"paras": [_p([_run(ln, pt, t["primary"], True)], al(align[j]), pt) for ln in heads[j]],
          "bottom": dark} for j in range(len(cols))]}]
-    for i, r in enumerate(rows):
+    for i, (r, cells, rh) in enumerate(zip(rows, body, row_hs)):
         sub, hil = r.get("style") == "subtotal", r.get("style") == "highlight"
         last = i == len(rows) - 1
-        trs.append({"h": row_h, "cells": [
-            {"paras": [_p([_run(c, pt, t["text"], sub or hil)], al(align[j]) if not (j and _is_num(c))
-                          else "r", pt)],
+        trs.append({"h": rh, "cells": [
+            {"paras": [_p([_run(ln, pt, t["text"], sub or hil)], al(align[j]) if not (j and _is_num(c))
+                          else "r", pt) for ln in cells[j]],
              "fill": t["tint"] if hil else None,
-             "top": dark if sub else None,
+             "top": dark if sub and not (i and rows[i - 1].get("style") == "subtotal") else None,
              "bottom": (t["grey_light"], 0.5) if not last else (t["grey"], 0.75)}
             for j, c in enumerate(r["cells"])]})
     table(s, f"Table: {p.get('title', '')}", x, y, widths, trs)
+    return y + head_h + sum(row_hs)
 
 
 def _labelled_panel(s, p, x, y, w, h):
@@ -493,28 +523,54 @@ def _labelled_panel(s, p, x, y, w, h):
     table(s, f"Labelled: {p.get('title', '')}", x, y, [lw, tw], trs)
 
 
+def _panel_title(s, p, x, y, w):
+    if not p.get("title"):
+        return y
+    tpt, tl = fit(p["title"], w, 2 * 10 * LINE * PT, 10, 8, bold=True)
+    th = len(tl) * tpt * LINE * PT
+    text(s, f"Panel title: {p['title']}", x, y, w, th, tl, tpt, THEME["accent"], bold=True)
+    return y + th + 0.08 * EMU_IN
+
+
+def _draw_panel(s, p, x, y, w, h):
+    if p["kind"] == "table":
+        _table_panel(s, p, x, y, w, h)
+    elif p["kind"] == "labelled":
+        _labelled_panel(s, p, x, y, w, h)
+    else:
+        raise ValueError(f"unknown panel kind {p['kind']!r}")
+
+
 def _tables(s, sl, top, bottom):
+    """Panels side by side, widths by content; if they do not fit, stacked, heights by row count."""
     panels = sl["panels"]
     if not 1 <= len(panels) <= 3:
         raise ValueError("a tables slide has 1 to 3 panels")
     gap = 0.35 * EMU_IN
-    weights = [len(p["columns"]) if p["kind"] == "table" else 2.5 for p in panels]
+    need = [sum(_natural(p["columns"], p["rows"], BODY_PT)) if p["kind"] == "table" else 0.35 * CW for p in panels]
     avail = CW - gap * (len(panels) - 1)
-    x = MX
+    widths = [avail * n / sum(need) for n in need]
+    try:
+        trial = s.trial()
+        x = MX
+        for p, w in zip(panels, widths):
+            body_y = _panel_title(trial, p, x, top, w)
+            _draw_panel(trial, p, x, body_y, w, bottom - body_y)
+            x += w + gap
+        s.absorb(trial)
+        return
+    except ValueError:
+        if len(panels) == 1:
+            raise
+    vgap = 0.2 * EMU_IN
+    weights = [len(p["rows"]) + 2 for p in panels]
+    total = bottom - top - vgap * (len(panels) - 1)
+    y = top
     for p, wt in zip(panels, weights):
-        w = avail * wt / sum(weights)
-        y = top
-        if p.get("title"):
-            tpt, tl = fit(p["title"], w, 10 * LINE * PT, 10, 8, bold=True)
-            text(s, f"Panel title: {p['title']}", x, y, w, tpt * LINE * PT, tl, tpt, THEME["accent"], bold=True)
-            y += tpt * LINE * PT + 0.08 * EMU_IN
-        if p["kind"] == "table":
-            _table_panel(s, p, x, y, w, bottom - y)
-        elif p["kind"] == "labelled":
-            _labelled_panel(s, p, x, y, w, bottom - y)
-        else:
-            raise ValueError(f"unknown panel kind {p['kind']!r}")
-        x += w + gap
+        h = total * wt / sum(weights)
+        body_y = _panel_title(s, p, MX, y, CW)
+        _draw_panel(s, p, MX, body_y, CW, y + h - body_y)
+        y += h + vgap
 
 
 # --- package -------------------------------------------------------------------------------------------------
