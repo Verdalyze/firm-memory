@@ -1,5 +1,6 @@
 """Controlled corruptions of generated slides, to test whether the judges notice (docs/research/)."""
 import json
+import shutil
 import random
 import re
 import subprocess
@@ -110,6 +111,10 @@ def perturb_run(root: Path, source: str, kind: str = "figures", seed: int = 0,
         w, h = size_fn(real)
         size = (1600, round(1600 * h / w))
         text = (src / f"{tid}.html").read_text()
+        if kind == "rejudge" and (src / f"{tid}.jpg").exists():  # the very image judged before (also native slides)
+            atomic_write(dst / f"{tid}.html", text.encode())
+            shutil.copyfile(src / f"{tid}.jpg", dst / f"{tid}.jpg")
+            continue
         if kind == "office-css":
             text = office_style(text)
         elif kind in ("palette-real", "palette-other"):  # H19: same slide, colours from a real banker slide
