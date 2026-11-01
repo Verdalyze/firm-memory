@@ -4,4 +4,4 @@ Open-source tool for M&A consulting firms. It learns a firm's standard and taste
 
 Built to run inside the firm's own environment: client deliverables never leave it.
 
-Status: design stage.
+Status: design stage. See [docs/DESIGN.md](docs/DESIGN.md) and [GLOSSARY.md](GLOSSARY.md).
