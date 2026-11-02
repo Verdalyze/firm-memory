@@ -1,0 +1,17 @@
+[project]
+name = "firm-memory"
+version = "0.1.0"
+description = "Learn an advisory firm's standard and taste from its deliverables"
+requires-python = ">=3.12"
+license = "Apache-2.0"
+dependencies = []
+
+[project.scripts]
+firm-memory = "firm_memory.cli:main"
+
+[dependency-groups]
+dev = ["pytest>=8"]
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
