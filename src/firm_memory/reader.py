@@ -6,6 +6,8 @@ from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from typing import Callable
 
+from .harvest import atomic_write
+
 FIELDS = {"title": str, "title_is_action_title": bool, "slide_type": str, "chart_types": list,
           "text": str, "layout": str, "footnotes": bool, "bank": (str, type(None))}
 
@@ -37,8 +39,10 @@ def parse_slide_json(text: str) -> dict:
 
 
 def claude_runner(image: Path) -> str:
+    # Slides are third-party content: only the Read tool, no MCP servers, none of the user's settings or hooks.
     cmd = ["claude", "-p", PROMPT.format(name=image.name), "--model", "haiku",
-           "--allowedTools", "Read", "--output-format", "json"]
+           "--tools", "Read", "--allowedTools", "Read", "--strict-mcp-config", "--setting-sources", "",
+           "--output-format", "json"]
     r = subprocess.run(cmd, cwd=image.parent, capture_output=True, text=True, timeout=180)
     return json.loads(r.stdout).get("result", "") if r.stdout.strip().startswith("{") else r.stdout + r.stderr
 
@@ -61,7 +65,7 @@ def read_slides(root: Path, deals: int | None, workers: int = 4,
         for _ in range(2):  # one retry
             try:
                 data = parse_slide_json(run(image))
-                image.with_suffix(".json").write_text(json.dumps(data, indent=1))
+                atomic_write(image.with_suffix(".json"), json.dumps(data, indent=1).encode())
                 return True
             except (ValueError, subprocess.SubprocessError, OSError) as e:
                 error = str(e)

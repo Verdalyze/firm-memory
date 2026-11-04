@@ -23,17 +23,38 @@ def default_user_agent() -> str:
 class RateLimitedFetcher:
     """GET with a fixed User-Agent, at most `per_second` requests (SEC fair access allows 10)."""
 
-    def __init__(self, user_agent: str, per_second: float = 8):
+    def __init__(self, user_agent: str, per_second: float = 8, retries: int = 3, backoff: float = 2.0):
         self.user_agent, self.gap, self.last = user_agent, 1 / per_second, 0.0
+        self.retries, self.backoff = retries, backoff
         self.lock = threading.Lock()
 
     def __call__(self, url: str) -> bytes:
-        with self.lock:
-            time.sleep(max(0.0, self.last + self.gap - time.monotonic()))
-            self.last = time.monotonic()
-        req = urllib.request.Request(url, headers={"User-Agent": self.user_agent})
-        with urllib.request.urlopen(req, timeout=60) as r:
-            return r.read()
+        for attempt in range(self.retries + 1):
+            with self.lock:
+                time.sleep(max(0.0, self.last + self.gap - time.monotonic()))
+                self.last = time.monotonic()
+            req = urllib.request.Request(url, headers={"User-Agent": self.user_agent})
+            try:
+                with urllib.request.urlopen(req, timeout=60) as r:
+                    return r.read()
+            except urllib.error.HTTPError as e:
+                if e.code not in (403, 429) and e.code < 500 or attempt == self.retries:
+                    raise  # 404 and other client errors are answers, not glitches
+            except (urllib.error.URLError, TimeoutError):
+                if attempt == self.retries:
+                    raise
+            time.sleep(self.backoff * 2 ** attempt)
+        raise AssertionError("unreachable")
+
+
+def atomic_write(path: Path, data: bytes) -> None:
+    """Write via a temp file so a killed run never leaves a truncated file that later runs would skip."""
+    tmp = path.with_name(path.name + ".tmp")
+    tmp.write_bytes(data)
+    try:
+        os.replace(tmp, path)
+    finally:
+        tmp.unlink(missing_ok=True)
 
 
 def resolve(base_url: str, src: str) -> str:
@@ -78,12 +99,12 @@ def harvest(years: list[int], deals: int | None, root: Path, fetch: Callable[[st
             html = fetch(url).decode("latin1")
             folder = out / f.accession / Path(name).stem
             folder.mkdir(parents=True, exist_ok=True)
-            (folder / "exhibit.htm").write_text(html, encoding="latin1")
+            atomic_write(folder / "exhibit.htm", html.encode("latin1"))
             images = parse_exhibit_images(html)
             for src in images:
                 target = folder / Path(src).name
                 if not target.exists():
-                    target.write_bytes(fetch(resolve(base, src)))
+                    atomic_write(target, fetch(resolve(base, src)))
             # Manifest line last: an interrupted exhibit is redone on the next run.
             row = {"accession": f.accession, "form": f.form, "company": f.company, "cik": f.cik,
                    "date": f.date, "exhibit": name, "type": etype, "url": url,

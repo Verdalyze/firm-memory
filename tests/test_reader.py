@@ -69,3 +69,20 @@ def test_read_skips_exhibits_without_images(tmp_path):
     corpus(tmp_path, [])
     run = Runner(GOOD)
     assert read_slides(tmp_path, None, run=run) == (0, 0) and run.count == 0
+
+
+def test_claude_runner_locks_down_tools_and_settings(monkeypatch, tmp_path):
+    import subprocess
+    from firm_memory import reader
+    seen = {}
+
+    def fake_run(cmd, **kw):
+        seen["cmd"] = cmd
+        return subprocess.CompletedProcess(cmd, 0, '{"result": "ok"}', "")
+
+    monkeypatch.setattr(reader.subprocess, "run", fake_run)
+    assert reader.claude_runner(tmp_path / "img001.jpg") == "ok"
+    cmd = seen["cmd"]
+    assert cmd[cmd.index("--tools") + 1] == "Read"
+    assert "--strict-mcp-config" in cmd
+    assert cmd[cmd.index("--setting-sources") + 1] == ""
