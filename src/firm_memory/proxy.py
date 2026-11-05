@@ -1,0 +1,84 @@
+"""Fetch the proxy statement (or tender circular) that holds each deal's facts, as plain text."""
+import html as htmllib
+import json
+import re
+from pathlib import Path
+from typing import Callable
+
+from .harvest import atomic_write
+
+PROXY_FORMS = ("DEFM14A", "DEFM14C", "PRER14A", "PRER14C", "PREM14A", "PREM14C")
+SUBMISSIONS = "https://data.sec.gov/submissions/CIK{cik:0>10}.json"
+ARCHIVE = "https://www.sec.gov/Archives/edgar/data/{cik}/{acc}"
+
+
+def pick_proxy(submissions: dict, after: str) -> tuple[str, str] | None:
+    """(accession, primaryDocument) of the newest proxy filed on or after `after`; DEF beats PRER beats PREM on a tie."""
+    r = submissions["filings"]["recent"]
+    rows = [(d, -PROXY_FORMS.index(f) // 2, a, p) for f, d, a, p in
+            zip(r["form"], r["filingDate"], r["accessionNumber"], r["primaryDocument"])
+            if f in PROXY_FORMS and d >= after]
+    if not rows:
+        return None
+    _, _, acc, doc = max(rows)
+    return acc, doc
+
+
+def html_to_text(html: str) -> str:
+    t = re.sub(r"(?is)<(script|style)\b.*?</\1>", "", html)
+    t = re.sub(r"(?i)</(p|div|tr)>|<br\s*/?>", "\n", t)
+    t = re.sub(r"(?i)</td>", "\t", t)
+    t = htmllib.unescape(re.sub(r"<[^>]+>", "", t))
+    t = t.replace("\xa0", " ").replace("​", "")
+    return re.sub(r"\n\s*\n+", "\n", t).strip()
+
+
+def cut_section(text: str, start: str, end: str) -> str:
+    """Longest span from a `start` to the next `end`; the table of contents gives a short one, the body the long one."""
+    spans = []
+    for m in re.finditer(re.escape(start), text):
+        e = text.find(end, m.end())
+        if e != -1:
+            spans.append(text[m.start():e])
+    if not spans:
+        raise ValueError(f"section {start!r} .. {end!r} not found")
+    return max(spans, key=len)
+
+
+def _fallback(fetch: Callable[[str], bytes], cik: str, acc: str) -> tuple[str, bytes, str] | None:
+    """Largest (a)(1)/(a)(2) exhibit of the filing, for deals with no separate proxy (tender offers)."""
+    base = ARCHIVE.format(cik=cik, acc=acc.replace("-", ""))
+    index = fetch(f"{base}/{acc}-index.htm").decode("latin1")
+    # parse_filing_index only returns (c) exhibits, so read the same rows for (a)(1)/(a)(2) here.
+    rows = re.findall(r'<td scope="row"><a href="([^"]+)">[^<]*</a></td>\s*<td scope="row">([^<]*)</td>', index, re.S)
+    docs = [(f"{base}/{h.rsplit('/', 1)[-1]}", t) for h, t in rows if re.search(r"\(a\)\((1|2)\)", t)]
+    got = [(u, fetch(u), t.strip()) for u, t in docs]
+    return max(got, key=lambda g: len(g[1])) if got else None
+
+
+def fetch_proxy(root: Path, deals: int | None, fetch: Callable[[str], bytes]) -> int:
+    out = Path(root) / "edgar"
+    rows = {r["accession"]: r for r in map(json.loads, (out / "manifest.jsonl").read_text().splitlines())}
+    newest = sorted(rows.values(), key=lambda r: r["date"], reverse=True)[:deals]
+    saved = 0
+    for r in newest:
+        acc, folder = r["accession"], out / r["accession"]
+        if (folder / "proxy.txt").exists():
+            continue
+        subs = json.loads(fetch(SUBMISSIONS.format(cik=r["cik"])))
+        pick = pick_proxy(subs, r["date"])
+        if pick:
+            pacc, doc = pick
+            url = f"{ARCHIVE.format(cik=r['cik'], acc=pacc.replace('-', ''))}/{doc}"
+            body = fetch(url)
+            form = next(f for f, a in zip(subs["filings"]["recent"]["form"], subs["filings"]["recent"]["accessionNumber"]) if a == pacc)
+        else:
+            found = _fallback(fetch, r["cik"], acc)
+            if not found:
+                continue
+            url, body, form = found
+        folder.mkdir(parents=True, exist_ok=True)
+        atomic_write(folder / "proxy.txt", html_to_text(body.decode("latin1")).encode())
+        atomic_write(folder / "proxy.json", json.dumps({"url": url, "form": form, "accession": acc}).encode())
+        saved += 1
+    return saved
