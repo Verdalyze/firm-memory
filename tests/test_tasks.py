@@ -4,7 +4,7 @@ import pytest
 
 from firm_memory.tasks import approve, load_tasks, new_task
 
-PROXY = "Contents\nSummary of Analyses ... 5\nSummary of Analyses\nEV/EBITDA 8x to 10x\nNEXTHEAD\nrest"
+PROXY = "Contents\nSummary of Analyses ... 5\nNEXTHEAD ... 9\nSummary of Analyses\nEV/EBITDA 8x to 10x\nNEXTHEAD\nrest"
 
 
 def _corpus(tmp_path):
@@ -38,7 +38,7 @@ def test_new_task_rejects_short_rubric(tmp_path):
     for n in (9, 16):
         with pytest.raises(ValueError):
             new_task(tmp_path, slide, "Summary of Analyses", "NEXTHEAD", run=_run(n))
-    assert not (tmp_path / "bench" / "tasks").exists() or not list((tmp_path / "bench" / "tasks").iterdir())
+    assert not (tmp_path / "bench").exists()
 
 
 def test_approve_sets_flag(tmp_path):
