@@ -2,6 +2,7 @@
 import html as htmllib
 import json
 import re
+import sys
 from pathlib import Path
 from typing import Callable
 
@@ -15,13 +16,20 @@ ARCHIVE = "https://www.sec.gov/Archives/edgar/data/{cik}/{acc}"
 def pick_proxy(submissions: dict, after: str) -> tuple[str, str] | None:
     """(accession, primaryDocument) of the newest proxy filed on or after `after`; DEF beats PRER beats PREM on a tie."""
     r = submissions["filings"]["recent"]
-    rows = [(d, -PROXY_FORMS.index(f) // 2, a, p) for f, d, a, p in
+    rows = [(d, -(PROXY_FORMS.index(f) // 2), a, p) for f, d, a, p in
             zip(r["form"], r["filingDate"], r["accessionNumber"], r["primaryDocument"])
             if f in PROXY_FORMS and d >= after]
     if not rows:
         return None
     _, _, acc, doc = max(rows)
     return acc, doc
+
+
+def _decode(b: bytes) -> str:
+    try:
+        return b.decode("utf-8")
+    except UnicodeDecodeError:
+        return b.decode("cp1252", errors="replace")
 
 
 def html_to_text(html: str) -> str:
@@ -65,20 +73,24 @@ def fetch_proxy(root: Path, deals: int | None, fetch: Callable[[str], bytes]) ->
         acc, folder = r["accession"], out / r["accession"]
         if (folder / "proxy.txt").exists():
             continue
-        subs = json.loads(fetch(SUBMISSIONS.format(cik=r["cik"])))
-        pick = pick_proxy(subs, r["date"])
-        if pick:
-            pacc, doc = pick
-            url = f"{ARCHIVE.format(cik=r['cik'], acc=pacc.replace('-', ''))}/{doc}"
-            body = fetch(url)
-            form = next(f for f, a in zip(subs["filings"]["recent"]["form"], subs["filings"]["recent"]["accessionNumber"]) if a == pacc)
-        else:
-            found = _fallback(fetch, r["cik"], acc)
-            if not found:
-                continue
-            url, body, form = found
+        try:
+            subs = json.loads(fetch(SUBMISSIONS.format(cik=r["cik"])))
+            pick = pick_proxy(subs, r["date"])
+            if pick:
+                pacc, doc = pick
+                url = f"{ARCHIVE.format(cik=r['cik'], acc=pacc.replace('-', ''))}/{doc}"
+                body = fetch(url)
+                form = next(f for f, a in zip(subs["filings"]["recent"]["form"], subs["filings"]["recent"]["accessionNumber"]) if a == pacc)
+            else:
+                found = _fallback(fetch, r["cik"], acc)
+                if not found:
+                    continue
+                url, body, form = found
+        except OSError as e:  # HTTP/network error for one deal must not stop the batch
+            print(f"proxy: {acc}: {e}", file=sys.stderr)
+            continue
         folder.mkdir(parents=True, exist_ok=True)
-        atomic_write(folder / "proxy.txt", html_to_text(body.decode("latin1")).encode())
+        atomic_write(folder / "proxy.txt", html_to_text(_decode(body)).encode())
         atomic_write(folder / "proxy.json", json.dumps({"url": url, "form": form, "accession": acc}).encode())
         saved += 1
     return saved

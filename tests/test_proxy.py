@@ -89,3 +89,33 @@ def test_fetch_proxy_falls_back_to_largest_a_exhibit(tmp_path):
     d = tmp_path / "edgar" / ACC
     assert "bigger circular" in (d / "proxy.txt").read_text()
     assert json.loads((d / "proxy.json").read_text())["url"] == BASE + "/big.htm"
+
+
+def _sub(forms):
+    return {"filings": {"recent": {"form": forms, "filingDate": ["2026-12-18"] * len(forms),
+                                   "accessionNumber": list(forms), "primaryDocument": ["d"] * len(forms)}}}
+
+
+def test_pick_proxy_tiers_same_day():
+    assert pick_proxy(_sub(["PRER14A", "DEFM14C"]), "2026-12-01")[0] == "DEFM14C"
+    assert pick_proxy(_sub(["PREM14A", "PRER14C"]), "2026-12-01")[0] == "PRER14C"
+
+
+def test_fetch_proxy_keeps_utf8(tmp_path):
+    seed(tmp_path, [ROW])
+    url = "https://www.sec.gov/Archives/edgar/data/1638833/000110465926138886/tm2630555-3_prer14a.htm"
+    f = Fake({"https://data.sec.gov/submissions/CIK0001638833.json": (FIX / "submissions.json").read_bytes(),
+              url: "<p>$21.00 – $29.75</p>".encode()})
+    fetch_proxy(tmp_path, None, f)
+    assert "$21.00 – $29.75" in (tmp_path / "edgar" / ACC / "proxy.txt").read_text(encoding="utf-8")
+
+
+def test_fetch_proxy_continues_after_http_error(tmp_path, capsys):
+    bad = {**ROW, "accession": "0000000000-26-000001", "cik": "999", "date": "2026-12-04"}
+    seed(tmp_path, [bad, ROW])
+    url = "https://www.sec.gov/Archives/edgar/data/1638833/000110465926138886/tm2630555-3_prer14a.htm"
+    f = Fake({"https://data.sec.gov/submissions/CIK0001638833.json": (FIX / "submissions.json").read_bytes(),
+              url: b"<p>ok</p>"})
+    assert fetch_proxy(tmp_path, None, f) == 1
+    assert (tmp_path / "edgar" / ACC / "proxy.txt").exists()
+    assert "0000000000-26-000001" in capsys.readouterr().err
