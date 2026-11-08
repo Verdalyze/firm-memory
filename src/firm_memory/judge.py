@@ -93,8 +93,8 @@ def jobs(task: dict, run_dir: Path) -> list[dict]:
     return out
 
 
-def _key(j: dict) -> tuple:
-    return (j["task"], j["kind"], j["order"], j["subject"])
+def _key(j: dict, judge: str) -> tuple:
+    return (j["task"], j["kind"], j["order"], j["subject"], judge)
 
 
 def _validate(job: dict, data: dict, task: dict) -> dict:
@@ -129,8 +129,20 @@ def judge_run(root: Path, run: str, judge: str = "sonnet", workers: int = 3, ask
     wanted = set(json.loads((run_dir / "run.json").read_text())["tasks"])
     by_id = {t["id"]: t for t in tasks if t["id"] in wanted}
     log, fail = run_dir / "judgements.jsonl", run_dir / "judge_failures.jsonl"
-    done = {_key(json.loads(l)) for l in log.read_text().splitlines()} if log.exists() else set()
-    todo = [j for t in by_id.values() for j in jobs(t, run_dir) if _key(j) not in done]
+    done = set()
+    for l in log.read_text().splitlines() if log.exists() else []:
+        try:  # a truncated line must not block resuming
+            d = json.loads(l)
+            done.add(_key(d, d["judge"]))
+        except (ValueError, KeyError, TypeError):
+            pass
+    todo = []
+    for t in by_id.values():
+        try:
+            todo += [j for j in jobs(t, run_dir) if _key(j, judge) not in done]
+        except Exception as e:  # one malformed task must not abort the batch
+            with fail.open("a") as f:
+                f.write(json.dumps({"run": run, "task": t.get("id"), "kind": "jobs", "error": repr(e)}) + "\n")
     lock = threading.Lock()
 
     def append(path: Path, line: dict) -> None:
