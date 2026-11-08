@@ -82,3 +82,28 @@ def test_agreement_codes(tmp_path):
     assert out["judge_vs_human"]["j|a"] == {"agreement": 0.5, "n": 2}
     assert out["judge_vs_human"]["j|b"] == {"agreement": 0.0, "n": 1}
     assert out["human_vs_human"]["a|b"] == {"agreement": 0.0, "n": 1}
+
+
+def test_agreement_single_order_human(tmp_path):
+    run, d = _mk_run(tmp_path)
+    _jl(d / "judgements.jsonl", [_pair(run, "t1", "j", "CR", "better"), _pair(run, "t1", "j", "RC", "better"),
+                                 _pair(run, "t2", "j", "CR", "better")])  # t2 incomplete: skipped
+    h = lambda rater, t, o, v: {"rater": rater, "run": run, "task": t, "kind": "pair", "order": o, "result": {"verdict": v}, "at": "x"}
+    _jl(tmp_path / "bench" / "human.jsonl", [h("a", "t1", "CR", "better"), h("b", "t1", "RC", "worse"), h("a", "t2", "CR", "better")])
+    out = report.agreement(tmp_path)
+    assert out["judge_vs_human"]["j|a"] == {"agreement": 1.0, "n": 1}
+    assert out["judge_vs_human"]["j|b"] == {"agreement": 0.0, "n": 1}
+    assert out["human_vs_human"]["a|b"] == {"agreement": 0.0, "n": 1}
+
+
+def test_two_judges_not_pooled_and_truncated_line(tmp_path):
+    run, d = _mk_run(tmp_path)
+    lines = []
+    for judge, v in [("m1", "better"), ("x", "worse")]:
+        lines += [_pair(run, "t1", judge, "CR", v), _pair(run, "t1", judge, "RC", v)]
+    _jl(d / "judgements.jsonl", lines)
+    with open(d / "judgements.jsonl", "a") as f:
+        f.write('{"run": "tru')
+    rows = report.summarise(tmp_path)
+    assert [(r["judge"], r["tasks"], r["self_preference"]) for r in rows] == [("m1", 1, True), ("x", 1, False)]
+    assert rows[0]["wins"] == 1 and rows[1]["losses"] == 1

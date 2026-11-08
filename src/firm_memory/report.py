@@ -12,7 +12,13 @@ CODE = {"better": 1.0, "same": 0.5, "worse": 0.0}
 def _read_jsonl(path: Path) -> list[dict]:
     if not path.exists():
         return []
-    return [json.loads(x) for x in path.read_text().splitlines() if x.strip()]
+    out = []
+    for x in path.read_text().splitlines():
+        try:
+            out.append(json.loads(x))
+        except ValueError:  # truncated final line from an interrupted append
+            continue
+    return out
 
 
 def pair_outcome(lines: list[dict]) -> str:
@@ -41,38 +47,45 @@ def _stat(row: dict, name: str, values: list[float]) -> None:
 
 
 def summarise(root: Path) -> list[dict]:
+    # one row per (model, pack, judge): judges are never pooled, so each (run, task) counts once
     groups: dict[tuple, dict] = {}
     for rj in sorted((root / "bench" / "runs").glob("*/run.json")):
         meta = json.loads(rj.read_text())
-        g = groups.setdefault((meta["model"], meta["pack"]), defaultdict(list) | {"judges": set(), "pending": 0})
         approved = {}
         for t in meta["tasks"]:
             f = root / "bench" / "tasks" / f"{t}.json"
             approved[t] = f.exists() and json.loads(f.read_text()).get("approved", False)
-        g["pending"] += sum(not a for a in approved.values())
-        lines = _read_jsonl(rj.parent / "judgements.jsonl")
+        pending = sum(not a for a in approved.values())
         pairs = defaultdict(list)
         content = defaultdict(list)
-        for l in lines:
-            g["judges"].add(l["judge"])
+        seen = set()
+        for l in _read_jsonl(rj.parent / "judgements.jsonl"):
+            key = (meta["model"], meta["pack"], l["judge"])
+            if key not in groups:
+                groups[key] = defaultdict(list) | {"pending": 0}
+            g = groups[key]
+            if key not in seen:
+                seen.add(key)
+                g["pending"] += pending
             r = l["result"]
             if l["kind"] == "pair":
-                pairs[(l["task"], l["judge"])].append(l)
+                pairs[(key, l["task"])].append(l)
             elif l["kind"] == "ai":
                 g["ai_" + l["subject"]].append(r["p_ai"])
             elif l["kind"] == "flaws":
                 g["flaws_" + l["subject"]].append(len(r["flaws"]))
             elif l["kind"] == "content" and approved.get(l["task"]) and r["met"]:
-                content[l["task"]].append(sum(r["met"]) / len(r["met"]))
-        for ls in pairs.values():
-            g["outcomes"].append(pair_outcome(ls))
-        g["content"] += [_mean(v) for v in content.values()]
+                content[(key, l["task"])].append(sum(r["met"]) / len(r["met"]))
+        for (key, _), ls in pairs.items():
+            groups[key]["outcomes"].append(pair_outcome(ls))
+        for (key, _), v in content.items():
+            groups[key]["content"].append(_mean(v))
     rows = []
-    for (model, pack), g in sorted(groups.items(), key=lambda kv: (kv[0][0], kv[0][1] or "")):
+    for (model, pack, judge), g in sorted(groups.items(), key=lambda kv: tuple(x or "" for x in kv[0])):
         o = g["outcomes"]
-        row = {"model": model, "pack": pack, "tasks": len(o), "wins": o.count("better"),
+        row = {"model": model, "pack": pack, "judge": judge, "tasks": len(o), "wins": o.count("better"),
                "ties": o.count("same"), "losses": o.count("worse"), "pending_rubric": g["pending"],
-               "self_preference": model in g["judges"]}
+               "self_preference": judge == model}
         _stat(row, "win_rate", [float(x == "better") for x in o])
         _stat(row, "win_or_tie", [float(x != "worse") for x in o])
         _stat(row, "p_ai_candidate", g["ai_candidate"])
@@ -85,7 +98,6 @@ def summarise(root: Path) -> list[dict]:
 
 
 def agreement(root: Path) -> dict:
-    # outcome per (who, run, task), both orders combined as in pair_outcome
     judge, human = defaultdict(list), defaultdict(list)
     for rj in (root / "bench" / "runs").glob("*/run.json"):
         for l in _read_jsonl(rj.parent / "judgements.jsonl"):
@@ -95,13 +107,16 @@ def agreement(root: Path) -> dict:
         if l["kind"] == "pair":
             human[(l["rater"], l["run"], l["task"])].append(l)
 
-    def coded(d):
+    def coded(d, single_ok):
         out = defaultdict(dict)
         for (who, run, task), ls in d.items():
-            out[who][(run, task)] = CODE[pair_outcome(ls)]
+            if len(ls) == 1 and single_ok:  # a human sees each task once, in one order
+                out[who][(run, task)] = CODE[ls[0]["result"]["verdict"]]
+            elif {x["order"] for x in ls} >= {"CR", "RC"}:
+                out[who][(run, task)] = CODE[pair_outcome(ls)]
         return out
 
-    j, h = coded(judge), coded(human)
+    j, h = coded(judge, False), coded(human, True)
 
     def compare(a: dict, b: dict) -> dict:
         shared = a.keys() & b.keys()
@@ -119,9 +134,9 @@ def format_table(rows: list[dict]) -> str:
         return "n/a" if math.isnan(v) else f"{v:.2f} [{lo:.2f},{hi:.2f}]"
 
     cols = ["win_rate", "win_or_tie", "p_ai_candidate", "p_ai_real", "content", "flaws_candidate", "flaws_real"]
-    out = ["model | pack | tasks W/T/L | " + " | ".join(cols) + " | pending | note"]
+    out = ["model | pack | judge | tasks W/T/L | " + " | ".join(cols) + " | pending | note"]
     for r in rows:
-        out.append(" | ".join([r["model"], r["pack"] or "nopack", f'{r["tasks"]} {r["wins"]}/{r["ties"]}/{r["losses"]}']
+        out.append(" | ".join([r["model"], r["pack"] or "nopack", r["judge"], f'{r["tasks"]} {r["wins"]}/{r["ties"]}/{r["losses"]}']
                               + [f(r, c) for c in cols]
                               + [str(r["pending_rubric"]), "self-preference" if r["self_preference"] else ""]))
     return "\n".join(out)
