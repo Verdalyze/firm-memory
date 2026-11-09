@@ -1,8 +1,9 @@
 """firm-memory command line."""
 import argparse
+import json
 from pathlib import Path
 
-from . import generate, judge, page, proxy, report, tasks
+from . import generate, judge, pack, page, proxy, report, tasks
 from .harvest import RateLimitedFetcher, default_user_agent, harvest
 from .reader import read_slides
 
@@ -34,11 +35,15 @@ def main(argv: list[str] | None = None) -> None:
     bj = b.add_parser("judge", help="score a run with the automatic judge")
     bj.add_argument("run")
     bj.add_argument("--judge", default="sonnet")
+    pk = sub.add_parser("pack", help="build the benchmark pack").add_subparsers(dest="pack_cmd", required=True)
+    pb = pk.add_parser("build", help="learn a house standard from the read slides")
+    pb.add_argument("--name", required=True)
+    pb.add_argument("--model", default="opus")
     rp = sub.add_parser("report", help="print scores per model and judge agreement")
     jp = sub.add_parser("judge", help="serve the blind human judging page")
     jp.add_argument("--run", default=None, help="default: newest run")
     jp.add_argument("--port", type=int, default=8765)
-    for s in (px, tn, ta, br, bj, rp, jp):
+    for s in (px, tn, ta, br, bj, rp, jp, pb):
         s.add_argument("--root", type=Path, default=Path("corpus"))
     a = p.parse_args(argv)
     if a.cmd == "proxy":
@@ -58,6 +63,10 @@ def main(argv: list[str] | None = None) -> None:
             print(generate.run_bench(a.root, a.model, a.pack, a.limit))
         else:
             print(f"{judge.judge_run(a.root, a.run, a.judge)} judgements written")
+    elif a.cmd == "pack":
+        md = pack.build_pack(a.root, a.name, a.model)
+        removed = json.loads(md.with_suffix(".json").read_text())["removed_lines"]
+        print(f"{md}\n{len(md.read_text().splitlines())} lines, {len(removed)} scrubbed")
     elif a.cmd == "report":
         print(report.format_table(report.summarise(a.root)))
         for k, v in report.agreement(a.root).items():
