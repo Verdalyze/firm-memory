@@ -65,3 +65,24 @@ def test_answer_maps_and_appends(served):
     assert p["result"]["verdict"] == ("better" if pair["order"] == "CR" else "worse")
     assert (p["rater"], p["run"], p["task"], p["kind"], p["order"]) == ("ann", "r1", "t1", "pair", pair["order"])
     assert lines[1]["result"] == {"p_ai": 0.8, "tells": ["flat", "font"]} and lines[1]["subject"] == ai["subject"]
+
+
+def test_items_resume_skips_answered(served):
+    root, srv, base = served
+    its = page.items(root, "r1", 1)
+    pair = next(i for i in its if i["kind"] == "pair")
+    post(base + "/answer", {"rater": "ann", "id": pair["id"], "answer": "A"})
+    left = json.loads(get(base + "/items?rater=ann"))
+    assert pair["id"] not in [i["id"] for i in left] and len(left) == 2
+    assert len(json.loads(get(base + "/items?rater=bob"))) == 3
+
+
+def test_page_disables_buttons_after_click(served):
+    html = get(served[2] + "/").decode()
+    assert "disabled" in html and "/items?rater=" in html
+
+
+def test_items_skip_missing_candidate(served):
+    root = served[0]
+    (root / "bench/runs/r1/t1.jpg").unlink()
+    assert page.items(root, "r1", 1) == []

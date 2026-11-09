@@ -77,7 +77,8 @@ def summarise(root: Path) -> list[dict]:
             elif l["kind"] == "content" and approved.get(l["task"]) and r["met"]:
                 content[(key, l["task"])].append(sum(r["met"]) / len(r["met"]))
         for (key, _), ls in pairs.items():
-            groups[key]["outcomes"].append(pair_outcome(ls))
+            if {x["order"] for x in ls} >= {"CR", "RC"}:  # one order alone is not a tie
+                groups[key]["outcomes"].append(pair_outcome(ls))
         for (key, _), v in content.items():
             groups[key]["content"].append(_mean(v))
     rows = []
@@ -97,13 +98,21 @@ def summarise(root: Path) -> list[dict]:
     return rows
 
 
+def human_lines(root: Path) -> list[dict]:
+    """human.jsonl without double answers: only the LAST line per (rater, run, task, kind, order/subject) counts."""
+    last = {}
+    for l in _read_jsonl(Path(root) / "bench" / "human.jsonl"):
+        last[(l["rater"], l["run"], l["task"], l["kind"], l.get("order") or l.get("subject"))] = l
+    return list(last.values())
+
+
 def agreement(root: Path) -> dict:
     judge, human = defaultdict(list), defaultdict(list)
     for rj in (root / "bench" / "runs").glob("*/run.json"):
         for l in _read_jsonl(rj.parent / "judgements.jsonl"):
             if l["kind"] == "pair":
                 judge[(l["judge"], l["run"], l["task"])].append(l)
-    for l in _read_jsonl(root / "bench" / "human.jsonl"):
+    for l in human_lines(root):
         if l["kind"] == "pair":
             human[(l["rater"], l["run"], l["task"])].append(l)
 

@@ -119,3 +119,14 @@ def test_fetch_proxy_continues_after_http_error(tmp_path, capsys):
     assert fetch_proxy(tmp_path, None, f) == 1
     assert (tmp_path / "edgar" / ACC / "proxy.txt").exists()
     assert "0000000000-26-000001" in capsys.readouterr().err
+
+
+def test_fetch_proxy_continues_after_bad_json(tmp_path, capsys):
+    bad = {**ROW, "accession": "0000000000-26-000001", "cik": "999", "date": "2026-12-04"}
+    seed(tmp_path, [bad, ROW])
+    url = "https://www.sec.gov/Archives/edgar/data/1638833/000110465926138886/tm2630555-3_prer14a.htm"
+    f = Fake({"https://data.sec.gov/submissions/CIK0000000999.json": b"{not json",
+              "https://data.sec.gov/submissions/CIK0001638833.json": (FIX / "submissions.json").read_bytes(),
+              url: b"<p>ok</p>"})
+    assert fetch_proxy(tmp_path, None, f) == 1
+    assert "0000000000-26-000001" in capsys.readouterr().err

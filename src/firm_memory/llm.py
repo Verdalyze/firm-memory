@@ -5,16 +5,16 @@ import subprocess
 from pathlib import Path
 
 
-def lockdown_cmd(prompt: str, model: str) -> list[str]:
-    # Inputs are third-party content: only the Read tool, no MCP servers, none of the user's settings or hooks.
-    return ["claude", "-p", prompt, "--model", model,
-            "--tools", "Read", "--allowedTools", "Read", "--strict-mcp-config", "--setting-sources", "",
-            "--output-format", "json"]
+def lockdown_cmd(prompt: str, model: str, tools: str = "Read") -> list[str]:
+    # Inputs are third-party content: only the Read tool (or none), no MCP servers, none of the user's settings or hooks.
+    return ["claude", "-p", prompt, "--model", model, "--tools", tools,
+            *(["--allowedTools", tools] if tools else []),
+            "--strict-mcp-config", "--setting-sources", "", "--output-format", "json"]
 
 
-def ask(prompt: str, cwd: Path, model: str, timeout: int = 300) -> str:
+def ask(prompt: str, cwd: Path, model: str, timeout: int = 300, tools: str = "Read") -> str:
     """Run the prompt in `cwd`; return the `result` text (raw stdout+stderr if the CLI did not emit JSON)."""
-    r = subprocess.run(lockdown_cmd(prompt, model), cwd=cwd, capture_output=True, text=True, timeout=timeout)
+    r = subprocess.run(lockdown_cmd(prompt, model, tools), cwd=cwd, capture_output=True, text=True, timeout=timeout)
     return json.loads(r.stdout).get("result", "") if r.stdout.strip().startswith("{") else r.stdout + r.stderr
 
 

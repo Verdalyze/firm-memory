@@ -71,6 +71,8 @@ def map_pair(verdict: str, order: str) -> str:
 def jobs(task: dict, run_dir: Path) -> list[dict]:
     root = Path(run_dir).parents[2]  # root/bench/runs/<run>
     cand, real = Path(run_dir) / f"{task['id']}.jpg", root / task["slide"]
+    if not cand.exists():  # generation failed: no real-slide jobs to pay for
+        return []
     img = {"candidate": cand, "real": real}
     base = {"task": task["id"]}
     out = []
@@ -116,7 +118,8 @@ def _validate(job: dict, data: dict, task: dict) -> dict:
     flaws = data.get("flaws")
     if not isinstance(flaws, list) or not all(isinstance(f, dict) and "category" in f and "note" in f for f in flaws):
         raise ValueError("bad flaws")
-    return {"flaws": [{"category": str(f["category"]), "note": str(f["note"])} for f in flaws]}
+    return {"flaws": [{"category": str(f["category"]), "note": str(f["note"])} for f in flaws
+                      if f["category"] in FLAW_CATEGORIES]}
 
 
 def judge_run(root: Path, run: str, judge: str = "sonnet", workers: int = 3, ask=None, tasks=None) -> int:

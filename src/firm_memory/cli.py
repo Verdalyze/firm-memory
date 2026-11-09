@@ -46,7 +46,10 @@ def main(argv: list[str] | None = None) -> None:
         print(f"{n} proxy statements saved")
     elif a.cmd == "task":
         if a.task_cmd == "new":
-            print(tasks.new_task(a.root, a.slide, a.start, a.end)["id"])
+            t = tasks.new_task(a.root, a.slide, a.start, a.end)
+            lines = [l.strip() for l in t["facts"].splitlines() if l.strip()]
+            print(t["id"])
+            print(f"facts: {len(t['facts'])} chars\nfirst: {lines[0]}\nlast: {lines[-1]}" if lines else "facts: empty")
         else:
             tasks.approve(a.root, a.id)
             print(f"approved {a.id}")
@@ -54,14 +57,17 @@ def main(argv: list[str] | None = None) -> None:
         if a.bench_cmd == "run":
             print(generate.run_bench(a.root, a.model, a.pack, a.limit))
         else:
-            print(f"{judge.judge_run(a.root, a.run, a.judge)} pairs judged")
+            print(f"{judge.judge_run(a.root, a.run, a.judge)} judgements written")
     elif a.cmd == "report":
         print(report.format_table(report.summarise(a.root)))
         for k, v in report.agreement(a.root).items():
             print(f"{k}: {v}")
     elif a.cmd == "judge":
-        run = a.run or max((d for d in (a.root / "bench/runs").iterdir() if d.is_dir()),
-                           key=lambda d: d.stat().st_mtime).name
+        runs = [d for d in (a.root / "bench/runs").glob("*") if d.is_dir()]
+        if not (a.run or runs):
+            print("no runs yet — run `firm-memory bench run` first")
+            raise SystemExit(1)
+        run = a.run or max(runs, key=lambda d: d.stat().st_mtime).name
         srv = page.make_server(a.root, run, port=a.port)
         print(f"judging {run} at http://127.0.0.1:{srv.server_address[1]} (Ctrl-C to stop)")
         try:

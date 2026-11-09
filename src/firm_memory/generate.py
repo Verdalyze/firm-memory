@@ -14,19 +14,19 @@ from .harvest import atomic_write
 TEMPLATE = (
     "Style: investment-banking board-book slide. White page, dark navy text and headings, one accent colour, "
     "a source footnote line at the bottom, a page number, a 'Confidential' footer, no logo. "
-    "Fixed size 16:9 at 1600x900 pixels."
+    "Fixed size {w}x{h} pixels."
 )
 CHROME = "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome"
 _log_lock = threading.Lock()
 
 
-def build_prompt(task: dict, pack: str | None) -> str:
+def build_prompt(task: dict, pack: str | None, size: tuple[int, int] = (1600, 900)) -> str:
     # Only these task fields may enter the prompt: the model must never see the answer slide.
     parts = [
         f"Design one board-book slide for {task['audience']} members about {task['company']}.",
         f"Slide type: {task['slide_type']}.",
         f"Facts to use (use only these):\n{task['facts']}",
-        TEMPLATE,
+        TEMPLATE.format(w=size[0], h=size[1]),
     ]
     if pack:
         parts.append(f"Firm style guidance:\n{pack}")
@@ -34,13 +34,13 @@ def build_prompt(task: dict, pack: str | None) -> str:
     return "\n\n".join(parts)
 
 
-def render(html_path: Path, png_path: Path) -> None:
+def render(html_path: Path, png_path: Path, size: tuple[int, int] = (1600, 900)) -> None:
     chrome = os.environ.get("CHROME", CHROME)
     # Own profile per call: parallel headless runs sharing one profile hand off and exit without a screenshot.
     with tempfile.TemporaryDirectory() as profile:
         subprocess.run(
             [chrome, "--headless", f"--user-data-dir={profile}", f"--screenshot={png_path}",
-             "--window-size=1600,900", "--hide-scrollbars", f"file://{Path(html_path).resolve()}"],
+             f"--window-size={size[0]},{size[1]}", "--hide-scrollbars", f"file://{Path(html_path).resolve()}"],
             check=True, capture_output=True, timeout=120,
         )
     if not Path(png_path).exists() or Path(png_path).stat().st_size == 0:
@@ -53,17 +53,21 @@ def parse_sips_size(out: str) -> tuple[int, int]:
     return int(d["pixelWidth"]), int(d["pixelHeight"])
 
 
-def match_real(png: Path, real: Path, out_jpg: Path) -> None:
+def real_size(real: Path) -> tuple[int, int]:
     out = subprocess.run(["sips", "-g", "pixelWidth", "-g", "pixelHeight", str(real)],
                          check=True, capture_output=True, text=True).stdout
-    w, h = parse_sips_size(out)
+    return parse_sips_size(out)
+
+
+def match_real(png: Path, real: Path, out_jpg: Path) -> None:
+    w, h = real_size(real)
     subprocess.run(["sips", "-z", str(h), str(w), "-s", "format", "jpeg",
                     "-s", "formatOptions", "80", str(png), "--out", str(out_jpg)],
                    check=True, capture_output=True)
 
 
 def run_bench(root: Path, model: str, pack: Path | None, limit: int | None = None, workers: int = 3,
-              gen=None, render_fn=render, match_fn=match_real, load=None) -> str:
+              gen=None, render_fn=render, match_fn=match_real, load=None, size_fn=real_size) -> str:
     if load is None:
         from .tasks import load_tasks as load  # built in parallel (Task 3)
     root = Path(root)
@@ -73,7 +77,7 @@ def run_bench(root: Path, model: str, pack: Path | None, limit: int | None = Non
     run_dir = root / "bench" / "runs" / run
     run_dir.mkdir(parents=True)
     pack_text = Path(pack).read_text() if pack else None
-    gen = gen or partial(llm.ask, model=model)
+    gen = gen or partial(llm.ask, model=model, tools="")
     atomic_write(run_dir / "run.json", json.dumps(
         {"run": run, "model": model, "pack": str(pack) if pack else None, "date": now.isoformat(),
          "tasks": [t["id"] for t in tasks]}, indent=2).encode())
@@ -81,9 +85,11 @@ def run_bench(root: Path, model: str, pack: Path | None, limit: int | None = Non
     def one(task):
         tid = task["id"]
         try:
-            html = llm.extract_html(gen(build_prompt(task, pack_text), cwd=run_dir))
+            rw, rh = size_fn(root / task["slide"])  # candidate keeps the real slide's aspect ratio
+            size = (1600, round(1600 * rh / rw))
+            html = llm.extract_html(gen(build_prompt(task, pack_text, size), cwd=run_dir))
             atomic_write(run_dir / f"{tid}.html", html.encode())
-            render_fn(run_dir / f"{tid}.html", run_dir / f"{tid}.png")
+            render_fn(run_dir / f"{tid}.html", run_dir / f"{tid}.png", size)
             match_fn(run_dir / f"{tid}.png", root / task["slide"], run_dir / f"{tid}.jpg")
         except Exception as e:  # one bad task must not sink the batch
             with _log_lock, open(run_dir / "failures.jsonl", "a") as f:
