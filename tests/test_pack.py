@@ -145,3 +145,13 @@ def test_cli_pack_build(monkeypatch, tmp_path, capsys):
     assert calls == [(tmp_path, "x", "sonnet")]
     out = capsys.readouterr().out
     assert "x.md" in out and "2 lines" in out and "1 scrubbed" in out
+
+
+def test_junk_bank_values_ignored(tmp_path):
+    ds = decks()
+    ds[0]["bank"], ds[1]["bank"], ds[2]["bank"] = "N/A", "Lazard, Ltd", "none"
+    make_corpus(tmp_path, ds)
+    st = pack.stats(pack.train_slides(tmp_path, set()))
+    assert st["banks"] == ["Lazard"] and st["n_banks"] == 1
+    clean, removed = pack.scrub("a DCF with a range", [*pack.BANKS, *st["banks"]])
+    assert clean == "a DCF with a range" and not removed
