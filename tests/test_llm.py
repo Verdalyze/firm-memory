@@ -42,3 +42,22 @@ def test_lockdown_cmd_no_tools():
     assert cmd[cmd.index("--tools") + 1] == ""
     assert "--allowedTools" not in cmd
     assert "--strict-mcp-config" in cmd and cmd[cmd.index("--setting-sources") + 1] == ""
+
+
+def test_ask_retries_while_claude_is_being_updated(monkeypatch, tmp_path):
+    from firm_memory import llm
+    import errno, subprocess, types
+    calls = []
+
+    def run(*a, **k):
+        calls.append(1)
+        if len(calls) == 1:
+            raise FileNotFoundError(errno.ENOENT, "No such file", "claude")
+        if len(calls) == 2:
+            raise OSError(errno.ENOEXEC, "Exec format error", "claude")
+        return types.SimpleNamespace(stdout='{"result": "ok"}', stderr="")
+
+    monkeypatch.setattr(subprocess, "run", run)
+    monkeypatch.setattr(llm.time, "sleep", lambda s: None)
+    assert llm.ask("p", tmp_path, "haiku") == "ok"
+    assert len(calls) == 3
