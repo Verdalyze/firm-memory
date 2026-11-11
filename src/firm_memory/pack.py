@@ -36,7 +36,11 @@ Text samples of common slide types (JSON):
 
 Write a Markdown style guide with these sections: storyline (section order of a board book); slide titles; layout and density;
 one recipe per common analysis (football field, trading comps, precedent transactions, DCF, premia paid, situation overview,
-process timeline); numbers and units; footnotes and sources; colour roles; what to avoid.
+process timeline); numbers and units; footnotes and sources; colour roles; what to avoid; AI habits to avoid.
+"AI habits to avoid" lists what AI-made slides typically do that these banks do not, and what the banks do instead:
+big-number KPI callout strips, a takeaway sentence under the title, card grids with accent bars, rounded boxes,
+airy whitespace, uniform type sizes, icons or emoji, gradients, rule-of-three layouts. Forbid each habit the slides do not show.
+Write every rule as an instruction to a slide designer.
 Rules:
 - Every rule cites its evidence from the statistics, e.g. "41 of 52 football fields, 5 banks".
 - Keep only conventions seen at 2 or more banks.

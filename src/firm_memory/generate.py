@@ -25,11 +25,10 @@ def build_prompt(task: dict, pack: str | None, size: tuple[int, int] = (1600, 90
     parts = [
         f"Design one board-book slide for {task['audience']} members about {task['company']}.",
         f"Slide type: {task['slide_type']}.",
-        f"Facts to use (use only these):\n{task['facts']}",
-        TEMPLATE.format(w=size[0], h=size[1]),
     ]
-    if pack:
-        parts.append(f"Firm style guidance:\n{pack}")
+    if pack:  # before the facts: the house standard binds, and overrides default habits
+        parts.append(f"House standard (binding; follow it over any habit of your own):\n{pack}")
+    parts += [f"Facts to use (use only these):\n{task['facts']}", TEMPLATE.format(w=size[0], h=size[1])]
     parts.append("Reply with one self-contained HTML file: inline CSS, no external assets, no images or fonts to download.")
     return "\n\n".join(parts)
 
