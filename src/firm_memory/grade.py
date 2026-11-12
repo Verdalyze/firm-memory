@@ -40,6 +40,7 @@ def pattern(edit):
             return "text: numbers reformatted"
         return "text: reworded"
     if k == "font":
+        b, a = (re.sub(r"^\w+=", "", x or "") for x in (b, a))  # versions emits "size=14.0" / "bold=True"
         nb, na = _num(b), _num(a)
         if nb is not None and na is not None:
             return "font: size down" if na < nb else "font: size up"
