@@ -1,0 +1,74 @@
+from datetime import date
+
+import pytest
+
+from firm_memory.grade import grade_edits, pattern
+
+
+def ed(kind, before=None, after=None, slide=1, author="Ann", d="2026-12-01", deliv="oak"):
+    return {"matter": "m", "deliverable": deliv, "from_version": f"{deliv}1", "to_version": f"{deliv}2",
+            "slide": slide, "kind": kind, "before": before, "after": after, "author": author, "date": d}
+
+
+def ver(path, slides=(), comments=()):
+    return {"path": path, "props": {}, "slides": [{"index": i + 1, "title": t, "text": x}
+            for i, (t, x) in enumerate(slides)], "comments": list(comments)}
+
+
+def test_pattern_examples():
+    assert pattern(ed("title", "Market overview", "Revenue grew twelve percent on strong demand.")) == "title: topic → sentence"
+    assert pattern(ed("title", "A very long title here now", "Short")) == "title: shortened"
+    assert pattern(ed("text", "a" * 100, "a" * 50)) == "text: cut >20%"
+    assert pattern(ed("text", "a" * 50, "a" * 100)) == "text: expanded >20%"
+    assert pattern(ed("text", "Rev $1,000", "Rev 1000")) == "text: numbers reformatted"
+    assert pattern(ed("text", "alpha beta", "gamma delta")) == "text: reworded"
+    assert pattern(ed("font", "14", "12")) == "font: size down"
+    assert pattern(ed("font", "false", "true")) == "font: bold on"
+    assert pattern(ed("color", "FF0000", "00FF00")) == "color: changed"
+    assert pattern(ed("shape", "0,0,10,10", "5,5,10,10")) == "shape: moved"
+    assert pattern(ed("shape", "0,0,10,10", "0,0,20,10")) == "shape: resized"
+    assert pattern(ed("table", "a\nb", "a\nb\nc")) == "table: rows added"
+    assert pattern(ed("chart", "barChart", "lineChart")) == "chart: barChart → lineChart"
+    assert pattern(ed("slide_removed")) == "slide: removed"
+    assert pattern(ed("slide_moved")) == "slide: moved"
+
+
+def test_pattern_never_leaks_client_text():
+    for k in ("title", "text", "font", "color", "shape", "table", "slide_added"):
+        p = pattern(ed(k, "Acme Corp plan", "Acme Corp revised plan, and more words here today."))
+        assert "acme" not in p.lower()
+
+
+NOW = date(2026, 12, 1)
+
+
+def graded(edits, versions=None, finals=None, roles=None, now=NOW):
+    return grade_edits(edits, versions or {}, finals or {}, roles or {}, now)
+
+
+def test_single_occurrence_low_but_nonzero():
+    g = graded([ed("color", "a", "b")])[0]
+    assert g["factors"]["recurrence"] == 0.4 and g["grade"] > 0
+
+
+def test_grade_factors():
+    v = ver("oak1", [("T", "x")], [{"slide": 1, "author": "Bob", "date": None, "text": "c"}])
+    final = ver("oakF", [("T", "keep this text")])
+    e = ed("text", "old", "Keep  This text", author="ann", d="2026-12-01")
+    g = graded([e, ed("text", "old", "Keep  This text", deliv="p2")], {"oak1": v}, {"oak": final}, {"ANN": "Partner"})[0]
+    f = g["factors"]
+    assert f == pytest.approx({"who": 1.0, "survived": 1.0, "explained": 1.0, "recurrence": 0.6, "recency": 1.0})
+    assert abs(g["grade"] - 0.6) < 1e-9
+    assert g["pattern"] == "text: expanded >20%"
+
+
+def test_role_weights_and_unknown():
+    es = [ed("color", author=a) for a in ("Pat", "Mo", "Zed")]
+    w = [g["factors"]["who"] for g in graded(es, roles={"pat": "MD", "mo": "analyst"})]
+    assert w == [0.9, 0.4, 0.5]
+
+
+def test_recency_half_life():
+    r = graded([ed("color", d="2025-12-01"), ed("color", d=None, deliv="z")])
+    assert abs(r[0]["factors"]["recency"] - 0.5) < 1e-9
+    assert r[1]["factors"]["recency"] == 1.0
