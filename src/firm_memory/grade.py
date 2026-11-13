@@ -105,7 +105,7 @@ def grade_edits(edits, versions_by_path, finals, roles, now):
         d = _day(e.get("date"))
         recency = 1.0 if d is None else 0.5 ** (max((now - d).days, 0) / 365)
         f = {"who": who,
-             "survived": _survived(e, finals.get(e["deliverable"])),
+             "survived": _survived(e, finals.get((e["matter"], e["deliverable"]))),
              "explained": _explained(e, versions_by_path.get(e["from_version"])),
              "recurrence": min(1.0, 0.4 + 0.2 * (len(seen[p]) - 1)),
              "recency": recency}
