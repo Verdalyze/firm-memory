@@ -16,7 +16,7 @@ def test_reads_titles_runs_and_order(tmp_path):
     assert (r["size"], r["bold"], r["color"], r["font"]) == (18.0, True, "FF0000", "Arial")
     plain = next(r for r in v["slides"][0]["runs"] if r["text"] == "plain")
     assert plain["size"] is None and plain["bold"] is None
-    assert {"kind": "other", "name": "Box", "x": 1, "y": 2, "w": 3, "h": 4} in v["slides"][0]["shapes"]
+    assert {"kind": "other", "name": "Box", "id": "30", "x": 1, "y": 2, "w": 3, "h": 4} in v["slides"][0]["shapes"]
     assert "Hello" in v["slides"][0]["text"]
     assert v["path"] == str(p)
 
@@ -61,3 +61,35 @@ def test_corrupt_file_raises(tmp_path):
         f.writestr("x.txt", "hi")
     with pytest.raises(ValueError):
         read_pptx(z)
+
+
+def test_group_children_are_read(tmp_path):
+    v = read_pptx(make_pptx(tmp_path / "a.pptx", [
+        {"title": "T", "group": {"name": "G", "body": [{"text": "inner", "size": 9}], "group": {"name": "G2", "body": ["deep"]}}}]))
+    s = v["slides"][0]
+    assert "inner" in s["text"] and "deep" in s["text"]
+    assert {r["text"] for r in s["runs"]} >= {"inner", "deep"}
+
+
+def test_shapes_expose_id(tmp_path):
+    v = read_pptx(make_pptx(tmp_path / "a.pptx", [{"title": "T", "shapes": [{"name": "Box", "x": 1, "y": 2, "w": 3, "h": 4}]}]))
+    assert next(x for x in v["slides"][0]["shapes"] if x["name"] == "Box")["id"] == "30"
+
+
+def test_oversized_member_rejected(tmp_path, monkeypatch):
+    import zipfile
+    p = make_pptx(tmp_path / "a.pptx", [{"title": "T"}])
+    monkeypatch.setattr("firm_memory.office.MAX_MEMBER", 10)
+    with pytest.raises(ValueError):
+        read_pptx(p)
+
+
+def test_zip_oddities_become_valueerror(tmp_path, monkeypatch):
+    import zipfile
+    p = make_pptx(tmp_path / "a.pptx", [{"title": "T"}])
+    for exc in (NotImplementedError, RuntimeError, EOFError, zipfile.LargeZipFile):
+        def boom(self, name, *a, **k):
+            raise exc("x")
+        monkeypatch.setattr(zipfile.ZipFile, "read", boom)
+        with pytest.raises(ValueError):
+            read_pptx(p)

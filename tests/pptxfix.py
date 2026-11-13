@@ -41,12 +41,22 @@ def _sp(i, name, ph, paras, x=0, y=0, w=100, h=100):
             f'<p:spPr>{_xfrm("a:xfrm", x, y, w, h)}</p:spPr><p:txBody><a:bodyPr/>{paras}</p:txBody></p:sp>')
 
 
+def _grp(g, i=70):
+    kids = "".join(_sp(i + 1 + n, f"{g['name']} body {n}", None, _run(b), 0, 0, 10, 10) for n, b in enumerate(g.get("body", [])))
+    if g.get("group"):
+        kids += _grp(g["group"], i + 20)
+    return (f'<p:grpSp><p:nvGrpSpPr><p:cNvPr id="{i}" name="{g["name"]}"/><p:cNvGrpSpPr/><p:nvPr/></p:nvGrpSpPr>'
+            f'<p:grpSpPr>{_xfrm("a:xfrm", 0, 0, 50, 50)}</p:grpSpPr>{kids}</p:grpSp>')
+
+
 def _slide(s, has_chart):
     shapes = [_sp(2, "Title", "title", _run(s.get("title", "")), 0, 0, 900, 100)]
     for n, b in enumerate(s.get("body", [])):
         shapes.append(_sp(10 + n, f"Body {n}", None, _run(b), 0, 200 + n * 100, 900, 90))
     for n, sh in enumerate(s.get("shapes") or []):
         shapes.append(_sp(30 + n, sh["name"], None, "<a:p/>", sh["x"], sh["y"], sh["w"], sh["h"]))
+    if s.get("group"):
+        shapes.append(_grp(s["group"]))
     if s.get("table"):
         rows = "".join("<a:tr h=\"10\">" + "".join(
             f'<a:tc><a:txBody><a:bodyPr/>{_run(c)}</a:txBody></a:tc>' for c in r) + "</a:tr>" for r in s["table"])
