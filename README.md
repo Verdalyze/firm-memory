@@ -42,3 +42,15 @@ Learn a cross-bank house standard from the read slides, leaving out every benchm
     uv run firm-memory pack build --name v1 [--model opus]
 
 It writes `corpus/packs/v1.md` (the pack) and `v1.json` (provenance), and removes any line that names a bank. Use it with `bench run --pack corpus/packs/v1.md`.
+
+## Step 4: learn from your firm's decks (local only)
+Point it at a folder of your firm's PowerPoint deliverables:
+
+    uv run firm-memory ingest FOLDER --firm NAME [--roles roles.json] [--store DIR]
+
+- Ingestion runs entirely on this machine: no network, no subprocess, no model call.
+- Each first-level subfolder is one matter. Versions of a deck are grouped, diffed and graded.
+- Data is stored in `~/.firm-memory/NAME/` (or `--store`), never in this repo; a store inside the repo is refused.
+- The store holds `deliverables.jsonl`, `edits.jsonl`, `comments.jsonl`, `errors.jsonl` and `summary.json`. These files contain firm content: keep them private.
+- `roles.json` maps a person's name to a role (partner, md, director, vp, associate, analyst).
+- The printed summary shows counts and generalised patterns only, never slide text.
