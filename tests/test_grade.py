@@ -5,8 +5,8 @@ import pytest
 from firm_memory.grade import grade_edits, pattern
 
 
-def ed(kind, before=None, after=None, slide=1, author="Ann", d="2026-12-01", deliv="oak"):
-    return {"matter": "m", "deliverable": deliv, "from_version": f"{deliv}1", "to_version": f"{deliv}2",
+def ed(kind, before=None, after=None, slide=1, author="Ann", d="2026-12-01", deliv="oak", from_slide=-1):
+    return {"from_slide": slide if from_slide == -1 else from_slide, "matter": "m", "deliverable": deliv, "from_version": f"{deliv}1", "to_version": f"{deliv}2",
             "slide": slide, "kind": kind, "before": before, "after": after, "author": author, "date": d}
 
 
@@ -37,6 +37,18 @@ def test_pattern_never_leaks_client_text():
     for k in ("title", "text", "font", "color", "shape", "table", "slide_added"):
         p = pattern(ed(k, "Acme Corp plan", "Acme Corp revised plan, and more words here today."))
         assert "acme" not in p.lower()
+    assert "acme" not in pattern(ed("chart", "AcmeChart", "Acme Revenue")).lower()
+    assert pattern(ed("chart", "Acme", None)) == "chart: other → none"
+    assert pattern(ed("chart", "pieChart, Acme", "scatterChart")) == "chart: pieChart, other → scatterChart"
+
+
+def test_font_patterns_by_attribute():
+    assert pattern(ed("font", "font=Arial", "font=Calibri")) == "font: typeface changed"
+    assert pattern(ed("font", "size=None", "size=14.0")) == "font: size set"
+    assert pattern(ed("font", "size=14.0", "size=None")) == "font: size removed"
+    assert pattern(ed("font", "size=12.0", "size=14.0")) == "font: size up"
+    assert pattern(ed("font", "bold=True", "bold=False")) == "font: bold off"
+    assert pattern(ed("font", "bold=None", "bold=True")) == "font: bold on"
 
 
 NOW = date(2026, 12, 1)
@@ -84,3 +96,24 @@ def test_finals_never_cross_matters():
     finals = {("alpha", "deck"): final("something else"), ("beta", "deck"): final("new words")}
     (g,) = grade_edits([edit], {}, finals, {}, date(2026, 12, 19))
     assert g["factors"]["survived"] == 0.3  # alpha's own final dropped it; beta's must not count
+
+
+def test_survived_uses_bodies_and_titles_separately():
+    final = {"path": "f", "props": {}, "comments": [], "slides": [
+        {"index": 1, "title": "Market", "text": "extra line\nMarket\nmore words"},
+        {"index": 2, "title": "Zed", "text": "Zed\nbody"}]}
+    f = {("m", "oak"): final}
+    sv = lambda e: graded([e], finals=f)[0]["factors"]["survived"]  # noqa: E731
+    assert sv(ed("text", "x", "Extra  line more words")) == 1.0  # title not first in the slide text
+    assert sv(ed("title", "x", "zed")) == 1.0
+    assert sv(ed("title", "x", "body")) == 0.3  # a body word is not a title
+    assert sv(ed("text", "x", "market")) == 0.3  # a title is not body text
+    assert sv(ed("slide_removed", "Zed", None)) == 0.3
+
+
+def test_explained_matches_comment_on_old_slide_index():
+    v = ver("oak1", [("A", "a"), ("B", "b")], [{"slide": 2, "author": "Bob", "date": None, "text": "c"}])
+    g = lambda e: graded([e], {"oak1": v})[0]["factors"]["explained"]  # noqa: E731
+    assert g(ed("text", "b", "bb", slide=1, from_slide=2)) == 1.0  # new index 1 came from old slide 2
+    assert g(ed("text", "a", "aa", slide=2, from_slide=1)) == 0.6  # new index 2 matches the comment but old slide 1 does not
+    assert g(ed("slide_added", None, "T", slide=2, from_slide=None)) == 0.6
