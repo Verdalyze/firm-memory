@@ -62,3 +62,12 @@ def test_model_reply_used_when_clean(tmp_path, capsys, monkeypatch):
     monkeypatch.setattr(cli, "ASK", lambda prompt: "1. write takeaway titles (support 4)")
     review, _ = _draft(store, names, capsys, "--model", "sonnet")
     assert "write takeaway titles" in _all_text(store / "drafts")
+
+
+def test_approve_requires_names_when_draft_used_them(tmp_path, capsys):
+    store, names = _store(tmp_path)
+    review, h = _draft(store, names, capsys, "--model", "none")
+    did = review.split("/")[-2]
+    with pytest.raises(SystemExit, match="names"):
+        cli.main(["standard", "approve", "--firm", "firm", "--store", str(store), did, "--by", "me", "--hash", h])
+    assert not (store / "exports").exists() or not any((store / "exports").iterdir())
