@@ -28,7 +28,7 @@ The result is a **house standard**: readable rules with exemplars, a firm-wide d
 
 Everything that touches raw content runs inside the firm ([ADR 0001](adr/0001-only-the-approved-standard-leaves-the-firm.md)).
 
-- **Anonymiser**: Presidio, plus the admin's list of client names and codenames, plus a small local model. Figures become placeholders or ranges. Anything uncertain goes to review.
+- **Anonymiser**: a stdlib anonymiser today (Presidio or a small local model may be added later as optional extras), plus the admin's list of client names and codenames. Figures become placeholders or ranges. Anything uncertain goes to review.
 - **Export approval**: an admin approves each export of the house standard, seeing every rule and exemplar and the change from the last one. Every export is logged.
 - **Permissions**: exemplars are served only to people who could already open the matter they came from.
 
