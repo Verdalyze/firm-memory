@@ -2,6 +2,7 @@
 import hashlib
 import re
 import secrets
+import unicodedata
 from pathlib import Path
 
 # Common words that start sentences and titles; they keep fail-closed redaction readable.
@@ -43,8 +44,8 @@ product products service services customer customers client clients segment segm
 """.split()) | frozenset(_COMMON)
 
 _ABBR = {"mr", "mrs", "ms", "dr", "prof", "inc", "ltd", "corp", "co", "eg", "ie", "vs", "st", "no", "jr", "sr", "etc"}
-_TOKEN = r"[A-Za-z][A-Za-z0-9]*(?:&[A-Za-z0-9]+)*"
-_PH = r"\[(?:CLIENT|PERSON|EMAIL|URL|PHONE|DATE|NAME\?|X[X.,]*)\]"
+_TOKEN = r"[^\W\d_][\w&]*(?:'[\w&]+)*"  # Unicode letters; run after _norm, so apostrophes are already '
+_PH = r"\[(?:CLIENT|PERSON|EMAIL|URL|PHONE|DATE|N|NAME\?|X[X.,]*)\]"
 _SCAN = re.compile(_PH + "|(?P<w>" + _TOKEN + ")")
 _MONTH = (r"(?:Jan(?:uary)?|Feb(?:ruary)?|Mar(?:ch)?|Apr(?:il)?|May|June?|July?|Aug(?:ust)?|"
           r"Sep(?:t(?:ember)?)?|Oct(?:ober)?|Nov(?:ember)?|Dec(?:ember)?)\.?")
@@ -56,19 +57,30 @@ _EMAIL = re.compile(r"[\w.+-]+@[\w-]+(?:\.[\w-]+)+")
 _URL = re.compile(r"(?:https?://|www\.)[^\s<>\"']*[^\s<>\"'.,;:)\]]"
                   r"|\b[\w-]+(?:\.[\w-]+)*\.(?:com|org|net|io|co|uk|de|fr|ai|gov|edu|biz|info)\b(?:/[^\s<>\"']*)?", re.I)
 _PHONE = re.compile(r"(?<![\w.])(?:\+\d{1,3}[\s.-]?)?(?:\(\d{2,4}\)\s?|\d{2,4}[\s.-])\d{3,4}[\s.-]\d{3,4}(?![\w])")
-_FIG = re.compile(r"(?:(?P<cur>[$€£])\s?)?(?<![A-Za-z\d])(?P<num>\d+(?:,\d{3})*(?:\.\d+)?)(?P<suf>%|[xX]\b)?")
+_FIG = re.compile(r"(?:(?P<cur>[$€£])\s?)?(?<!\d)(?P<num>\d+(?:,\d{3})*(?:\.\d+)?)(?P<suf>%|[xX]\b)?")
+
+
+_NUMW = (r"(?:zero|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|thirteen|fourteen|fifteen|sixteen"
+         r"|seventeen|eighteen|nineteen|twenty|thirty|forty|fifty|sixty|seventy|eighty|ninety|hundred|thousand"
+         r"|million|billion|trillion|half|quarter|dozen)")
+_NUMWORDS = re.compile(rf"\b{_NUMW}(?:-{_NUMW})*(?:[\s-]+(?:and[\s-]+)?{_NUMW}(?:-{_NUMW})*)*\b", re.I)
+
+
+def _norm(s: str) -> str:
+    return re.sub(r"[’‘ʼ]", "'", unicodedata.normalize("NFKC", s))
 
 
 def _name_re(name: str, tail: bool = True):
-    toks = [t for t in re.split(r"[\s.\-_]+", name.strip()) if t]
+    toks = [t for t in re.split(r"[\s.\-_]+", _norm(name).strip()) if t]
     if not toks:
         return None
     body = r"[\s.\-_]*".join(re.escape(t) for t in toks)
-    return re.compile(r"(?<![A-Za-z0-9])" + body + r"(?![A-Za-z0-9])" + (r"(?:\.(?=\s*$))?" if tail else ""), re.I)
+    return re.compile(r"(?<!\w)" + body + r"(?:'s|es|s)?(?!\w)" + (r"(?:\.(?=\s*$))?" if tail else ""), re.I)
 
 
 def _person_res(people):
     # full names first, then parts of 3+ letters: over-redacts common words, which is the safe side
+    people = [_norm(p) for p in people]
     variants = {p.strip() for p in people if p.strip()}
     variants |= {t for p in people for t in re.split(r"[\s.\-_]+", p) if len(t) >= 3}
     return [r for r in (_name_re(v, False) for v in sorted(variants, key=len, reverse=True)) if r]
@@ -88,7 +100,16 @@ def _shape(num):
 def _figs(text, spans):
     def f(m):
         cur, num, suf = m.group("cur"), m.group("num"), m.group("suf")
-        if not cur and not suf and re.fullmatch(r"199\d|20[0-4]\d", num):
+        a, b = m.start("num"), m.end("num")
+        while a > 0 and text[a - 1].isalnum():
+            a -= 1
+        while b < len(text) and text[b].isalnum():
+            b += 1
+        if text[a:b].lower() in FINANCE_WORDS:  # Q3, H1
+            return m.group(0)
+        after = text[m.end("num"):m.end("num") + 2]
+        if (not cur and not suf and re.fullmatch(r"199\d|20[0-4]\d", num) and text[m.start("num") - 1:m.start("num")] not in ".,"
+                and not re.match(r"\w|[.,]\d", after)):  # standalone year; FY2025 ok, fy2025e or 2025.5 not
             return m.group(0)
         kind = "percent" if suf == "%" else "multiple" if suf else "money" if cur else "number"
         out = (cur or "") + _shape(num) + (suf or "")
@@ -114,13 +135,16 @@ def _hash(tok, salt):
 
 
 def _uncertain(text, allow, salt, spans):
-    ok = FINANCE_WORDS | {t.lower() for a in allow for t in re.findall(_TOKEN, a)}
+    allowed = {t.lower() for a in allow for t in re.findall(_TOKEN, _norm(a))}
+    ok = FINANCE_WORDS | allowed
     ws = [m for m in _SCAN.finditer(text) if m.group("w")]
 
     def cand(tok):
+        if not tok.isascii():  # non-ASCII letters: no vocabulary to vouch for them
+            return tok.lower() not in allowed
         if not tok[0].isupper():
             return False
-        return not (tok.lower() in ok or (re.sub(r"\d", "", tok).lower() in ok))
+        return not (tok.lower() in ok or (re.sub(r"\d|'s$", "", tok.lower()) in ok))
 
     def forced(tok):  # all-caps (2+ letters) or capitalised with digits: never kept on position alone
         letters = re.sub(r"[^A-Za-z]", "", tok)
@@ -147,8 +171,8 @@ def _uncertain(text, allow, salt, spans):
     return text
 
 
-def anonymise(text, names, people, allow=frozenset(), salt=""):
-    spans = []
+def anonymise(text, names, people, allow=frozenset(), salt="", uncertain=True):
+    text, spans = _norm(text), []
     for n in names:
         if rx := _name_re(n):
             text = _sub(text, rx, "[CLIENT]", "client", spans)
@@ -159,12 +183,13 @@ def anonymise(text, names, people, allow=frozenset(), salt=""):
     text = _sub(text, _PHONE, "[PHONE]", "phone", spans)
     text = _sub(text, _DATE, "[DATE]", "date", spans)  # before figures so "12/31/2025" is not shredded
     text = _figs(text, spans)
-    return _uncertain(text, allow, salt, spans), spans
+    text = _sub(text, _NUMWORDS, "[N]", "number", spans)
+    return (_uncertain(text, allow, salt, spans) if uncertain else text), spans
 
 
 def leak_check(text, names, people, uncertain_hashes, salt):
     """Return the KINDS found, never the matched text."""
-    kinds = set()
+    kinds, text = set(), _norm(text)
     if any(rx.search(text) for n in names if (rx := _name_re(n, False))):
         kinds.add("client")
     if any(rx.search(text) for rx in _person_res(people)):
