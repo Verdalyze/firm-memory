@@ -5,6 +5,7 @@ import difflib
 import hashlib
 import html
 import json
+import os
 import re
 import shutil
 from datetime import datetime, timezone
@@ -13,7 +14,8 @@ from typing import Callable
 
 from firm_memory.harvest import atomic_write
 
-_SKIP = {"draft.json", "review.html"}
+EXPORTED_DRAFT_FILES = ("standard.md", "exemplars.jsonl")  # hashed, leak-checked and exported
+DRAFT_FILES = {*EXPORTED_DRAFT_FILES, "redactions.jsonl", "uncertain.jsonl", "draft.json", "review.html"}
 EXEMPLARS_HEADING = "## Exemplars"  # standard.md contract: exemplars follow this heading
 
 
@@ -40,15 +42,19 @@ def write_draft(store: Path, files: dict[str, str], meta: dict) -> tuple[str, st
     raw = {k: v.encode() for k, v in files.items()}
     for k, v in raw.items():
         atomic_write(d / k, v)
-    h = _hash(raw)
+    h = _hash({k: v for k, v in raw.items() if k in EXPORTED_DRAFT_FILES})
     atomic_write(d / "draft.json", json.dumps({**meta, "id": draft_id, "hash": h}, indent=1).encode())
     return draft_id, h
 
 
 def draft_hash(draft_dir: Path) -> str:
-    files = {p.relative_to(draft_dir).as_posix(): p.read_bytes()
-             for p in draft_dir.rglob("*") if p.is_file() and p.name not in _SKIP}
-    return _hash(files)
+    return _hash({n: (draft_dir / n).read_bytes() for n in EXPORTED_DRAFT_FILES if (draft_dir / n).is_file()})
+
+
+def draft_dir(store: Path, draft_id: str) -> Path:
+    if not re.fullmatch(r"\d{14}(-\d+)?", draft_id):
+        raise ValueError("bad draft id")
+    return store / "drafts" / draft_id
 
 
 def _exports(store: Path) -> list[Path]:
@@ -120,36 +126,47 @@ def instructions_md(standard: str, cap: int = 8000) -> str:
 
 def approve(store: Path, draft_id: str, hash: str, by: str,
             leak: Callable[[str], list[str]], firm: str) -> Path:
-    d = store / "drafts" / draft_id
-    if not (d / "standard.md").is_file():
+    d = draft_dir(store, draft_id)
+    if d.is_symlink() or not all((d / n).is_file() for n in EXPORTED_DRAFT_FILES):
         raise ValueError(f"draft {draft_id} not found")
-    if draft_hash(d) != hash:
+    if any(p.name not in DRAFT_FILES or p.is_symlink() or not p.is_file() for p in d.iterdir()):
+        raise ValueError("draft holds unexpected files; nothing exported")
+    raw = {n: (d / n).read_bytes() for n in EXPORTED_DRAFT_FILES}  # read once: these bytes are hashed, checked, written
+    if _hash(raw) != hash:
         raise ValueError("draft changed since review")
-    text = _read(d / "standard.md")
-    texts = [_read(f) for f in sorted(d.rglob("*")) if f.is_file() and f.name != "draft.json"]
-    texts += [skill_md(firm, text), instructions_md(text)]
-    kinds = sorted({k for t in texts for k in leak(t)})
+    text = raw["standard.md"].decode("utf-8")
+    out = {**raw, "SKILL.md": skill_md(firm, text).encode(), "instructions.md": instructions_md(text).encode()}
+    kinds = sorted({k for b in out.values() for k in leak(b.decode("utf-8"))})
     if kinds:
         raise ValueError(f"leak check failed: {', '.join(kinds)}")
     meta = json.loads(_read(d / "draft.json") or "{}")
-    exports = store / "exports"
-    exports.mkdir(parents=True, exist_ok=True)
-    n = 1 + len(_exports(store))
-    tmp, final = exports / f".tmp-{n}", exports / str(n)
-    shutil.rmtree(tmp, ignore_errors=True)
+    lock = store / ".approve.lock"
     try:
-        shutil.copytree(d, tmp)
-        atomic_write(tmp / "SKILL.md", skill_md(firm, text).encode())
-        atomic_write(tmp / "instructions.md", instructions_md(text).encode())
-        tmp.rename(final)
-    except BaseException:
+        fd = os.open(lock, os.O_CREAT | os.O_EXCL | os.O_WRONLY)
+    except FileExistsError:
+        raise ValueError(f"another approval is running (if none is, delete {lock})") from None
+    try:
+        os.close(fd)
+        exports = store / "exports"
+        exports.mkdir(parents=True, exist_ok=True)
+        n = 1 + len(_exports(store))
+        tmp, final = exports / f".tmp-{n}", exports / str(n)
         shutil.rmtree(tmp, ignore_errors=True)
-        raise
-    row = {"n": n, "draft_id": draft_id, "hash": hash, "by": by,
-           "at": datetime.now(timezone.utc).isoformat(timespec="seconds"),
-           "rules": meta.get("rules"), "exemplars": meta.get("exemplars")}
-    with (store / "exports.jsonl").open("a", encoding="utf-8") as f:
-        f.write(json.dumps(row) + "\n")
+        try:
+            tmp.mkdir()
+            for name, b in out.items():
+                atomic_write(tmp / name, b)
+            tmp.rename(final)
+        except BaseException:
+            shutil.rmtree(tmp, ignore_errors=True)
+            raise
+        row = {"n": n, "draft_id": draft_id, "hash": hash, "by": by,
+               "at": datetime.now(timezone.utc).isoformat(timespec="seconds"),
+               "rules": meta.get("rules"), "exemplars": meta.get("exemplars")}
+        with (store / "exports.jsonl").open("a", encoding="utf-8") as f:
+            f.write(json.dumps(row) + "\n")
+    finally:
+        lock.unlink(missing_ok=True)
     return final
 
 
