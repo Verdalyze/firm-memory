@@ -1,0 +1,72 @@
+from firm_memory.grade import pattern
+from firm_memory.standard import TEMPLATES, _template, exemplars_for, model_prompt, render_standard, rules_from
+
+
+def E(matter="m", deck="d", pat="font: size down", grade=1.0, kind="text", fs=1, before="a", after="b"):
+    return {"matter": matter, "deliverable": deck, "from_slide": fs, "pattern": pat, "grade": grade,
+            "kind": kind, "before": before, "after": after}
+
+
+def test_rules_grouped_ranked_and_min_deliverables():
+    es = [E(deck="d1", grade=1), E(deck="d2", grade=1), E(matter="n", deck="d3", grade=1),
+          E(pat="color: changed", deck="d1", grade=5), E(pat="slide: added", deck="d1", grade=9), E(pat="slide: added", deck="d1")]
+    rs = rules_from(es, [])
+    assert [r["pattern"] for r in rs] == ["font: size down"]
+    r = rs[0]
+    assert (r["edits"], r["deliverables"], r["matters"], r["sum_grade"], r["mean_grade"]) == (3, 3, 2, 3, 1)
+    assert r["text"] == "Reviewers reduce type size (3 edits across 3 decks, 2 matters)."
+    assert [x["pattern"] for x in rules_from(es, [], min_deliverables=1)][0] == "slide: added"
+
+
+def test_comment_counted_on_from_slide():
+    es = [E(deck="d1", fs=3), E(deck="d2", fs=3)]
+    cs = [{"matter": "m", "deliverable": "d1", "slide": 3}, {"matter": "m", "deliverable": "d1", "slide": 4},
+          {"matter": "m", "deliverable": "d2", "slide": 3}]
+    assert rules_from(es, cs)[0]["comments"] == 2
+
+
+def test_template_covers_every_pattern():
+    mk = lambda kind, b, a: {"kind": kind, "before": b, "after": a}
+    cases = [mk("title", "Market", "Revenue grew strongly across all regions."), mk("title", "A", "B C"),
+             mk("title", "A B C", "A"), mk("text", "x" * 10, "x"), mk("text", "x" * 10, "x" * 20),
+             mk("text", "1,000", "1000"), mk("text", "abc", "abd"), mk("font", "font=A", "font=B"),
+             mk("font", "size=", "size=12"), mk("font", "size=12", "size="), mk("font", "size=14", "size=12"),
+             mk("font", "size=12", "size=14"), mk("font", "bold=False", "bold=True"),
+             mk("font", "bold=True", "bold=False"), mk("color", "a", "b"), mk("shape", "0,0,1,1", "0,0,2,2"),
+             mk("shape", "0,0,1,1", "1,1,1,1"), mk("table", "a", "a\nb"), mk("table", "a\nb", "a"),
+             mk("table", "a", "b"), mk("chart", "bar", "line"), mk("slide_added", "", ""),
+             mk("slide_removed", "", ""), mk("slide_moved", "", "")]
+    pats = {pattern(c) for c in cases}
+    assert len(pats) >= 20
+    for p in pats:
+        t = _template(p)
+        assert "{edits}" in t and "{deliverables}" in t and "{matters}" in t
+    assert all(k == "chart: " or k in pats for k in TEMPLATES)
+
+
+def test_exemplars_use_anon():
+    es = [E(pat="text: reworded", grade=2, before="old", after="new"), E(pat="text: reworded", grade=1, before="x", after="y"),
+          E(pat="text: reworded", grade=0.5, before="p", after="q"), E(pat="text: reworded", before="same", after="same"),
+          E(pat="text: reworded", kind="font", before="size=1", after="size=2")]
+    rs = [{"pattern": "text: reworded"}]
+    ex = exemplars_for(rs, es, str.upper)
+    assert ex == [{"pattern": "text: reworded", "before": "OLD", "after": "NEW"},
+                  {"pattern": "text: reworded", "before": "X", "after": "Y"}]
+    assert exemplars_for(rs, es, lambda s: "ANON") == []
+
+
+def test_render_standard_sections():
+    rs = rules_from([E(deck="d1"), E(deck="d2")], [])
+    ex = [{"pattern": "text: reworded", "before": "a", "after": "b"}]
+    md = render_standard("Acme LLP", rs, ex, None)
+    assert md.startswith("# House standard") and "## Rules" in md and "## Exemplars" in md
+    assert "1. Reviewers reduce type size" in md and "\"a\" → \"b\"" in md
+    assert "Model rules here" in render_standard("F", rs, ex, "Model rules here")
+    p = model_prompt(rs, ex, ["c1"])
+    assert "anonymised" in p and "placeholder" in p and "c1" in p
+
+
+def test_comments_counted_once_per_slide():
+    es = [E(deck="d1", fs=3), E(deck="d1", fs=3, pat="font: size down"), E(deck="d2", fs=5)]
+    cs = [{"matter": "m", "deliverable": "d1", "slide": 3}]
+    assert rules_from(es, cs)[0]["comments"] == 1
