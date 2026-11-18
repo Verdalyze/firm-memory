@@ -64,3 +64,9 @@ def test_render_standard_sections():
     assert "Model rules here" in render_standard("F", rs, ex, "Model rules here")
     p = model_prompt(rs, ex, ["c1"])
     assert "anonymised" in p and "placeholder" in p and "c1" in p
+
+
+def test_comments_counted_once_per_slide():
+    es = [E(deck="d1", fs=3), E(deck="d1", fs=3, pat="font: size down"), E(deck="d2", fs=5)]
+    cs = [{"matter": "m", "deliverable": "d1", "slide": 3}]
+    assert rules_from(es, cs)[0]["comments"] == 1
