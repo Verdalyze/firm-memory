@@ -33,7 +33,8 @@ def test_template_covers_every_pattern():
              mk("font", "size=", "size=12"), mk("font", "size=12", "size="), mk("font", "size=14", "size=12"),
              mk("font", "size=12", "size=14"), mk("font", "bold=False", "bold=True"),
              mk("font", "bold=True", "bold=False"), mk("color", "a", "b"), mk("shape", "0,0,1,1", "0,0,2,2"),
-             mk("shape", "0,0,1,1", "1,1,1,1"), mk("table", "a", "a\nb"), mk("table", "a\nb", "a"),
+             mk("shape", "0,0,2,2", "0,0,1,1"), mk("shape", "5,5,1,1", "9,5,1,1"), mk("shape", "5,5,1,1", "1,5,1,1"),
+             mk("shape", "5,5,1,1", "5,9,1,1"), mk("shape", "5,5,1,1", "5,1,1,1"), mk("shape", "0,0,1", "0,0,1"), mk("table", "a", "a\nb"), mk("table", "a\nb", "a"),
              mk("table", "a", "b"), mk("chart", "bar", "line"), mk("slide_added", "", ""),
              mk("slide_removed", "", ""), mk("slide_moved", "", "")]
     pats = {pattern(c) for c in cases}
