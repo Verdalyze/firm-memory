@@ -1,6 +1,7 @@
 """firm-memory command line."""
 import argparse
 import json
+import re
 import shutil
 import tempfile
 from pathlib import Path
@@ -84,7 +85,10 @@ def standard_approve(firm: str, store: Path, draft_id: str, hash: str, by: str, 
         raise ValueError("this draft was built with --names; pass the same names file to approve")
     unc = d / "uncertain.jsonl"
     hashes = {json.loads(l)["hash"] for l in unc.read_text().splitlines() if l.strip()} if unc.is_file() else set()
-    leak = lambda t: anon_mod.leak_check(t, names, people, hashes, salt)
+    # The firm's own name and the tool's heading are tool text, not client text: mask them before checking.
+    words = lambda x: r"[\W_]+".join(map(re.escape, re.findall(r"\w+", x)))  # also matches the SKILL.md slug
+    tool = re.compile("|".join(words(x) for x in (firm, "house standard") if x.strip()), re.I)
+    leak = lambda t: anon_mod.leak_check(tool.sub(" ", t), names, people, hashes, salt)
     return export.approve(store, draft_id, hash, by, leak, firm)
 
 
