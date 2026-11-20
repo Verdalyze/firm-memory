@@ -42,7 +42,7 @@ def test_template_covers_every_pattern():
     for p in pats:
         t = _template(p)
         assert "{edits}" in t and "{deliverables}" in t and "{matters}" in t
-    assert all(k == "chart: " or k in pats for k in TEMPLATES)
+    assert all(k in ("chart: ", "") or k in pats for k in TEMPLATES)
 
 
 def test_exemplars_use_anon():
@@ -71,3 +71,8 @@ def test_comments_counted_once_per_slide():
     es = [E(deck="d1", fs=3), E(deck="d1", fs=3, pat="font: size down"), E(deck="d2", fs=5)]
     cs = [{"matter": "m", "deliverable": "d1", "slide": 3}]
     assert rules_from(es, cs)[0]["comments"] == 1
+
+
+def test_unknown_pattern_falls_back():
+    t = _template("shape: resized").format(edits=3, deliverables=2, matters=1)
+    assert "shape: resized" in t and "3" in t

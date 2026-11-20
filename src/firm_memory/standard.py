@@ -32,11 +32,13 @@ TEMPLATES = {k: v + _S for k, v in {
     "slide: removed": "Reviewers remove slides",
     "slide: moved": "Reviewers reorder slides",
     "chart: ": "Reviewers change the chart type, shown as {pattern}",
+    "": "Reviewers make this edit: {pattern}",  # fallback for patterns from older stores
 }.items()}
 
 
 def _template(p):
-    return TEMPLATES["chart: "].replace("{pattern}", p) if p.startswith("chart: ") else TEMPLATES[p]
+    key = "chart: " if p.startswith("chart: ") else p if p in TEMPLATES else ""
+    return TEMPLATES[key].replace("{pattern}", p)
 
 
 def rules_from(edits, comments, min_deliverables=2):
