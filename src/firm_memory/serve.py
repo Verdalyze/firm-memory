@@ -10,8 +10,18 @@ NO_LIB = "No visual library is configured (start the server with --library FILE)
 _SCHEMA = lambda **p: {"type": "object", "properties": {k: {"type": "string", "description": v} for k, v in p.items()}}
 
 
-def _match(text: str, query) -> bool:
-    return all(w in text.lower() for w in str(query or "").lower().split())
+FAILED = "the latest approved export failed verification; re-approve it"
+
+
+def _s(a: dict, key: str) -> str:
+    v = a.get(key)
+    if v is not None and not isinstance(v, str):
+        raise ValueError(f"{key} must be a string")
+    return v or ""
+
+
+def _match(text: str, query: str) -> bool:
+    return all(w in text.lower() for w in query.lower().split())
 
 
 def _rules(md: str) -> list[str]:
@@ -29,31 +39,32 @@ def _rules(md: str) -> list[str]:
 def tools_for(store: Path, library: Path | None) -> list[dict]:
     store = Path(store)
 
-    def latest():  # re-read on every call so a new approval is served without a restart
-        return export.last_export(store)
+    def verified():  # re-read on every call so a new approval is served without a restart
+        return export.approved_export(store) or (FAILED if export.rows(store) else NONE)
 
     def house(_):
-        d = latest()
-        if not d:
-            return NONE
-        meta = next((r for r in map(json.loads, (store / "exports.jsonl").read_text().splitlines() if (store / "exports.jsonl").is_file() else [])
-                     if r.get("n") == int(d.name)), {})
+        got = verified()
+        if isinstance(got, str):
+            return got
+        d, meta = got
         return f"Export {d.name}, approved {meta.get('at', 'unknown')}\n\n" + (d / "standard.md").read_text(encoding="utf-8")
 
     def rules(a):
-        d = latest()
-        if not d:
-            return NONE
-        hit = [r for r in _rules((d / "standard.md").read_text(encoding="utf-8")) if _match(r, a.get("query"))]
+        got = verified()
+        if isinstance(got, str):
+            return got
+        q = _s(a, "query")
+        hit = [r for r in _rules((got[0] / "standard.md").read_text(encoding="utf-8")) if _match(r, q)]
         return "\n".join(hit) or "No matching rules."
 
     def exemplars(a):
-        d = latest()
-        if not d:
-            return NONE
-        p = d / "exemplars.jsonl"
+        got = verified()
+        if isinstance(got, str):
+            return got
+        p = got[0] / "exemplars.jsonl"
         rows = [json.loads(l) for l in p.read_text(encoding="utf-8").splitlines() if l.strip()] if p.is_file() else []
-        hit = [r for r in rows if str(a.get("pattern") or "").lower() in r["pattern"].lower()]
+        pat = _s(a, "pattern").lower()
+        hit = [r for r in rows if pat in r["pattern"].lower()]
         return json.dumps(hit, indent=1, ensure_ascii=False) if hit else "No matching exemplars."
 
     def entries():
@@ -63,14 +74,16 @@ def tools_for(store: Path, library: Path | None) -> list[dict]:
         if not library:
             return NO_LIB
         keys = ("id", "name", "slides", "banks", "chart_types")
-        hit = [{k: e[k] for k in keys} for e in entries() if _match(f"{e['id']} {e['name']}", a.get("query"))]
+        q = _s(a, "query")
+        hit = [{k: e[k] for k in keys} for e in entries() if _match(f"{e['id']} {e['name']}", q)]
         return json.dumps(hit, indent=1) if hit else "No matching visual types."
 
     def vtype(a):
         if not library:
             return NO_LIB
-        e = next((e for e in entries() if e["id"] == a.get("id")), None)
-        return json.dumps(e, indent=1) if e else f"No visual type with id {a.get('id')!r}."
+        i = _s(a, "id")
+        e = next((e for e in entries() if e["id"] == i), None)
+        return json.dumps(e, indent=1) if e else f"No visual type with id {i!r}."
 
     T = lambda n, d, s, f: {"name": n, "description": d, "inputSchema": s, "fn": f}
     return [
