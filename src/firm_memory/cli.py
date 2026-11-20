@@ -3,10 +3,11 @@ import argparse
 import json
 import re
 import shutil
+import sys
 import tempfile
 from pathlib import Path
 
-from . import anonymise as anon_mod, export, generate, ingest as ingest_mod, judge, pack, page, proxy, report, standard, tasks
+from . import anonymise as anon_mod, export, generate, ingest as ingest_mod, judge, library, mcp, pack, page, proxy, report, serve, standard, tasks
 from .harvest import RateLimitedFetcher, atomic_write, default_user_agent, harvest
 from .reader import read_slides
 
@@ -149,7 +150,27 @@ def main(argv: list[str] | None = None) -> None:
     for s_ in (sd, sa, sl):
         s_.add_argument("--firm", required=True)
         s_.add_argument("--store", type=Path, default=None)
+    sv = sub.add_parser("serve", help="serve the latest approved standard over stdio MCP")
+    sv.add_argument("--firm", required=True)
+    sv.add_argument("--store", type=Path, default=None)
+    sv.add_argument("--library", type=Path, default=None, help="visual library file from `library build`")
+    lb = sub.add_parser("library", help="build the visual library").add_subparsers(dest="lib_cmd", required=True)
+    lbb = lb.add_parser("build", help="build the visual library from the read public board books")
+    lbb.add_argument("--root", type=Path, default=Path("corpus"))
+    lbb.add_argument("--pack", type=Path, default=None)
+    lbb.add_argument("--out", type=Path, required=True)
     a = p.parse_args(argv)
+    if a.cmd == "serve":
+        store = (a.store or Path.home() / ".firm-memory" / a.firm).expanduser()
+        mcp.Server("firm-memory", "0.6", serve.tools_for(store, a.library)).run(sys.stdin, sys.stdout)
+        return
+    if a.cmd == "library":
+        try:
+            lib = library.build_library(a.root, a.pack, a.out)
+        except ValueError as e:
+            raise SystemExit(f"error: {e}")
+        print(f"{a.out}\n{len(lib['entries'])} slide types")
+        return
     if a.cmd == "standard":
         store = (a.store or Path.home() / ".firm-memory" / a.firm).expanduser()
         try:
