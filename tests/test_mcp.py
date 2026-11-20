@@ -60,3 +60,21 @@ def test_parse_error():
     _srv().run(io.StringIO("{nope\n"), out)
     r = json.loads(out.getvalue())
     assert r["id"] is None and r["error"]["code"] == -32700
+
+
+def test_bad_params_are_errors_and_server_survives():
+    s = _srv()
+    bad = [
+        {"method": "tools/call", "params": []},
+        {"method": "initialize", "params": "x"},
+        {"method": "tools/call", "params": {"name": ["echo"], "arguments": {}}},
+        {"method": "tools/call", "params": {"name": "echo", "arguments": ["x"]}},
+    ]
+    for m in bad:
+        r = s.handle({"jsonrpc": "2.0", "id": 1, **m})
+        assert r["error"]["code"] == -32602, m
+    r = s.handle({"jsonrpc": "2.0", "id": 2, "method": "tools/call", "params": {"name": "echo", "arguments": {}}})
+    assert r["result"]["isError"] is True  # tool KeyError stays a tool result
+    out = io.StringIO()
+    s.run(io.StringIO(json.dumps({"jsonrpc": "2.0", "id": 1, "method": "tools/call", "params": []}) + "\n" + json.dumps(_call("echo", {"x": "ok"})) + "\n"), out)
+    assert len(out.getvalue().splitlines()) == 2

@@ -4,12 +4,18 @@ import json
 KNOWN = ("2024-11-05", "2025-03-26", "2025-06-18")
 
 
+class _Invalid(Exception):
+    pass
+
+
 class Server:
     def __init__(self, name, version, tools):
         self.name, self.version = name, version
         self.tools = {t["name"]: t for t in tools}
 
     def _call(self, p):
+        if not isinstance(p.get("name"), str) or not isinstance(p.get("arguments") or {}, dict):
+            raise _Invalid("name must be a string and arguments an object")
         t = self.tools.get(p.get("name"))
         if t is None:
             return {"content": [{"type": "text", "text": f"unknown tool: {p.get('name')}"}], "isError": True}
@@ -21,9 +27,22 @@ class Server:
     def handle(self, msg):
         if not isinstance(msg, dict):
             return {"jsonrpc": "2.0", "id": None, "error": {"code": -32600, "message": "invalid request"}}
-        method, p = msg.get("method"), msg.get("params") or {}
         if "id" not in msg:
             return None
+        try:
+            return self._handle(msg)
+        except _Invalid as e:
+            code, text = -32602, str(e)
+        except Exception as e:  # a bad message must never kill the server
+            code, text = -32603, f"internal error: {e}"
+        return {"jsonrpc": "2.0", "id": msg["id"], "error": {"code": code, "message": text}}
+
+    def _handle(self, msg):
+        method, p = msg.get("method"), msg.get("params")
+        if p is None:
+            p = {}
+        if not isinstance(p, dict):
+            raise _Invalid("params must be an object")
         if method == "initialize":
             v = p.get("protocolVersion")
             res = {"protocolVersion": v if v in KNOWN else KNOWN[-1], "capabilities": {"tools": {}},
