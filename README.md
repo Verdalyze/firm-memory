@@ -66,3 +66,15 @@ Turn the store into an anonymised standard that you review before anything leave
 - `draft` writes `drafts/<id>/` in the store: `standard.md`, `exemplars.jsonl`, `redactions.jsonl`, `uncertain.jsonl` (placeholders and salted hashes, never originals) and `review.html`. It prints the review path and the draft hash.
 - `--model sonnet` (default when `claude` is on PATH) needs `--names` and sends the model anonymised material only; a reply containing a listed name is refused, and the reply is anonymised before use.
 - `approve` refuses if the draft changed since the hash was printed, or if the leak check hits any exported file. It refuses a draft folder holding any symlink or unexpected file. It writes `exports/<n>/` with `standard.md`, `exemplars.jsonl`, `SKILL.md` (Claude skill) and `instructions.md` (8,000-character text for ChatGPT or Copilot), and logs to `exports.jsonl`.
+
+## Step 6: serve the standard to your AI tools
+Run a local MCP server (stdio only, no network listener) that serves the latest approved export, never drafts or the raw store:
+
+    uv run firm-memory library build --root corpus --pack corpus/packs/NAME.md --out library.json   # optional visual library
+    claude mcp add firm-memory -- uv --directory /path/to/firm-memory run firm-memory serve --firm NAME --library /path/to/library.json
+
+Claude Desktop (`claude_desktop_config.json`; `"command"` may need the full path to uv, the output of `which uv`):
+
+    {"mcpServers": {"firm-memory": {"command": "uv", "args": ["--directory", "/path/to/firm-memory", "run", "firm-memory", "serve", "--firm", "NAME", "--library", "/path/to/library.json"]}}}
+
+- Tools: `house_standard`, `rules`, `exemplars`, `visual_types`, `visual_type`. A new approval is served on the next call, with no restart. `--library` is optional; without it the visual tools say none is configured.

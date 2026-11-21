@@ -61,12 +61,37 @@ def _exports(store: Path) -> list[Path]:
     root = store / "exports"
     if not root.is_dir():
         return []
-    return sorted((p for p in root.iterdir() if p.name.isdigit()), key=lambda p: int(p.name))
+    return sorted((p for p in root.iterdir() if re.fullmatch(r"\d+", p.name, re.ASCII)), key=lambda p: int(p.name))
 
 
 def last_export(store: Path) -> Path | None:
     e = _exports(store)
     return e[-1] if e else None
+
+
+def rows(store: Path) -> list[dict]:
+    f = store / "exports.jsonl"
+    out = []
+    for line in f.read_text(encoding="utf-8").splitlines() if f.is_file() else []:
+        try:
+            r = json.loads(line)
+        except ValueError:
+            continue
+        if isinstance(r, dict) and isinstance(r.get("n"), int) and isinstance(r.get("hash"), str):
+            out.append(r)
+    return sorted(out, key=lambda r: r["n"])
+
+
+def approved_export(store: Path) -> tuple[Path, dict] | None:
+    """The newest approved export, only if its files still hash to what approval recorded. No fallback to older ones."""
+    all_rows = rows(store)
+    if not all_rows:
+        return None
+    row = all_rows[-1]
+    d = store / "exports" / str(row["n"])
+    if d.is_symlink() or not d.is_dir() or any(p.is_symlink() for p in d.rglob("*")):
+        return None
+    return (d, row) if draft_hash(d) == row["hash"] else None
 
 
 def _read(p: Path) -> str:
