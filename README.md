@@ -73,7 +73,7 @@ Run a local MCP server (stdio only, no network listener) that serves the latest 
     uv run firm-memory library build --root corpus --pack corpus/packs/NAME.md --out library.json   # optional visual library
     claude mcp add firm-memory -- uv --directory /path/to/firm-memory run firm-memory serve --firm NAME --library /path/to/library.json
 
-Claude Desktop (`claude_desktop_config.json`):
+Claude Desktop (`claude_desktop_config.json`; `"command"` may need the full path to uv, the output of `which uv`):
 
     {"mcpServers": {"firm-memory": {"command": "uv", "args": ["--directory", "/path/to/firm-memory", "run", "firm-memory", "serve", "--firm", "NAME", "--library", "/path/to/library.json"]}}}
 

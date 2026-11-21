@@ -7,7 +7,7 @@ from datetime import date
 from pathlib import Path
 
 from .harvest import atomic_write
-from .pack import BANKS, _banks, _load, _rx, _split_banks, excluded_ciks, scrub, train_slides
+from .pack import BANKS, _banks, _load, _rx, _split_banks, excluded_ciks, train_slides
 
 MIN_SLIDES, MIN_BANKS = 5, 2
 
@@ -17,13 +17,41 @@ def slug(name: str) -> str:
 
 
 def recipe_for(pack_text: str, name: str) -> str | None:
-    n = name.lower().strip()
-    parts = re.split(r"(?m)^(?=#{2,3} )", pack_text)
-    for sec in parts:
+    n = " ".join(name.lower().split())
+    if len(n) < 4:
+        return None
+    found = []
+    for sec in re.split(r"(?m)^(?=#{2,3} )", pack_text):
         m = re.match(r"### \d+(?:\.\d+)*\.?\s+(.+)", sec)
-        if m and n and (n in (h := m.group(1).lower().strip()) or h in n):
-            return sec.strip()
-    return None
+        if m:
+            found.append((" ".join(m.group(1).lower().split()), sec.strip()))
+    for h, sec in found:
+        if h == n:
+            return sec
+    hits = [(h, sec) for h, sec in found if re.search(rf"(?<!\w){re.escape(n)}(?!\w)", h)]
+    return max(hits, key=lambda x: len(x[0]))[1] if hits else None
+
+
+def _scrub(text: str, names: list[str]) -> str:
+    """Drop lines naming a bank, including a name split across two lines."""
+    rx, lines, drop = _rx(names), text.splitlines(), set()
+    for i, l in enumerate(lines):
+        if rx.search(l):
+            drop.add(i)
+        elif i + 1 < len(lines) and rx.search(l + " " + lines[i + 1]) and not rx.search(lines[i + 1]):
+            drop |= {i, i + 1}
+    return "\n".join(l for i, l in enumerate(lines) if i not in drop)
+
+
+def _strings(v):
+    if isinstance(v, str):
+        yield v
+    elif isinstance(v, dict):
+        for x in v.values():
+            yield from _strings(x)
+    elif isinstance(v, list):
+        for x in v:
+            yield from _strings(x)
 
 
 def build_library(root: Path, pack_md: Path | None, out: Path) -> dict:
@@ -42,7 +70,7 @@ def build_library(root: Path, pack_md: Path | None, out: Path) -> dict:
             continue
         layouts = []
         for lay, _ in Counter(d["layout"] for d in ds).most_common():
-            clean = scrub(lay, names)[0].strip()
+            clean = _scrub(lay, names).strip()
             if clean and clean not in layouts:
                 layouts.append(clean)
         recipe = recipe_for(pack_text, typ)
@@ -52,11 +80,12 @@ def build_library(root: Path, pack_md: Path | None, out: Path) -> dict:
             "footnote_share": sum(d["footnotes"] for d in ds) / len(ds),
             "action_title_share": sum(d["title_is_action_title"] for d in ds) / len(ds),
             "median_words": statistics.median(len(d["text"].split()) for d in ds),
-            "layouts": layouts[:3], "recipe": scrub(recipe, names)[0] if recipe else None,
+            "layouts": layouts[:3], "recipe": _scrub(recipe, names) if recipe else None,
             "source": "public board books"})
     lib = {"built": date.today().isoformat(), "pack": Path(pack_md).name if pack_md else None, "entries": entries}
     blob = json.dumps(lib, indent=1)
-    if _rx(names).search(re.sub(r"\s+", " ", blob)):
+    rx = _rx(names)
+    if any(rx.search(re.sub(r"\s+", " ", v)) for v in _strings(lib)):
         raise ValueError("bank name survived scrubbing")
     Path(out).parent.mkdir(parents=True, exist_ok=True)
     atomic_write(Path(out), blob.encode())
