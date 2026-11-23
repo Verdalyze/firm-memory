@@ -78,3 +78,15 @@ Claude Desktop (`claude_desktop_config.json`; `"command"` may need the full path
     {"mcpServers": {"firm-memory": {"command": "uv", "args": ["--directory", "/path/to/firm-memory", "run", "firm-memory", "serve", "--firm", "NAME", "--library", "/path/to/library.json"]}}}
 
 - Tools: `house_standard`, `rules`, `exemplars`, `visual_types`, `visual_type`. A new approval is served on the next call, with no restart. `--library` is optional; without it the visual tools say none is configured.
+
+## Step 7: sync from SharePoint (optional)
+Mirror every saved version of the decks in a SharePoint folder, then learn from them. The connector is read-only, and tokens live in memory only.
+
+1. In Microsoft Entra ID, register an app: single tenant, no client secret. Under Authentication, set "Allow public client flows" to Yes.
+2. Under API permissions add the delegated Microsoft Graph permissions `Files.Read.All` and `Sites.Read.All` (plus `offline_access`). Grant admin consent if your tenant requires it.
+3. Run the command, open the URL it prints on stderr and enter the code:
+
+       uv run firm-memory graph sync --firm NAME --tenant TENANT_ID --client-id APP_CLIENT_ID --site HOST.sharepoint.com:/sites/SITE --folder "Path/To/Matters" [--store DIR] [--ingest]
+
+- Each first-level subfolder is a matter; files go to `<store>/graph/` with a `manifest.jsonl` of SharePoint authors and dates, which `ingest` prefers over the file's own properties. A re-run downloads only new versions.
+- `--tenant` and `--client-id` may come from env `FIRM_MEMORY_TENANT` and `FIRM_MEMORY_CLIENT_ID`. The store defaults to `~/.firm-memory/NAME` and must be outside this repo. Output is counts only.
