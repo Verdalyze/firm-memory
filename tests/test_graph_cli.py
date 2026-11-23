@@ -20,7 +20,7 @@ def fake(monkeypatch):
 def test_graph_sync_prints_counts_only(fake, tmp_path, capsys):
     cli.main(ARGS + ["--store", str(tmp_path)])
     out = capsys.readouterr().out
-    assert fake[0][2] == "Files.Read.All Sites.Read.All offline_access"
+    assert fake[0][2] == "Files.Read.All Sites.Read.All"
     assert "versions" in out and "downloaded" in out
     for leak in ("Oak", "Deck", "Ann", "Cy", "tok"):
         assert leak not in out
@@ -46,3 +46,14 @@ def test_graph_sync_env_fallback(fake, tmp_path, monkeypatch):
     a = [x for x in ARGS if x not in ("T", "C", "--tenant", "--client-id")]
     cli.main(a + ["--store", str(tmp_path)])
     assert fake[0][:2] == ("ET", "EC")
+
+
+def test_graph_sync_failure_prints_type_only(monkeypatch, tmp_path):
+    class Boom:
+        def get_json(self, url):
+            raise FileNotFoundError(2, "no such", "/secret/Client Matters")
+    monkeypatch.setattr(graph, "device_login", lambda *a, **k: "tok")
+    monkeypatch.setattr(graph, "Graph", lambda token, **k: Boom())
+    with pytest.raises(SystemExit) as e:
+        cli.main(ARGS[:-1] + ["Client Matters", "--store", str(tmp_path)])
+    assert e.value.code == "error: FileNotFoundError"
