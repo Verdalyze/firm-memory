@@ -24,13 +24,13 @@ def _jsonl(rows) -> bytes:
 
 
 def ingest(folder: Path, firm: str, store: Path | None = None, roles: dict | None = None,
-           now: date | None = None) -> dict:
+           now: date | None = None, manifest: Path | None = None) -> dict:
     folder = Path(folder)
     store = _check_store(store or Path.home() / ".firm-memory" / firm)
     by_matter: dict[str, list] = defaultdict(list)
     errors, files = [], 0
-    mf = folder / "manifest.jsonl"  # written by `graph sync`: SharePoint authors/dates beat file core properties
-    mrows = {r["path"]: r for r in map(json.loads, mf.read_text().splitlines())} if mf.is_file() else {}
+    mf = Path(manifest) if manifest else None  # written by `graph sync`: SharePoint authors/dates beat file core properties
+    mrows = {r["path"]: r for r in map(json.loads, mf.read_text().splitlines())} if mf and mf.is_file() else {}
     for f in sorted(folder.glob("**/*.pptx")):
         if f.name.startswith("~$"):
             continue
