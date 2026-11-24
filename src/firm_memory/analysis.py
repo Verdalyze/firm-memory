@@ -73,3 +73,32 @@ def judge_checks(rows: dict) -> dict:
     real = [r["ai_real"] for r in rows.values() if "ai_real" in r]
     return {"tasks": len(rows), "position_consistency": sum(cons) / len(cons) if cons else math.nan,
             "p_ai_auc": auc(cand, real)}
+
+
+def _ranks(v: list[float]) -> list[float]:
+    order = sorted(range(len(v)), key=v.__getitem__)
+    r = [0.0] * len(v)
+    i = 0
+    while i < len(v):
+        j = i
+        while j + 1 < len(v) and v[order[j + 1]] == v[order[i]]:
+            j += 1
+        for k in range(i, j + 1):
+            r[order[k]] = (i + j) / 2 + 1
+        i = j + 1
+    return r
+
+
+def spearman(x: list[float], y: list[float]) -> float:
+    """Spearman rank correlation (Pearson on average ranks)."""
+    rx, ry = _ranks(x), _ranks(y)
+    mx, my = sum(rx) / len(rx), sum(ry) / len(ry)
+    cov = sum((a - mx) * (b - my) for a, b in zip(rx, ry))
+    sx, sy = math.sqrt(sum((a - mx) ** 2 for a in rx)), math.sqrt(sum((b - my) ** 2 for b in ry))
+    return cov / (sx * sy) if sx and sy else math.nan
+
+
+def power(diffs: list[float], n: int, alpha: float = 0.05, sims: int = 2000, seed: int = 0) -> float:
+    """Share of n-task resamples of the observed per-task differences where the sign test rejects at alpha."""
+    rng = random.Random(seed)
+    return sum(sign_test(rng.choices(diffs, k=n)) < alpha for _ in range(sims)) / sims

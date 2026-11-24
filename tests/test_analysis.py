@@ -44,3 +44,12 @@ def test_paired_difference():
 def test_auc():
     assert auc([0.9, 0.8], [0.1, 0.2]) == 1.0
     assert auc([0.5], [0.5]) == 0.5
+
+
+def test_spearman_and_power():
+    from firm_memory.analysis import power, spearman
+    assert abs(spearman([1, 2, 3, 4], [10, 20, 30, 40]) - 1) < 1e-9
+    assert abs(spearman([1, 2, 3, 4], [4, 3, 2, 1]) + 1) < 1e-9
+    assert abs(spearman([1, 2, 2, 3], [1, 2, 3, 4]) - 0.9487) < 1e-3  # ties use average ranks
+    assert power([-0.2] * 20, 10) == 1.0  # every resample is 10/10 down → p = 0.002
+    assert power([0.1, -0.1], 10) < 0.2
