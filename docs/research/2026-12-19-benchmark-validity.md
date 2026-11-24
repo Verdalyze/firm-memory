@@ -42,3 +42,39 @@ E2's corruption also made slides internally inconsistent: one figure got differe
 - Prediction and decision:
   - If the pair score drops by at least 0.5 versus the original no-pack run, the judge reacts even to coherent errors. This is probably through bar/label mismatch, since it has no access to the facts.
   - If the drop is below 0.5, the pair judge cannot detect factual error. Correctness then rests solely on the content rubric, which sees the facts. The report must state that the pair score measures presentation and coherence, not accuracy.
+
+## Results (appended 2026-12-19; nothing above was edited)
+Analyses: `firm_memory.analysis` (paired per-task differences, 95% bootstrap CI over tasks, exact sign test). Judge: Opus. Generator: Sonnet. Original task set: 12 tasks, 2 deals, 5 banks.
+
+### H1: noise floor. Result: the v3 effect is within noise.
+- E1 replicate no-pack run (11 tasks; 1 generation failure) against the original no-pack run: p_ai(candidate) −0.060, CI [−0.115, −0.007], sign p = 0.34.
+- |−0.060| ≥ 0.058, so by the pre-registered rule **the v3 effect (−0.117) is indistinguishable from run-to-run noise.**
+- Pack v3 against the replicate: −0.067, CI [−0.207, 0.06].
+- Method finding: two identical configurations give a difference whose task-bootstrap CI excludes 0. **Bootstrapping over tasks understates the uncertainty**, because each run adds its own sampling variance. Pack claims therefore need several runs per condition, with run treated as a unit of variance.
+
+### H2: pair-judge validity (incoherent corruption). Result: valid.
+E2 corrupted the figures of the no-pack candidates.
+- Pair score: −1.50, CI [−2.0, −1.0], 0 up / 9 down. The candidate lost to the real slide on all 12 tasks; the original had won 9.
+- Content rubric: −0.446, CI [−0.52, −0.38], 12/12 down.
+- Both drops pass their thresholds (0.5 and 0.2). **The judges react to wrong figures.**
+- Unexpected: p_ai rose by 0.34 on 12 of 12 tasks. **The "looks AI-made" score is not pure style**: it also reacts to errors and incoherence. This must be stated wherever p_ai is reported.
+- Caveat that motivated Addendum A: the corruption was incoherent. H2b tests coherent errors.
+
+### H3: flaws track density. Result: supported.
+- Spearman ρ between words and judged flaws = 0.52 over 48 slides; 0.57 for candidates only and 0.51 for real slides only. This is above the 0.4 threshold.
+- The pack makes slides denser: v3 +58 words, CI [35, 81], 11/1; v4 +76 words, CI [47, 107].
+- Normalised flaws per 100 words:
+  - **v3: +0.24, CI [−0.03, 0.52], 7/5. Its extra flaws are explained by density.**
+  - **v4: +0.40, CI [0.22, 0.61], 12/0. v4 is worse even per word, so v4 is rejected.**
+- Rule applied: flaws are reported raw and per 100 words from now on.
+
+### H4: power. Result: the sign test is the wrong primary test.
+- Resampling the observed v3 per-task differences gives sign-test power of 0.06 at n = 12, 0.23 at n = 48 and 0.49 at n = 100.
+- The effect is concentrated: 4 tasks drop by at least 0.3 and the rest sit near 0. A sign test throws that magnitude away.
+- Exploratory, not pre-registered: power with "bootstrap CI excludes 0" is 0.48 at n = 12, 0.82 at n = 24 and 0.98 at n = 48. It ignores run variance (see H1), so it is optimistic.
+
+### Conclusions so far
+1. The Opus judges are reliable: position consistency ≥ 0.91, and p_ai separates real from AI slides with AUC 0.93–1.00. They are sensitive to figure errors.
+2. **No pack effect has been shown.** The earlier headline "pack lowers looks-AI 0.59 → 0.48" is withdrawn: it is within run noise.
+3. Pack v4 is worse than no pack on flaws per word. It is rejected.
+4. A confirmatory experiment needs at least 24 tasks, several runs per condition, and run-level analysis. It is pre-registered separately.
