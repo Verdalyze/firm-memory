@@ -99,3 +99,13 @@ The pack removes the habits it names. The dominant remaining tell is the renderi
 - Decision:
   - If both hold, the benchmark's HTML medium inflates p_ai. The benchmark should render with Office-like defaults, or better, generate .pptx, before pack effects on p_ai are judged.
   - If neither holds, the "medium" tells are a rationalisation rather than a cause, and p_ai is driven by something else.
+
+### H2b: coherent wrong figures. Result: supported.
+E2b corrupted figures consistently: one new value per distinct figure.
+- Pair score: −1.50, CI [−2.0, −1.0]. The candidate lost on 12 of 12 tasks.
+- Content rubric: −0.465, CI [−0.53, −0.40], 12/12 down.
+- p_ai: +0.33, 12/12 up.
+
+The effect is the same size as with incoherent corruption, so the drop of at least 0.5 holds.
+
+**Mechanism, found by reading the prompts rather than from data:** the pair judge sees the candidate next to the real slide, so it can check figures against the answer key. The content rubric is written from the proxy facts. Both scores therefore measure correctness *relative to the reference*. E2b does not show that the judge would catch a wrong figure with no reference. That is irrelevant to the benchmark, where a reference is always present, but it matters for any reference-free use, such as checking a firm's own drafts. **Rule:** do not use the AI-look or pair judges as standalone fact-checkers.
