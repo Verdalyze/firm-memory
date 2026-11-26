@@ -109,3 +109,21 @@ E2b corrupted figures consistently: one new value per distinct figure.
 The effect is the same size as with incoherent corruption, so the drop of at least 0.5 holds.
 
 **Mechanism, found by reading the prompts rather than from data:** the pair judge sees the candidate next to the real slide, so it can check figures against the answer key. The content rubric is written from the proxy facts. Both scores therefore measure correctness *relative to the reference*. E2b does not show that the judge would catch a wrong figure with no reference. That is irrelevant to the benchmark, where a reference is always present, but it matters for any reference-free use, such as checking a firm's own drafts. **Rule:** do not use the AI-look or pair judges as standalone fact-checkers.
+
+## Addendum C: confirmatory experiment C1 (pre-registered 2026-12-19, before any C1 run)
+H1 and H4 showed that the 12-task result cannot support any pack claim. C1 is designed from those findings.
+
+- **Tasks:** 30 approved tasks, 8 deals and 9 banks: the 12 originals plus 18 new tasks from the 6 deals of 2025. Train/test separation was checked: pack v3 was trained on 6 companies, none of which is among the 8 test companies.
+- **Conditions:** no pack against pack v3. v4 is excluded because it was rejected under H3. Generator Sonnet, judge Opus.
+- **Replication:** 2 fresh runs per condition. Earlier runs are not reused.
+- **Unit and test:**
+  - each task's score is the mean over its 2 runs per condition;
+  - the effect is the mean over tasks of (v3 − no pack);
+  - the 95% CI comes from a two-level bootstrap: resample tasks, then resample runs within each task;
+  - the sign test is reported as secondary.
+- **Primary metric:** p_ai(candidate), predicted to go down.
+- **Guard metrics:** content, which must not fall by more than 0.05 (two-level CI lower bound above −0.05), and flaws per 100 words, which must not rise (CI upper bound below +0.3). The guards exist because H2 showed that p_ai also responds to errors: a lower p_ai is worth nothing if correctness falls.
+- **Decision:**
+  - The pack's "looks less AI-made" effect is **confirmed** only if the primary CI excludes 0 and both guards hold.
+  - If the CI includes 0, the claim is **dropped** from the README and the pack is described as a style guide with no measured effect.
+  - Results are reported separately for the 12 original and 18 new tasks, as exploratory, to check transfer to unseen deals.
