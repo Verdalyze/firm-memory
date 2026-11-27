@@ -127,3 +127,5 @@ H1 and H4 showed that the 12-task result cannot support any pack claim. C1 is de
   - The pack's "looks less AI-made" effect is **confirmed** only if the primary CI excludes 0 and both guards hold.
   - If the CI includes 0, the claim is **dropped** from the README and the pack is described as a style guide with no measured effect.
   - Results are reported separately for the 12 original and 18 new tasks, as exploratory, to check transfer to unseen deals.
+
+**Amendment C.1 (before any C1 data existed):** Addendum C said runs would be resampled "within each task". The unit test of that procedure (`test_hier_paired_widens_with_run_noise`) showed it averages run noise away. A run's noise is shared by all tasks in that run, which is the same underestimate H1 found. C1 therefore resamples runs once per bootstrap replicate, shared across tasks (runs crossed with tasks), and then resamples tasks. Nothing else changes.
