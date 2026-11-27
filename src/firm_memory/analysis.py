@@ -102,3 +102,21 @@ def power(diffs: list[float], n: int, alpha: float = 0.05, sims: int = 2000, see
     """Share of n-task resamples of the observed per-task differences where the sign test rejects at alpha."""
     rng = random.Random(seed)
     return sum(sign_test(rng.choices(diffs, k=n)) < alpha for _ in range(sims)) / sims
+
+
+def hier_paired(a_runs: list[dict], b_runs: list[dict], metric: str, n: int = 4000, seed: int = 0) -> dict:
+    """Effect of B over A with several runs per condition: per task, mean over runs. The CI resamples runs
+    (once per replicate: a run's noise hits every task together) and tasks, so run noise widens it (docs/research, H1)."""
+    tasks = sorted(set.intersection(*({t for t, r in run.items() if metric in r} for run in a_runs + b_runs)))
+    va = {t: [run[t][metric] for run in a_runs] for t in tasks}
+    vb = {t: [run[t][metric] for run in b_runs] for t in tasks}
+    mean = lambda v: sum(v) / len(v)
+    point = mean([mean(vb[t]) - mean(va[t]) for t in tasks]) if tasks else math.nan
+    rng, stats = random.Random(seed), []
+    for _ in range(n if tasks else 0):
+        ra, rb = rng.choices(range(len(a_runs)), k=len(a_runs)), rng.choices(range(len(b_runs)), k=len(b_runs))
+        ts = rng.choices(tasks, k=len(tasks))
+        stats.append(mean([mean([vb[t][i] for i in rb]) - mean([va[t][i] for i in ra]) for t in ts]))
+    stats.sort()
+    ci = (stats[int(0.025 * n)], stats[int(0.975 * n) - 1]) if stats else (math.nan, math.nan)
+    return {"n": len(tasks), "mean_diff": point, "ci": ci}
