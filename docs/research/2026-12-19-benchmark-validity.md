@@ -139,3 +139,8 @@ E4 restyled the v3 candidates to PowerPoint defaults with the content unchanged,
 **Conclusion:** neither prediction holds. Swapping font and styling is not what makes the judge see AI. By the pre-registered rule, the "HTML/template" tells are better read as a rationalisation than as the cause.
 
 **Limit:** E4 changed styling only. Layout geometry (grid alignment, spacing, element sizes) stayed HTML-made. A native .pptx render is untested. The claim rejected is only "styling drives p_ai", not "the medium drives p_ai".
+
+**Execution note C1 (before any v3 result existed):**
+- The first C1 batch generated and judged both no-pack runs: `sonnet-nopack-20261219231317` and `…232801`. Both judges were healthy: position consistency 0.93 and 0.97, p_ai AUC 0.99 and 1.00.
+- The two v3 runs never started: zsh passed `--pack xbank-v3` as one argument.
+- The v3 arm was relaunched straight away. The consequence is that the arms ran one after the other instead of interleaved. Same model, same day, same judge; a time-of-run effect cannot be ruled out, and it is noted as a limit.
