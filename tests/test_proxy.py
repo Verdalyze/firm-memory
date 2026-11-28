@@ -181,4 +181,4 @@ def test_13e3_amendment_primary_doc_when_no_exhibit(tmp_path):
 
 def test_def14a_fallback_takes_earliest_after_deal_not_later_annual_proxy():
     sub = _subs([("DEF 14A", "2026-12-10", "merger", "m.htm"), ("DEF 14A", "2027-04-20", "annual", "a.htm")])
-    assert proxy.pick_proxy(sub, "2026-12-01") == ("merger", "m.htm")
+    assert pick_proxy(json.loads(sub), "2026-12-01") == ("merger", "m.htm")
