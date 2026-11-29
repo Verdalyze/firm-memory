@@ -64,3 +64,9 @@ def test_hier_paired_widens_with_run_noise():
     q, n = hier_paired(a, b_quiet, "m"), hier_paired(a, b_noisy, "m")
     assert q["n"] == 20 and abs(q["mean_diff"] + 0.1) < 1e-9 and q["ci"][1] < 0
     assert abs(n["mean_diff"] + 0.1) < 1e-9 and n["ci"][0] < -0.2 and n["ci"][1] > 0  # run noise is not hidden
+
+
+def test_per_task_flaws_per_100_words(tmp_path):
+    _write(tmp_path, "r", [_j("t1", "flaws", {"flaws": [{}, {}, {}]}, subject="candidate")])
+    (tmp_path / "bench/runs/r/t1.html").write_text("<style>a{b:1}</style><p>" + "w " * 60 + "</p>")
+    assert per_task(tmp_path, "r")["t1"]["flaws_per100"] == 5.0

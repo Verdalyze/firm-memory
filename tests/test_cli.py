@@ -56,3 +56,17 @@ def test_judge_without_runs_exits_1(tmp_path, capsys):
         cli.main(["judge", "--root", str(tmp_path)])
     assert e.value.code == 1
     assert "no runs yet" in capsys.readouterr().out
+
+
+def test_bench_compare_and_perturb(monkeypatch, tmp_path, capsys):
+    from firm_memory import analysis, perturb
+    rows = {"r1": 0.5, "r2": 0.5, "r3": 0.4, "r4": 0.4}
+    monkeypatch.setattr(analysis, "per_task", lambda root, run, judge="opus": {f"t{i}": {"ai_candidate": rows[run]} for i in range(5)})
+    calls = []
+    monkeypatch.setattr(perturb, "perturb_run", lambda root, run, kind="figures", seed=0: calls.append((run, kind, seed)) or f"{run}-{kind}")
+    r = ["--root", str(tmp_path)]
+    cli.main(["bench", "compare", "--a", "r1", "r2", "--b", "r3", "r4", "--metrics", "ai_candidate", *r])
+    cli.main(["bench", "perturb", "r1", "--kind", "office-css", *r])
+    out = capsys.readouterr().out
+    assert "ai_candidate" in out and "n=5" in out and "-0.100" in out and "r1-office-css" in out
+    assert calls == [("r1", "office-css", 0)]
