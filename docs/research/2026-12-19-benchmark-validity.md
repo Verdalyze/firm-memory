@@ -144,3 +144,14 @@ E4 restyled the v3 candidates to PowerPoint defaults with the content unchanged,
 - The first C1 batch generated and judged both no-pack runs: `sonnet-nopack-20261219231317` and `…232801`. Both judges were healthy: position consistency 0.93 and 0.97, p_ai AUC 0.99 and 1.00.
 - The two v3 runs never started: zsh passed `--pack xbank-v3` as one argument.
 - The v3 arm was relaunched straight away. The consequence is that the arms ran one after the other instead of interleaved. Same model, same day, same judge; a time-of-run effect cannot be ruled out, and it is noted as a limit.
+
+**A/A check at 30 tasks (C1 no-pack run 1 against run 2; a null comparison, not a hypothesis test):** `firm-memory bench compare --a sonnet-nopack-20261219231317 --b sonnet-nopack-20261219232801`
+
+| Metric | Difference | CI |
+|---|---|---|
+| p_ai | +0.042 | [−0.011, +0.094] |
+| Content | −0.003 | [−0.030, +0.024] |
+| Flaws per 100 words | +0.02 | [−0.15, +0.20] |
+| Pair | −0.03 | [−0.23, +0.17] |
+
+All four intervals include 0. The 12-task replicate's p_ai CI had excluded 0 (H1), so the larger task set behaves as expected under the null. Run noise on p_ai is still about 0.04, which is why C1 keeps 2 runs per arm.
