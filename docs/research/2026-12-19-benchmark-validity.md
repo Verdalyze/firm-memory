@@ -155,3 +155,15 @@ E4 restyled the v3 candidates to PowerPoint defaults with the content unchanged,
 | Pair | −0.03 | [−0.23, +0.17] |
 
 All four intervals include 0. The 12-task replicate's p_ai CI had excluded 0 (H1), so the larger task set behaves as expected under the null. Run noise on p_ai is still about 0.04, which is why C1 keeps 2 runs per arm.
+
+## Addendum D (pre-registered 2026-12-19, before E5)
+**H7: Judge noise is at least half of the run-to-run noise on p_ai(candidate).**
+- **E5:** re-judge C1 no-pack run 1 with identical HTML (`firm-memory bench perturb sonnet-nopack-20261219231317 --kind rejudge`), with a fresh Opus pass.
+- **Estimator:** per-task mean squared difference (MSD).
+  - MSD between original and rejudge = 2σ²_judge.
+  - MSD between C1 no-pack run 1 and run 2 = 2(σ²_gen + σ²_judge).
+  - Judge share = MSD_rejudge / MSD_runs, over the 30 tasks, with a 95% bootstrap CI over tasks.
+- **Decision:**
+  - If the share is at least 0.5, further experiments average 2 or more judge passes per slide. This is cheaper than regenerating.
+  - If it is below 0.5, generation noise dominates, and the number of runs per condition is what must grow.
+- Also reported, with no prediction: the same share for content and for the pair score.
