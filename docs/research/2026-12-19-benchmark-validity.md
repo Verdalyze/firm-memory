@@ -176,3 +176,26 @@ All four intervals include 0. The 12-task replicate's p_ai CI had excluded 0 (H1
   - If the mean real-slide content is at least 0.8, the rubric is valid as a ceiling.
   - If it is below 0.8, the rubric rewards inclusion beyond house practice. Content is then reported only as candidate minus real on the same task, and a pack's content gain is not counted as a quality gain unless it comes without a density increase.
 - Also reported, exploratory: per-task Spearman ρ between real-slide word count and real-slide content.
+
+### H8: real slides meet at least 0.8 of their rubric. Result: rejected.
+E6 scored the 30 real slides with the unchanged content prompt and Opus.
+- Mean real-slide content: **0.62**, CI [0.55, 0.70]. 21 of 30 real slides fall below 0.8; the lowest scores 0.29.
+- Original 12 tasks: 0.76. New 18 tasks: 0.53. The new rubrics are stricter still.
+- Spearman ρ between real-slide words and content: 0.24.
+- C1 no-pack candidates against the real slide on the same task: +0.026, CI [−0.07, 0.13]. The AI candidates "match" the banker on content.
+
+**Why:** the items real slides miss ask for material the bank put on other slides of the deck, or left in the proxy prose:
+- implied per-share values next to a comps table;
+- the rationale for a selected range;
+- data sources and as-of dates;
+- DCF assumptions on a football field.
+
+The rubric was written from the whole proxy section, so it measures **coverage of the proxy section, not the quality of this slide**. It rewards cramming, exactly the density effect seen in H3.
+
+**Decision (pre-registered rule):**
+- content is reported only relative to the real slide on the same task;
+- a pack's content gain does not count as a quality gain unless density does not rise.
+
+**Fix, decided after seeing the data and labelled as such: calibrated content.** A candidate is scored only on the rubric items its real slide meets. This anchors the rubric in house practice. Raw content stays reported for continuity.
+
+**C1:** its pre-registered content guard is applied as written. Calibrated content is reported next to it as exploratory.
