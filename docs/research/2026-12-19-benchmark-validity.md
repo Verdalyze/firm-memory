@@ -167,3 +167,12 @@ All four intervals include 0. The 12-task replicate's p_ai CI had excluded 0 (H1
   - If the share is at least 0.5, further experiments average 2 or more judge passes per slide. This is cheaper than regenerating.
   - If it is below 0.5, generation noise dominates, and the number of runs per condition is what must grow.
 - Also reported, with no prediction: the same share for content and for the pair score.
+
+## Addendum E (pre-registered 2026-12-19, before E6)
+**H8: The content rubric measures what bankers show. Real slides meet at least 0.8 of their own rubric.**
+- Motivation: the packs make slides denser (H3), and content rose with them. A rubric written from the full proxy facts could reward cramming in figures the real slide leaves out.
+- **E6:** score every real slide of the 30 tasks with the unchanged content prompt and judge (Opus), using `scripts/real_content.py`.
+- **Decision:**
+  - If the mean real-slide content is at least 0.8, the rubric is valid as a ceiling.
+  - If it is below 0.8, the rubric rewards inclusion beyond house practice. Content is then reported only as candidate minus real on the same task, and a pack's content gain is not counted as a quality gain unless it comes without a density increase.
+- Also reported, exploratory: per-task Spearman ρ between real-slide word count and real-slide content.
