@@ -124,7 +124,7 @@ def main(argv: list[str] | None = None) -> None:
     bc = b.add_parser("compare", help="effect of runs B over runs A (two-level bootstrap, docs/research)")
     bc.add_argument("--a", nargs="+", required=True)
     bc.add_argument("--b", nargs="+", required=True)
-    bc.add_argument("--metrics", default="ai_candidate,content,flaws_per100,pair")
+    bc.add_argument("--metrics", default="ai_candidate,content,content_cal,flaws_per100,pair")
     bc.add_argument("--judge", default="opus")
     bpt = b.add_parser("perturb", help="make a control run from a run (figures, figures-consistent, office-css)")
     bpt.add_argument("run")
@@ -247,6 +247,10 @@ def main(argv: list[str] | None = None) -> None:
             from . import analysis
             ra = [analysis.per_task(a.root, r, a.judge) for r in a.a]
             rb = [analysis.per_task(a.root, r, a.judge) for r in a.b]
+            if "content_cal" in a.metrics:  # needs scripts/real_content.py output (docs/research H8)
+                real = analysis.real_met(a.root)
+                ra = [analysis.calibrated(x, a.root, r, real, a.judge) for x, r in zip(ra, a.a)]
+                rb = [analysis.calibrated(x, a.root, r, real, a.judge) for x, r in zip(rb, a.b)]
             for m in a.metrics.split(","):
                 h = analysis.hier_paired(ra, rb, m)
                 print(f"{m}: n={h['n']} diff={h['mean_diff']:+.3f} CI [{h['ci'][0]:+.3f}, {h['ci'][1]:+.3f}]")
