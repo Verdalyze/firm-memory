@@ -286,3 +286,16 @@ E7 judged 425 rubric items, each alone, for the 30 candidates of C1 no-pack run 
 | Single call vs its own rejudge (E5), the test-retest baseline | 0.96 |
 
 **Decision (pre-registered):** the single-call rubric stays. The format moves individual verdicts slightly more than re-asking does, but not the score. PresentBench's gain from per-item calls does not replicate here at the score level. Our rubrics have about 14 items against their 54, which plausibly explains why: a lighter load per call.
+
+## Addendum H: human validation protocol (pre-registered 2026-12-20; needs a human rater, not yet run)
+**Why this is now the most important open test:** the Opus pair judge prefers the AI candidate over the bank's own slide on **25 of 30** tasks (C1 no-pack run 1; 3 losses, 2 ties). Its test-retest agreement on the pair verdict is 0.90 (E5). A judge that consistently prefers AI slides to the banker's real slides is either right or biased, for example toward clean HTML layouts or toward its own model family (G2). The data so far cannot tell which.
+
+**Protocol:**
+- `uv run firm-memory judge --run sonnet-nopack-20261219231317`. The rater sees 30 pairs (A/B order randomised, no labels) and 60 single slides (AI-likelihood 0–100). That is about 45 minutes.
+- Rater: someone who has built or reviewed sell-side or M&A decks. Their name is entered only as a rater id, which stays in the git-ignored corpus.
+- Analysis: `firm-memory report` (agreement), plus AUC of the human p_ai on candidate against real.
+
+**Hypotheses:**
+- **HV1:** human–judge agreement on the pair verdict is at least 0.70. Below that, the pair score is not a proxy for expert preference and is demoted to exploratory.
+- **HV2:** the human prefers the candidate on at most 50% of pairs, i.e. the judge's 83% preference is too high. If HV2 holds, the judge has a pro-AI bias, and every pair result above is read as "judge preference", not quality.
+- **HV3:** the human AUC on p_ai is at least 0.70. Below that, humans cannot tell these candidates from real slides, and the "looks AI-made" score measures something experts do not see. It is then reported as a judge-side metric only.
