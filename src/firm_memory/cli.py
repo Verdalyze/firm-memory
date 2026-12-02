@@ -121,6 +121,15 @@ def main(argv: list[str] | None = None) -> None:
     bj = b.add_parser("judge", help="score a run with the automatic judge")
     bj.add_argument("run")
     bj.add_argument("--judge", default="sonnet")
+    bc = b.add_parser("compare", help="effect of runs B over runs A (two-level bootstrap, docs/research)")
+    bc.add_argument("--a", nargs="+", required=True)
+    bc.add_argument("--b", nargs="+", required=True)
+    bc.add_argument("--metrics", default="ai_candidate,content,content_cal,flaws_per100,pair")
+    bc.add_argument("--judge", default="opus")
+    bpt = b.add_parser("perturb", help="make a control run from a run (figures, figures-consistent, office-css)")
+    bpt.add_argument("run")
+    bpt.add_argument("--kind", default="figures", choices=["figures", "figures-consistent", "office-css", "rejudge"])
+    bpt.add_argument("--seed", type=int, default=0)
     pk = sub.add_parser("pack", help="build the benchmark pack").add_subparsers(dest="pack_cmd", required=True)
     pb = pk.add_parser("build", help="learn a house standard from the read slides")
     pb.add_argument("--name", required=True)
@@ -129,7 +138,7 @@ def main(argv: list[str] | None = None) -> None:
     jp = sub.add_parser("judge", help="serve the blind human judging page")
     jp.add_argument("--run", default=None, help="default: newest run")
     jp.add_argument("--port", type=int, default=8765)
-    for s in (px, tn, ta, br, bj, rp, jp, pb):
+    for s in (px, tn, ta, br, bj, bc, bpt, rp, jp, pb):
         s.add_argument("--root", type=Path, default=Path("corpus"))
     ig = sub.add_parser("ingest", help="learn from a local folder of .pptx deliverables (local only)")
     ig.add_argument("folder", type=Path)
@@ -234,6 +243,20 @@ def main(argv: list[str] | None = None) -> None:
     elif a.cmd == "bench":
         if a.bench_cmd == "run":
             print(generate.run_bench(a.root, a.model, a.pack, a.limit))
+        elif a.bench_cmd == "compare":
+            from . import analysis
+            ra = [analysis.per_task(a.root, r, a.judge) for r in a.a]
+            rb = [analysis.per_task(a.root, r, a.judge) for r in a.b]
+            if "content_cal" in a.metrics:  # needs scripts/real_content.py output (docs/research H8)
+                real = analysis.real_met(a.root)
+                ra = [analysis.calibrated(x, a.root, r, real, a.judge) for x, r in zip(ra, a.a)]
+                rb = [analysis.calibrated(x, a.root, r, real, a.judge) for x, r in zip(rb, a.b)]
+            for m in a.metrics.split(","):
+                h = analysis.hier_paired(ra, rb, m)
+                print(f"{m}: n={h['n']} diff={h['mean_diff']:+.3f} CI [{h['ci'][0]:+.3f}, {h['ci'][1]:+.3f}]")
+        elif a.bench_cmd == "perturb":
+            from . import perturb
+            print(perturb.perturb_run(a.root, a.run, kind=a.kind, seed=a.seed))
         else:
             print(f"{judge.judge_run(a.root, a.run, a.judge)} judgements written")
     elif a.cmd == "pack":

@@ -121,3 +121,21 @@ def test_agreement_keeps_last_duplicate_human_line(tmp_path):
     h = lambda v: {"rater": "a", "run": run, "task": "t1", "kind": "pair", "order": "CR", "result": {"verdict": v}, "at": "x"}
     _jl(tmp_path / "bench" / "human.jsonl", [h("worse"), h("better")])  # re-answered after a reload
     assert report.agreement(tmp_path)["judge_vs_human"]["j|a"] == {"agreement": 1.0, "n": 1}
+
+
+def test_perturbed_runs_not_pooled_and_flaws_per_100_words(tmp_path):
+    run, d = _mk_run(tmp_path, tasks=("t1",), approved=("t1",))
+    (d / "t1.html").write_text("<style>p{x:1}</style><p>" + "word " * 50 + "</p>")
+    fl = lambda r, n: {"run": r, "task": "t1", "kind": "flaws", "judge": "j", "order": None, "subject": "candidate",
+                       "result": {"flaws": [{"category": "c", "note": "n"}] * n}}
+    _jl(d / "judgements.jsonl", [fl(run, 2)])
+    p = tmp_path / "bench/runs/m1-nopack-1-figures"
+    p.mkdir()
+    (p / "run.json").write_text(json.dumps({"run": p.name, "model": "m1", "pack": None, "date": "d", "tasks": ["t1"],
+                                            "perturbation": "figures"}))
+    (p / "t1.html").write_text("<p>" + "word " * 50 + "</p>")
+    _jl(p / "judgements.jsonl", [fl(p.name, 6)])
+    rows = {r["variant"]: r for r in report.summarise(tmp_path)}
+    assert rows[None]["flaws_candidate"] == 2 and rows["figures"]["flaws_candidate"] == 6
+    assert rows[None]["flaws_per100_candidate"] == 4.0  # 2 flaws / 50 words
+    assert "figures" in report.format_table(list(rows.values()))

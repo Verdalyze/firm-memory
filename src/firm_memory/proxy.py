@@ -19,6 +19,12 @@ def pick_proxy(submissions: dict, after: str) -> tuple[str, str] | None:
     rows = [(d, -(PROXY_FORMS.index(f) // 2), a, p) for f, d, a, p in
             zip(r["form"], r["filingDate"], r["accessionNumber"], r["primaryDocument"])
             if f in PROXY_FORMS and d >= after]
+    if not rows:  # a plain DEF 14A (e.g. Tile Shop) only counts when no merger-proxy form exists
+        rows = [(d, 0, a, p) for f, d, a, p in zip(r["form"], r["filingDate"], r["accessionNumber"], r["primaryDocument"])
+                if f == "DEF 14A" and d >= after]
+        if rows:  # the merger proxy follows the deal; a later DEF 14A is an annual-meeting proxy
+            _, _, acc, doc = min(rows)
+            return acc, doc
     if not rows:
         return None
     _, _, acc, doc = max(rows)
@@ -59,8 +65,24 @@ def _fallback(fetch: Callable[[str], bytes], cik: str, acc: str) -> tuple[str, b
     index = fetch(f"{base}/{acc}-index.htm").decode("latin1")
     # parse_filing_index only returns (c) exhibits, so read the same rows for (a)(1)/(a)(2) here.
     rows = re.findall(r'<td scope="row"><a href="([^"]+)">[^<]*</a></td>\s*<td scope="row">([^<]*)</td>', index, re.S)
-    docs = [(f"{base}/{h.rsplit('/', 1)[-1]}", t) for h, t in rows if re.search(r"\(a\)\((1|2)\)", t)]
+    docs = [(f"{base}/{h.rsplit('/', 1)[-1]}", t) for h, t in rows if re.search(r"\(a\)\((1|2)\)", t, re.I)]
     got = [(u, fetch(u), t.strip()) for u, t in docs]
+    return max(got, key=lambda g: len(g[1])) if got else None
+
+
+def _fallback_13e3(fetch: Callable[[str], bytes], subs: dict, cik: str, acc: str, after: str) -> tuple[str, bytes, str] | None:
+    """Foreign issuers: the proxy is an (a)(1)/(a)(2) exhibit of the latest SC 13E3[/A], else the largest such primary document."""
+    r = subs["filings"]["recent"]
+    cands = sorted(((d, a, p, f) for f, d, a, p in zip(r["form"], r["filingDate"], r["accessionNumber"], r["primaryDocument"])
+                    if f.startswith("SC 13E3") and d >= after), reverse=True)
+    if acc not in [c[1] for c in cands]:
+        cands.append((after, acc, "", "SC 13E3"))
+    for _, a, _, f in cands:
+        found = _fallback(fetch, cik, a)
+        if found:
+            return found[0], found[1], f"{f} {found[2]}"
+    docs = [(f"{ARCHIVE.format(cik=cik, acc=a.replace('-', ''))}/{p}", f) for _, a, p, f in cands if p]
+    got = [(u, fetch(u), f) for u, f in docs]
     return max(got, key=lambda g: len(g[1])) if got else None
 
 
@@ -82,7 +104,7 @@ def fetch_proxy(root: Path, deals: int | None, fetch: Callable[[str], bytes]) ->
                 body = fetch(url)
                 form = next(f for f, a in zip(subs["filings"]["recent"]["form"], subs["filings"]["recent"]["accessionNumber"]) if a == pacc)
             else:
-                found = _fallback(fetch, r["cik"], acc)
+                found = _fallback_13e3(fetch, subs, r["cik"], acc, r["date"])
                 if not found:
                     continue
                 url, body, form = found

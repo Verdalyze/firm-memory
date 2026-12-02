@@ -70,12 +70,12 @@ def run_bench(root: Path, model: str, pack: Path | None, limit: int | None = Non
     if load is None:
         from .tasks import load_tasks as load  # built in parallel (Task 3)
     root = Path(root)
+    pack_text = Path(pack).read_text() if pack else None  # before mkdir: a bad path leaves no empty run
     tasks = load(root)[:limit]
     now = datetime.now()
     run = f"{model}-{pack.stem if pack else 'nopack'}-{now:%Y%m%d%H%M%S}"
     run_dir = root / "bench" / "runs" / run
     run_dir.mkdir(parents=True)
-    pack_text = Path(pack).read_text() if pack else None
     gen = gen or partial(llm.ask, model=model, tools="")
     atomic_write(run_dir / "run.json", json.dumps(
         {"run": run, "model": model, "pack": str(pack) if pack else None, "date": now.isoformat(),

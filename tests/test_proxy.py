@@ -130,3 +130,55 @@ def test_fetch_proxy_continues_after_bad_json(tmp_path, capsys):
               url: b"<p>ok</p>"})
     assert fetch_proxy(tmp_path, None, f) == 1
     assert "0000000000-26-000001" in capsys.readouterr().err
+
+
+def _subs(rows):
+    cols = list(zip(*rows))
+    return json.dumps({"filings": {"recent": dict(zip(["form", "filingDate", "accessionNumber", "primaryDocument"], cols))}}).encode()
+
+
+def test_def14a_used_when_no_merger_proxy(tmp_path):
+    seed(tmp_path, [ROW])
+    sub = _subs([("DEF 14A", "2026-12-10", "0000000001-26-000001", "def.htm")])
+    f = Fake({"https://data.sec.gov/submissions/CIK0001638833.json": sub,
+              "https://www.sec.gov/Archives/edgar/data/1638833/000000000126000001/def.htm": b"<p>merger proxy</p>"})
+    assert fetch_proxy(tmp_path, None, f) == 1
+    assert json.loads((tmp_path / "edgar" / ACC / "proxy.json").read_text())["form"] == "DEF 14A"
+
+
+def test_defm14a_beats_newer_def14a():
+    sub = _subs([("DEFM14A", "2026-12-05", "m", "m.htm"), ("DEF 14A", "2026-12-15", "d", "d.htm")])
+    assert pick_proxy(json.loads(sub), "2026-12-01") == ("m", "m.htm")
+
+
+def test_foreign_issuer_exhibit_from_latest_13e3_amendment(tmp_path):
+    seed(tmp_path, [ROW])
+    A2 = "0000000002-26-000002"
+    b2 = f"https://www.sec.gov/Archives/edgar/data/1638833/{A2.replace('-', '')}"
+    sub = _subs([("SC 13E3/A", "2026-12-12", A2, "a2.htm"), ("SC 13E3/A", "2026-12-08", "0000000001-26-000001", "a1.htm"),
+                 ("SC 13E3", "2026-12-03", ACC, "o.htm")])
+    row = '<td scope="row"><a href="/x/{}">{}</a></td>\n<td scope="row">{}</td>'
+    index = row.format("proxy.htm", "proxy.htm", "EX-99.(A)(1)").encode()
+    f = Fake({"https://data.sec.gov/submissions/CIK0001638833.json": sub,
+              f"{b2}/{A2}-index.htm": index, f"{b2}/proxy.htm": b"<p>latest proxy statement</p>"})
+    assert fetch_proxy(tmp_path, None, f) == 1
+    d = tmp_path / "edgar" / ACC
+    assert "latest proxy" in (d / "proxy.txt").read_text()
+    assert json.loads((d / "proxy.json").read_text()) == {"url": f"{b2}/proxy.htm", "form": "SC 13E3/A EX-99.(A)(1)", "accession": ACC}
+
+
+def test_13e3_amendment_primary_doc_when_no_exhibit(tmp_path):
+    seed(tmp_path, [ROW])
+    A1 = "0000000001-26-000001"
+    b1 = f"https://www.sec.gov/Archives/edgar/data/1638833/{A1.replace('-', '')}"
+    sub = _subs([("SC 13E3/A", "2026-12-08", A1, "a1.htm"), ("SC 13E3", "2026-12-03", ACC, "o.htm")])
+    f = Fake({"https://data.sec.gov/submissions/CIK0001638833.json": sub,
+              f"{b1}/{A1}-index.htm": b"", f"{BASE}/{ACC}-index.htm": b"", f"{b1}/a1.htm": b"<p>big amendment text here</p>",
+              f"{BASE}/o.htm": b"<p>x</p>"})
+    assert fetch_proxy(tmp_path, None, f) == 1
+    assert json.loads((tmp_path / "edgar" / ACC / "proxy.json").read_text())["url"] == f"{b1}/a1.htm"
+
+
+def test_def14a_fallback_takes_earliest_after_deal_not_later_annual_proxy():
+    sub = _subs([("DEF 14A", "2026-12-10", "merger", "m.htm"), ("DEF 14A", "2027-04-20", "annual", "a.htm")])
+    assert pick_proxy(json.loads(sub), "2026-12-01") == ("merger", "m.htm")

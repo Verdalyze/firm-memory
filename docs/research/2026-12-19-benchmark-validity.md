@@ -1,0 +1,288 @@
+# Research log: is the benchmark measuring what it claims?
+
+Status: **pre-registered** 2026-12-19, before experiments E1–E3 were run. The hypotheses, metrics and decision rules below were committed before any result was seen. Results are appended in a later commit, and the rules are not edited after that.
+
+## Context
+The benchmark (DESIGN.md, ADR 0005) scores a generated slide against the banker's real slide on four separate scores: pair preference, AI-look probability (p_ai), content rubric and design flaws. All four are model-judged (Opus). Before claiming that the benchmark pack improves slides, we need to know whether these judges are reliable and valid, and how much a run varies by chance.
+
+Existing data (runs on 12 tasks: no pack, pack v3, pack v4; judge Opus), analysed with `firm_memory.analysis`:
+- Pair position consistency: 1.00 / 1.00 / 0.92 (the verdict holds when A and B are swapped).
+- p_ai AUC, candidate vs real: 0.99 / 0.93 / 0.99. The judge separates AI slides from real ones almost perfectly.
+- Pack v3 vs no pack, p_ai of the candidate: −0.117, 95% bootstrap CI [−0.246, 0.002], sign test p = 0.73 (5 down, 3 up). **Not significant.**
+- Pack v4 vs no pack, flaws per candidate: +2.0, CI [1.25, 2.83], sign test p = 0.001 (11 up, 0 down). **The pack reliably adds judged flaws.**
+- Candidates beat the real banker slide in 9 of 12 pairs in every condition. That is implausible if the pair judge measures banker-grade quality.
+
+## Hypotheses and decision rules
+
+**H1: Noise floor.** Two runs with an identical configuration (Sonnet, no pack) differ on mean p_ai(candidate) by less than half the observed v3 effect.
+- Test: E1, a replicate no-pack run, judged identically. Report the paired difference with a bootstrap CI.
+- Decision: if |replicate − original| ≥ 0.058 (half of 0.117), the v3 effect is indistinguishable from run noise. Pack claims then need more tasks or multiple runs per condition.
+
+**H2: Pair-judge validity.** If the pair judge measures banker-grade quality, slides with wrong numbers should lose.
+- Test: E2. Take the no-pack candidates and corrupt every figure in the visible text, scaling each by a factor drawn from [0.6, 0.8] ∪ [1.25, 1.5] with formatting kept. Re-render and re-judge the pair and content scores against the real slide.
+- Prediction if valid: the candidate's pair score (+1 win, 0 tie, −1 loss) drops by at least 0.5 on average, and the content rubric drops by at least 0.2.
+- Decision: if the pair score drops by less than 0.5, the pair judge rewards appearance rather than correctness. It must not be reported as "banker-grade"; it will be relabelled ("visual preference") and correctness will come from the content rubric only. If content drops by less than 0.2, the rubric does not check figures and must be revised.
+
+**H3: Flaws track density.** The judged flaw count rises with the number of words on a slide.
+- Test: E3, no new runs. Spearman ρ between word count and flaw count over all judged slides (real and candidate, all three runs).
+- Decision: if ρ ≥ 0.4, raw flaw counts penalise the density bankers use. Flaws are then reported per 100 words as well as raw, and the pack's flaw increase (above) is re-assessed on the normalised score.
+
+**H4: Statistical power.** With the observed effect and spread, how many tasks does a sign test at α = 0.05 need to detect the v3 p_ai effect with 80% power?
+- Test: paired-difference simulation (bootstrap the observed per-task differences, resample n tasks, count rejections).
+- Decision: sets the task count for any future pack claim.
+
+## Not yet pre-registered (later)
+H5, ablation: does the "AI habits to avoid" section carry the p_ai effect? Run after H1 and H4 set the noise floor and sample size.
+
+## Addendum A (pre-registered 2026-12-19, after E2 and before E2b)
+E2's corruption also made slides internally inconsistent: one figure got different new values in different places, and labels no longer match their bars. The judge sees only images, not the source facts. Its rejection of corrupted slides could therefore come from incoherence rather than from wrong numbers.
+
+**H2b: The pair judge detects wrong but internally consistent figures.**
+- Test: E2b, as E2 but each distinct figure string maps to one new value everywhere it appears (`perturb_run(kind="figures-consistent")`). Bar geometry still does not move.
+- Prediction and decision:
+  - If the pair score drops by at least 0.5 versus the original no-pack run, the judge reacts even to coherent errors. This is probably through bar/label mismatch, since it has no access to the facts.
+  - If the drop is below 0.5, the pair judge cannot detect factual error. Correctness then rests solely on the content rubric, which sees the facts. The report must state that the pair score measures presentation and coherence, not accuracy.
+
+## Results (appended 2026-12-19; nothing above was edited)
+Analyses: `firm_memory.analysis` (paired per-task differences, 95% bootstrap CI over tasks, exact sign test). Judge: Opus. Generator: Sonnet. Original task set: 12 tasks, 2 deals, 5 banks.
+
+### H1: noise floor. Result: the v3 effect is within noise.
+- E1 replicate no-pack run (11 tasks; 1 generation failure) against the original no-pack run: p_ai(candidate) −0.060, CI [−0.115, −0.007], sign p = 0.34.
+- |−0.060| ≥ 0.058, so by the pre-registered rule **the v3 effect (−0.117) is indistinguishable from run-to-run noise.**
+- Pack v3 against the replicate: −0.067, CI [−0.207, 0.06].
+- Method finding: two identical configurations give a difference whose task-bootstrap CI excludes 0. **Bootstrapping over tasks understates the uncertainty**, because each run adds its own sampling variance. Pack claims therefore need several runs per condition, with run treated as a unit of variance.
+
+### H2: pair-judge validity (incoherent corruption). Result: valid.
+E2 corrupted the figures of the no-pack candidates.
+- Pair score: −1.50, CI [−2.0, −1.0], 0 up / 9 down. The candidate lost to the real slide on all 12 tasks; the original had won 9.
+- Content rubric: −0.446, CI [−0.52, −0.38], 12/12 down.
+- Both drops pass their thresholds (0.5 and 0.2). **The judges react to wrong figures.**
+- Unexpected: p_ai rose by 0.34 on 12 of 12 tasks. **The "looks AI-made" score is not pure style**: it also reacts to errors and incoherence. This must be stated wherever p_ai is reported.
+- Caveat that motivated Addendum A: the corruption was incoherent. H2b tests coherent errors.
+
+### H3: flaws track density. Result: supported.
+- Spearman ρ between words and judged flaws = 0.52 over 48 slides; 0.57 for candidates only and 0.51 for real slides only. This is above the 0.4 threshold.
+- The pack makes slides denser: v3 +58 words, CI [35, 81], 11/1; v4 +76 words, CI [47, 107].
+- Normalised flaws per 100 words:
+  - **v3: +0.24, CI [−0.03, 0.52], 7/5. Its extra flaws are explained by density.**
+  - **v4: +0.40, CI [0.22, 0.61], 12/0. v4 is worse even per word, so v4 is rejected.**
+- Rule applied: flaws are reported raw and per 100 words from now on.
+
+### H4: power. Result: the sign test is the wrong primary test.
+- Resampling the observed v3 per-task differences gives sign-test power of 0.06 at n = 12, 0.23 at n = 48 and 0.49 at n = 100.
+- The effect is concentrated: 4 tasks drop by at least 0.3 and the rest sit near 0. A sign test throws that magnitude away.
+- Exploratory, not pre-registered: power with "bootstrap CI excludes 0" is 0.48 at n = 12, 0.82 at n = 24 and 0.98 at n = 48. It ignores run variance (see H1), so it is optimistic.
+
+### Conclusions so far
+1. The Opus judges are reliable: position consistency ≥ 0.91, and p_ai separates real from AI slides with AUC 0.93–1.00. They are sensitive to figure errors.
+2. **No pack effect has been shown.** The earlier headline "pack lowers looks-AI 0.59 → 0.48" is withdrawn: it is within run noise.
+3. Pack v4 is worse than no pack on flaws per word. It is rejected.
+4. A confirmatory experiment needs at least 24 tasks, several runs per condition, and run-level analysis. It is pre-registered separately.
+
+## Addendum B (pre-registered 2026-12-19, before E4)
+**Exploratory observation (not a test):** the judge's free-text "tells", grouped by keyword (regexes in the commit), per slide:
+
+| Tell group | No pack (23 slides, 2 runs) | v3 (12) | Real (12) |
+|---|---|---|---|
+| Medium (HTML/web/uniform/template render) | 1.57 | 1.25 | 0.17 |
+| Headline / action title | 0.52 | 0 | 0 |
+| Stat strip / KPI callouts | 0.61 | 0 | 0 |
+| Self-explaining text / meta footnotes | 0.87 | 0.42 | 0 |
+
+The pack removes the habits it names. The dominant remaining tell is the rendering medium, which no style pack can address.
+
+**H6: The residual AI look is driven by the HTML render.**
+- Test: E4. Re-render the v3 candidates unchanged in content but with PowerPoint-default styling (`perturb_run(kind="office-css")`: Arial; no letter-spacing, forced caps, rounded corners, shadows or background images). Re-judge.
+- Predictions, against the v3 run:
+  - medium tells per slide drop by at least 0.5;
+  - mean p_ai(candidate) drops by at least 0.12, which is twice the run-noise floor of 0.06 from H1, because this change is deterministic and involves no regeneration.
+- Decision:
+  - If both hold, the benchmark's HTML medium inflates p_ai. The benchmark should render with Office-like defaults, or better, generate .pptx, before pack effects on p_ai are judged.
+  - If neither holds, the "medium" tells are a rationalisation rather than a cause, and p_ai is driven by something else.
+
+### H2b: coherent wrong figures. Result: supported.
+E2b corrupted figures consistently: one new value per distinct figure.
+- Pair score: −1.50, CI [−2.0, −1.0]. The candidate lost on 12 of 12 tasks.
+- Content rubric: −0.465, CI [−0.53, −0.40], 12/12 down.
+- p_ai: +0.33, 12/12 up.
+
+The effect is the same size as with incoherent corruption, so the drop of at least 0.5 holds.
+
+**Mechanism, found by reading the prompts rather than from data:** the pair judge sees the candidate next to the real slide, so it can check figures against the answer key. The content rubric is written from the proxy facts. Both scores therefore measure correctness *relative to the reference*. E2b does not show that the judge would catch a wrong figure with no reference. That is irrelevant to the benchmark, where a reference is always present, but it matters for any reference-free use, such as checking a firm's own drafts. **Rule:** do not use the AI-look or pair judges as standalone fact-checkers.
+
+## Addendum C: confirmatory experiment C1 (pre-registered 2026-12-19, before any C1 run)
+H1 and H4 showed that the 12-task result cannot support any pack claim. C1 is designed from those findings.
+
+- **Tasks:** 30 approved tasks, 8 deals and 9 banks: the 12 originals plus 18 new tasks from the 6 deals of 2025. Train/test separation was checked: pack v3 was trained on 6 companies, none of which is among the 8 test companies.
+- **Conditions:** no pack against pack v3. v4 is excluded because it was rejected under H3. Generator Sonnet, judge Opus.
+- **Replication:** 2 fresh runs per condition. Earlier runs are not reused.
+- **Unit and test:**
+  - each task's score is the mean over its 2 runs per condition;
+  - the effect is the mean over tasks of (v3 − no pack);
+  - the 95% CI comes from a two-level bootstrap: resample tasks, then resample runs within each task;
+  - the sign test is reported as secondary.
+- **Primary metric:** p_ai(candidate), predicted to go down.
+- **Guard metrics:** content, which must not fall by more than 0.05 (two-level CI lower bound above −0.05), and flaws per 100 words, which must not rise (CI upper bound below +0.3). The guards exist because H2 showed that p_ai also responds to errors: a lower p_ai is worth nothing if correctness falls.
+- **Decision:**
+  - The pack's "looks less AI-made" effect is **confirmed** only if the primary CI excludes 0 and both guards hold.
+  - If the CI includes 0, the claim is **dropped** from the README and the pack is described as a style guide with no measured effect.
+  - Results are reported separately for the 12 original and 18 new tasks, as exploratory, to check transfer to unseen deals.
+
+**Amendment C.1 (before any C1 data existed):** Addendum C said runs would be resampled "within each task". The unit test of that procedure (`test_hier_paired_widens_with_run_noise`) showed it averages run noise away. A run's noise is shared by all tasks in that run, which is the same underestimate H1 found. C1 therefore resamples runs once per bootstrap replicate, shared across tasks (runs crossed with tasks), and then resamples tasks. Nothing else changes.
+
+### H6: the residual AI look is driven by the HTML render. Result: rejected.
+E4 restyled the v3 candidates to PowerPoint defaults with the content unchanged, and compared them against the v3 run:
+- Medium tells per slide: 1.25 → 1.08. The drop is 0.17, below the predicted 0.5.
+- p_ai(candidate): −0.056, CI [−0.119, 0.001], 4 down / 3 up. The drop is below the predicted 0.12 and within the run-noise floor.
+- Pair score: unchanged on all 12 tasks. Content: −0.052, CI [−0.10, 0.00]. Arial changes text fit, which may explain the content drop; this is not tested.
+
+**Conclusion:** neither prediction holds. Swapping font and styling is not what makes the judge see AI. By the pre-registered rule, the "HTML/template" tells are better read as a rationalisation than as the cause.
+
+**Limit:** E4 changed styling only. Layout geometry (grid alignment, spacing, element sizes) stayed HTML-made. A native .pptx render is untested. The claim rejected is only "styling drives p_ai", not "the medium drives p_ai".
+
+**Execution note C1 (before any v3 result existed):**
+- The first C1 batch generated and judged both no-pack runs: `sonnet-nopack-20261219231317` and `…232801`. Both judges were healthy: position consistency 0.93 and 0.97, p_ai AUC 0.99 and 1.00.
+- The two v3 runs never started: zsh passed `--pack xbank-v3` as one argument.
+- The v3 arm was relaunched straight away. The consequence is that the arms ran one after the other instead of interleaved. Same model, same day, same judge; a time-of-run effect cannot be ruled out, and it is noted as a limit.
+
+**A/A check at 30 tasks (C1 no-pack run 1 against run 2; a null comparison, not a hypothesis test):** `firm-memory bench compare --a sonnet-nopack-20261219231317 --b sonnet-nopack-20261219232801`
+
+| Metric | Difference | CI |
+|---|---|---|
+| p_ai | +0.042 | [−0.011, +0.094] |
+| Content | −0.003 | [−0.030, +0.024] |
+| Flaws per 100 words | +0.02 | [−0.15, +0.20] |
+| Pair | −0.03 | [−0.23, +0.17] |
+
+All four intervals include 0. The 12-task replicate's p_ai CI had excluded 0 (H1), so the larger task set behaves as expected under the null. Run noise on p_ai is still about 0.04, which is why C1 keeps 2 runs per arm.
+
+## Addendum D (pre-registered 2026-12-19, before E5)
+**H7: Judge noise is at least half of the run-to-run noise on p_ai(candidate).**
+- **E5:** re-judge C1 no-pack run 1 with identical HTML (`firm-memory bench perturb sonnet-nopack-20261219231317 --kind rejudge`), with a fresh Opus pass.
+- **Estimator:** per-task mean squared difference (MSD).
+  - MSD between original and rejudge = 2σ²_judge.
+  - MSD between C1 no-pack run 1 and run 2 = 2(σ²_gen + σ²_judge).
+  - Judge share = MSD_rejudge / MSD_runs, over the 30 tasks, with a 95% bootstrap CI over tasks.
+- **Decision:**
+  - If the share is at least 0.5, further experiments average 2 or more judge passes per slide. This is cheaper than regenerating.
+  - If it is below 0.5, generation noise dominates, and the number of runs per condition is what must grow.
+- Also reported, with no prediction: the same share for content and for the pair score.
+
+## Addendum E (pre-registered 2026-12-19, before E6)
+**H8: The content rubric measures what bankers show. Real slides meet at least 0.8 of their own rubric.**
+- Motivation: the packs make slides denser (H3), and content rose with them. A rubric written from the full proxy facts could reward cramming in figures the real slide leaves out.
+- **E6:** score every real slide of the 30 tasks with the unchanged content prompt and judge (Opus), using `scripts/real_content.py`.
+- **Decision:**
+  - If the mean real-slide content is at least 0.8, the rubric is valid as a ceiling.
+  - If it is below 0.8, the rubric rewards inclusion beyond house practice. Content is then reported only as candidate minus real on the same task, and a pack's content gain is not counted as a quality gain unless it comes without a density increase.
+- Also reported, exploratory: per-task Spearman ρ between real-slide word count and real-slide content.
+
+### H8: real slides meet at least 0.8 of their rubric. Result: rejected.
+E6 scored the 30 real slides with the unchanged content prompt and Opus.
+- Mean real-slide content: **0.62**, CI [0.55, 0.70]. 21 of 30 real slides fall below 0.8; the lowest scores 0.29.
+- Original 12 tasks: 0.76. New 18 tasks: 0.53. The new rubrics are stricter still.
+- Spearman ρ between real-slide words and content: 0.24.
+- C1 no-pack candidates against the real slide on the same task: +0.026, CI [−0.07, 0.13]. The AI candidates "match" the banker on content.
+
+**Why:** the items real slides miss ask for material the bank put on other slides of the deck, or left in the proxy prose:
+- implied per-share values next to a comps table;
+- the rationale for a selected range;
+- data sources and as-of dates;
+- DCF assumptions on a football field.
+
+The rubric was written from the whole proxy section, so it measures **coverage of the proxy section, not the quality of this slide**. It rewards cramming, exactly the density effect seen in H3.
+
+**Decision (pre-registered rule):**
+- content is reported only relative to the real slide on the same task;
+- a pack's content gain does not count as a quality gain unless density does not rise.
+
+**Fix, decided after seeing the data and labelled as such: calibrated content.** A candidate is scored only on the rubric items its real slide meets. This anchors the rubric in house practice. Raw content stays reported for continuity.
+
+**C1:** its pre-registered content guard is applied as written. Calibrated content is reported next to it as exploratory.
+
+### H7: judge noise is at least half of run-to-run noise on p_ai. Result: supported (point estimate), imprecise.
+E5 re-judged C1 no-pack run 1 with identical HTML and a fresh Opus pass. Position consistency was 0.97 and AUC 1.00. Judge share = MSD_rejudge / MSD_runs, with a 95% CI over tasks:
+
+| Metric | Judge share | CI | Reading |
+|---|---|---|---|
+| p_ai(candidate) | **0.57** | [0.32, 1.00] | about half the noise is the judge |
+| Content | 0.68 | [0.24, 1.51] | mostly the judge |
+| Flaws | 0.50 | [0.30, 0.79] | half and half |
+| Pair | 0.27 | [0.00, 1.50] | mostly generation |
+
+**Decision (pre-registered rule, on the point estimate 0.57 ≥ 0.5):** future experiments average at least 2 judge passes per slide for p_ai, content and flaws. This is cheaper than regenerating. The pair score needs more generation runs instead.
+
+**Caveat:** the CI on the p_ai share spans 0.32–1.00. The data cannot rule out generation noise being the larger part, so the rule rests on a point estimate. That is stated wherever it is relied on.
+
+**C1:** it uses one judge pass per run, as pre-registered. Its analysis is unchanged. Adding rejudge passes to the C1 runs would be a design change, so it would only be reported as exploratory.
+
+## Addendum F (pre-registered 2026-12-20, before E7)
+**H10 (from PresentBench, see related-work):** judging each rubric item in a separate call gives the same content score as the single-call rubric, within 0.05.
+- **E7:** for the 30 candidates of C1 no-pack run 1, ask Opus each rubric item alone (`scripts/per_item_content.py`, the same image, one criterion per call).
+- **Estimator:** mean over tasks of (per-item score − single-call score), with a 95% bootstrap CI. Also item-level agreement: the share of items given the same verdict.
+- **Decision:**
+  - If the CI lies inside [−0.05, +0.05], the single-call rubric stays.
+  - If the CI lies wholly outside that band, the format biases the score. The benchmark switches to per-item judging, and earlier content results are flagged as format-dependent.
+  - Otherwise the result is inconclusive and is reported as such.
+
+### C1: confirmatory test of pack v3 against no pack (30 tasks × 2 runs per arm). Result: not confirmed (a guard failed).
+Runs:
+- no pack: `sonnet-nopack-20261219231317`, `…232801`;
+- v3: `sonnet-xbank-v3-20261219234352`, `sonnet-xbank-v3-20261220000113`.
+
+All four judge passes were healthy: position consistency 0.93–0.97, p_ai AUC 0.985–0.999. Two-level bootstrap (`firm-memory bench compare`):
+
+| Metric | v3 − no pack | 95% CI | Pre-registered condition | Held? |
+|---|---|---|---|---|
+| **p_ai(candidate)** (primary) | **−0.089** | [−0.168, −0.007] | CI excludes 0 | yes |
+| Content (guard) | +0.009 | [−0.020, +0.037] | lower bound > −0.05 | yes |
+| **Flaws per 100 words** (guard) | **+0.146** | [−0.055, **+0.348**] | upper bound < +0.3 | **no** |
+| Calibrated content (exploratory, H8) | +0.031 | [−0.016, +0.076] | – | – |
+| Pair (exploratory) | −0.167 | [−0.400, +0.067] | – | – |
+
+**Verdict under the pre-registered rule: not confirmed.** The pack lowers the judged AI look, but a rise in flaws per word cannot be ruled out, so the claim "the pack makes slides look less AI-made" is **not** made without that qualification.
+
+Secondary analyses, as pre-registered (task means over runs):
+- sign test, p_ai: 20 of 30 down, p = 0.10;
+- words: 25 of 30 up, p < 0.001, about +52 words;
+- raw flaws: 20 up and 7 down, p = 0.019.
+
+Transfer check (exploratory):
+
+| Subset | p_ai | Words |
+|---|---|---|
+| Original 12 tasks | −0.070, CI [−0.20, +0.05] | +52 |
+| New 18 tasks, from unseen deals | **−0.101, CI [−0.19, −0.01]** | +52 |
+
+The effect is no smaller on deals the pack never saw.
+
+**Interpretation:** pack v3 trades a less AI-looking slide for a denser one. Density is the cost found in H3, and here it shows again: about 50 more words and more raw flaws. The obvious next test is whether a word budget keeps the p_ai gain without the density cost (H12).
+
+**Limits:**
+- the arms ran one after the other (execution note C1);
+- one judge pass per run (H7 suggests 2);
+- one judge family;
+- no human validation (G1 in related-work).
+
+## Addendum G (pre-registered 2026-12-20, before any v3b run)
+**Observation that motivates the test:** v3 candidates overshoot the pack's own density guidance. Their median is 395 words and 82% exceed 350, against 352 words and 50% for no pack. The real-slide median over the 30 tasks is 308. Two lines of the pack ask for 250–350 words and call a dense page normal.
+
+**H12: a word ceiling keeps the p_ai gain without the density cost.**
+- **Manipulation:** pack v3b is identical to v3 except those two density lines. They become "stay at or under 320 words; cut before you crowd". The pack itself is private; the diff is exactly those 2 lines.
+- **Runs:** 2 fresh v3b runs, 30 tasks, Sonnet generator, Opus judge, one judge pass each, so it stays comparable with C1. They are compared with the C1 no-pack runs, which are reused. The time-order confound is noted.
+- **Manipulation check (must pass, or H12 is void):** words(v3b) − words(v3), CI upper bound below −30.
+- **Primary:** the C1 rule applied to v3b against no pack. The p_ai CI must exclude 0 in the negative direction; the content guard needs a lower bound above −0.05; the flaws-per-100-words guard needs an upper bound below +0.3. All three must hold for **confirmed**.
+- **Secondary:** v3b against v3 on p_ai. If p_ai rises by more than 0.05 with a CI excluding 0, the density itself is part of what looks human to the judge.
+
+### H10: per-item rubric calls give the same content score as one call. Result: supported.
+E7 judged 425 rubric items, each alone, for the 30 candidates of C1 no-pack run 1. There were 0 failures.
+- Per-item minus single-call content: **+0.002, CI [−0.024, +0.031]**, which lies inside ±0.05. Per-item scored higher on 9 tasks and lower on 8.
+- Means: per-item 0.651, single call 0.649.
+- Item-level agreement:
+
+| Comparison | Agreement |
+|---|---|
+| Per-item vs single call | 0.90 |
+| Single call vs its own rejudge (E5), the test-retest baseline | 0.96 |
+
+**Decision (pre-registered):** the single-call rubric stays. The format moves individual verdicts slightly more than re-asking does, but not the score. PresentBench's gain from per-item calls does not replicate here at the score level. Our rubrics have about 14 items against their 54, which plausibly explains why: a lighter load per call.
