@@ -273,3 +273,16 @@ The effect is no smaller on deals the pack never saw.
 - **Manipulation check (must pass, or H12 is void):** words(v3b) − words(v3), CI upper bound below −30.
 - **Primary:** the C1 rule applied to v3b against no pack. The p_ai CI must exclude 0 in the negative direction; the content guard needs a lower bound above −0.05; the flaws-per-100-words guard needs an upper bound below +0.3. All three must hold for **confirmed**.
 - **Secondary:** v3b against v3 on p_ai. If p_ai rises by more than 0.05 with a CI excluding 0, the density itself is part of what looks human to the judge.
+
+### H10: per-item rubric calls give the same content score as one call. Result: supported.
+E7 judged 425 rubric items, each alone, for the 30 candidates of C1 no-pack run 1. There were 0 failures.
+- Per-item minus single-call content: **+0.002, CI [−0.024, +0.031]**, which lies inside ±0.05. Per-item scored higher on 9 tasks and lower on 8.
+- Means: per-item 0.651, single call 0.649.
+- Item-level agreement:
+
+| Comparison | Agreement |
+|---|---|
+| Per-item vs single call | 0.90 |
+| Single call vs its own rejudge (E5), the test-retest baseline | 0.96 |
+
+**Decision (pre-registered):** the single-call rubric stays. The format moves individual verdicts slightly more than re-asking does, but not the score. PresentBench's gain from per-item calls does not replicate here at the score level. Our rubrics have about 14 items against their 54, which plausibly explains why: a lighter load per call.
