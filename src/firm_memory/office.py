@@ -143,11 +143,13 @@ def _comments(zf, slide_no, rels, authors, modern):
                 name, ini = authors.get(cm.get("authorId"), ("", None))
                 out.append({"slide": slide_no, "author": name, "initials": ini, "date": cm.get("dt"),
                             "text": cm.findtext(P + "text") or ""})
-            elif cm.tag == P188 + "cm":  # modern
-                name, ini = modern.get(cm.get("authorId"), ("", None))
-                body = cm.find(P188 + "txBody")
-                out.append({"slide": slide_no, "author": name, "initials": ini, "date": cm.get("created"),
-                            "text": "\n".join(_paras(body)) if body is not None else ""})
+            elif cm.tag == P188 + "cm":  # modern: threaded replies carry the reason or the sign-off, so keep them
+                for node, parent in [(cm, None)] + [(r, cm.get("id")) for r in cm.iterfind(f"{P188}replyLst/{P188}reply")]:
+                    name, ini = modern.get(node.get("authorId"), ("", None))
+                    body = node.find(P188 + "txBody")
+                    out.append({"slide": slide_no, "author": name, "initials": ini, "date": node.get("created"),
+                                "text": "\n".join(_paras(body)) if body is not None else "",
+                                "reply_to": parent, "status": node.get("status")})
     return out
 
 
