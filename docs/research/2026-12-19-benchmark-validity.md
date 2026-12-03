@@ -299,3 +299,18 @@ E7 judged 425 rubric items, each alone, for the 30 candidates of C1 no-pack run 
 - **HV1:** human–judge agreement on the pair verdict is at least 0.70. Below that, the pair score is not a proxy for expert preference and is demoted to exploratory.
 - **HV2:** the human prefers the candidate on at most 50% of pairs, i.e. the judge's 83% preference is too high. If HV2 holds, the judge has a pro-AI bias, and every pair result above is read as "judge preference", not quality.
 - **HV3:** the human AUC on p_ai is at least 0.70. Below that, humans cannot tell these candidates from real slides, and the "looks AI-made" score measures something experts do not see. It is then reported as a judge-side metric only.
+
+## Addendum I (pre-registered 2026-12-20, before E8)
+**H13: Image crispness, not the slide, drives part of the judge's preference for AI candidates and part of p_ai.**
+- Motivation:
+  - the pair judge prefers candidates on 25/30 tasks (Addendum H);
+  - H6 showed styling does not drive p_ai;
+  - real slides are page images extracted from filings, while candidates are crisp renders. Size and JPEG quality were matched, but sharpness was not.
+- **E8:** `firm-memory bench perturb sonnet-nopack-20261219231317 --kind degrade`. Identical HTML; the image is halved, scaled back up and saved at JPEG quality 60, so it looks soft like a filing image (checked by eye on one slide). Re-judged with Opus.
+- **Comparison:** against the same run's original judging. The E5 rejudge gives the noise reference: rejudge minus original on each metric.
+- **Predictions:** if crispness matters,
+  - the pair score falls by at least 0.3 (mean of +1/0/−1 per task), against the rejudge shift;
+  - p_ai(candidate) falls by at least 0.10.
+- **Decision:**
+  - If either prediction holds with a CI excluding 0, all slides are compared at matched sharpness from then on: candidates are degraded before judging. Earlier pair and p_ai results are flagged as crispness-confounded.
+  - If neither holds, crispness is ruled out as an explanation of the 25/30 preference.
