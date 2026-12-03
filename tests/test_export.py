@@ -130,3 +130,13 @@ def test_approve_refuses_when_another_is_running(tmp_path):
     (tmp_path / ".approve.lock").unlink()
     approve(tmp_path, did, h, "me", ok, "Acme")
     assert not (tmp_path / ".approve.lock").exists()
+
+
+def test_truncation_note_says_what_chat_tools_will_miss(tmp_path):
+    from firm_memory.export import truncation_note
+    (tmp_path / "standard.md").write_text("# Rules\n" + "- rule\n" * 3000)
+    (tmp_path / "instructions.md").write_text("# Rules\n" + "- rule\n" * 1000)
+    note = truncation_note(tmp_path)
+    assert "instructions.md" in note and "standard.md" in note and "knowledge" in note
+    (tmp_path / "instructions.md").write_text((tmp_path / "standard.md").read_text())
+    assert truncation_note(tmp_path) is None

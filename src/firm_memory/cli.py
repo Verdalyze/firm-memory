@@ -197,7 +197,11 @@ def main(argv: list[str] | None = None) -> None:
                 path, h = standard_draft(a.firm, store, a.names, a.allow, a.model)
                 print(f"{path}\nhash: {h}")
             elif a.std_cmd == "approve":
-                print(standard_approve(a.firm, store, a.draft_id, a.hash, a.by, a.names))
+                out = standard_approve(a.firm, store, a.draft_id, a.hash, a.by, a.names)
+                print(out)
+                note = export.truncation_note(out)
+                if note:
+                    print(note)
             else:
                 print("\n".join(export.listing(store)) or "nothing yet")
         except ValueError as e:
