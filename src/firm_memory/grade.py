@@ -26,6 +26,11 @@ def _num(s):
         return None
 
 
+# generic review vocabulary only: patterns must never carry client text
+_SOURCE = re.compile(r"\b(sources?|notes?)\s*:", re.I)
+_SUMMARY = re.compile(r"\b(key (takeaways?|messages?|points)|summary|highlights|conclusions?)\b", re.I)
+
+
 def pattern(edit):
     k, b, a = edit["kind"], edit.get("before"), edit.get("after")
     if k == "title":
@@ -35,6 +40,10 @@ def pattern(edit):
             return "title: topic → sentence"
         return "title: lengthened" if len(w) > len(_words(b)) else "title: shortened"
     if k == "text":
+        if _SOURCE.search(a or "") and not _SOURCE.search(b or ""):  # shape text arrives flattened, so search, not lines
+            return "text: source line added"
+        if _SUMMARY.search(b or "") and not _SUMMARY.search(a or ""):
+            return "text: summary box removed"
         lb, la = len(b or ""), len(a or "")
         if lb and la < 0.8 * lb:
             return "text: cut >20%"
