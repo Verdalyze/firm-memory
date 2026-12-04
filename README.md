@@ -6,6 +6,14 @@ Built to run inside the firm's own environment: client deliverables never leave 
 
 Status: design stage. See [docs/DESIGN.md](docs/DESIGN.md) and [GLOSSARY.md](GLOSSARY.md).
 
+## Try it in a minute
+
+```bash
+uv run firm-memory demo                  # or: --out PATH (a new or empty folder outside this repo)
+```
+
+It writes a fictional boutique's history (3 matters, 4 deliverables, 15 versions, with partner comments and associate replies) into a new temp folder. It then runs steps 4–5 on those decks in a store in that same folder: ingest, draft the standard (rules only, no model), approve, export. It prints the learned rules and the paths of `review.html`, `SKILL.md` and `instructions.md`. No model calls, no network, and nothing is written to `~/.firm-memory`. Every name in the demo is invented.
+
 ## Step 1: build the public corpus
 
 Board books that banks filed with the SEC (Schedule 13E-3, exhibit (c)) are the public benchmark corpus. Everything is saved under `corpus/`, which git ignores; the decks remain the banks' copyright.

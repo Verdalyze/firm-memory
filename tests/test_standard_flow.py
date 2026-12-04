@@ -3,7 +3,7 @@ import json
 import pytest
 
 from firm_memory import cli, ingest as ing
-from pptxfix import make_pptx
+from firm_memory.pptx_write import make_pptx
 
 
 def _store(tmp_path, author="Jane Roe", firm="firm"):

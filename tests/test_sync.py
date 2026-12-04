@@ -6,7 +6,7 @@ from pathlib import Path, PurePath
 from firm_memory import ingest as ing
 from firm_memory.sync import safe_part, sync
 from firm_memory.versions import deliverable_key, version_order
-from pptxfix import make_pptx
+from firm_memory.pptx_write import make_pptx
 
 
 class FakeGraph:
