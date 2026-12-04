@@ -119,3 +119,8 @@ def test_uncertain_pass_can_be_turned_off():
 def test_banker_month_year_dates_redacted():
     out = anon("as of Mar-2026, Sept-2025 and Dec 2025; FY2025 stays")[0]
     assert out == "as of [DATE], [DATE] and [DATE]; FY2025 stays"
+
+
+def test_two_digit_year_dates_redacted():
+    out = anon("signed Mar-26, launch Sept '25, close Dec 25")[0]
+    assert out == "signed [DATE], launch [DATE], close [DATE]"
