@@ -139,6 +139,7 @@ def main(argv: list[str] | None = None) -> None:
     bc.add_argument("--b", nargs="+", required=True)
     bc.add_argument("--metrics", default="ai_candidate,content,content_cal,flaws_per100,pair")
     bc.add_argument("--judge", default="opus")
+    bc.add_argument("--with-rejudge", action="store_true", help="average each run with its <run>-rejudge pass")
     bpt = b.add_parser("perturb", help="make a control run from a run (figures, figures-consistent, office-css)")
     bpt.add_argument("run")
     bpt.add_argument("--kind", default="figures", choices=["figures", "figures-consistent", "office-css", "rejudge", "degrade"])
@@ -281,12 +282,15 @@ def main(argv: list[str] | None = None) -> None:
             print(generate.run_bench(a.root, a.model, a.pack, a.limit))
         elif a.bench_cmd == "compare":
             from . import analysis
-            ra = [analysis.per_task(a.root, r, a.judge) for r in a.a]
-            rb = [analysis.per_task(a.root, r, a.judge) for r in a.b]
-            if "content_cal" in a.metrics:  # needs scripts/real_content.py output (docs/research H8)
-                real = analysis.real_met(a.root)
-                ra = [analysis.calibrated(x, a.root, r, real, a.judge) for x, r in zip(ra, a.a)]
-                rb = [analysis.calibrated(x, a.root, r, real, a.judge) for x, r in zip(rb, a.b)]
+            real = analysis.real_met(a.root) if "content_cal" in a.metrics else {}  # docs/research H8
+
+            def rows(run):
+                passes = [run] + ([f"{run}-rejudge"] if a.with_rejudge else [])  # H7: average judge passes
+                out = [analysis.per_task(a.root, p, a.judge) for p in passes]
+                if real:
+                    out = [analysis.calibrated(x, a.root, p, real, a.judge) for x, p in zip(out, passes)]
+                return analysis.mean_rows(*out)
+            ra, rb = [rows(r) for r in a.a], [rows(r) for r in a.b]
             for m in a.metrics.split(","):
                 h = analysis.hier_paired(ra, rb, m)
                 print(f"{m}: n={h['n']} diff={h['mean_diff']:+.3f} CI [{h['ci'][0]:+.3f}, {h['ci'][1]:+.3f}]")

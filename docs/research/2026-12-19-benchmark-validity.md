@@ -357,3 +357,15 @@ Runs: v3b `sonnet-xbank-v3b-20261220001951` and `…003513`. Judges healthy: con
 - Raw content fell slightly. By H8, raw content measures coverage of the proxy section, so a shorter slide loses exactly that. Calibrated content, which counts only what the real slide shows, did not fall. It is tempting to swap the guard after the fact, so this is **not** done here. The corrected guard is pre-registered for a fresh test (C2).
 
 **Secondary prediction, reversed:** density did not look human. v3b against v3 on p_ai was **−0.071, CI [−0.145, −0.002]**. Shorter slides look *less* AI-made.
+
+## Addendum J: confirmatory experiment C2 (pre-registered 2026-12-20, before any C2 run)
+C2 retests pack v3b against no pack, with every design lesson so far applied **in advance**:
+- **Fresh runs:** 2 per arm, all new, launched **interleaved** (no pack, v3b, no pack, v3b). This removes the time-order confound in C1 and H12.
+- **Two judge passes per run (H7):** the original pass plus a `-rejudge` pass, averaged per task (`bench compare --with-rejudge`).
+- **Content guard on calibrated content (H8):** the CI lower bound must be above −0.05. The guard changed because H8 showed raw content rewards coverage of the proxy section. The change is decided here, before C2's data. H12's raw-content result stands as reported.
+- **Primary:** p_ai(candidate), v3b − no pack. The CI must exclude 0 in the negative direction.
+- **Flaw guard:** flaws per 100 words, CI upper bound below +0.3.
+- **Decision:**
+  - All three hold: **confirmed**. The README may say: "a house-style pack with a word ceiling lowered the judged AI look without more flaws per word or less calibrated content, in a pre-registered test". The judge-side caveat stays until the human check (Addendum H).
+  - Otherwise: not confirmed, and reported as such.
+- Raw content and pair are reported as exploratory.

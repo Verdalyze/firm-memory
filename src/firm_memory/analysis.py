@@ -144,3 +144,16 @@ def calibrated(rows: dict, root: Path, run: str, real: dict[str, list[bool]], ju
             hits = [c for c, r in zip(l["result"]["met"], ref) if r]
             rows.setdefault(l["task"], {})["content_cal"] = sum(hits) / len(hits)
     return rows
+
+
+def mean_rows(*passes: dict) -> dict:
+    """Average several judge passes of the same run, per task and metric (docs/research H7: average >= 2 passes)."""
+    out = {}
+    for t in set().union(*passes):
+        vals = defaultdict(list)
+        for p in passes:
+            for k, v in p.get(t, {}).items():
+                if isinstance(v, (int, float)) and not isinstance(v, bool):
+                    vals[k].append(v)
+        out[t] = {k: sum(v) / len(v) for k, v in vals.items()}
+    return out
