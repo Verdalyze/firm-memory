@@ -49,7 +49,7 @@ def _file(i, name):
 
 def _graph(extra=()):
     tree = {"ROOT": [{"id": "M1", "name": "Oak", "folder": {}}, {"id": "M2", "name": "Elm", "folder": {}},
-                     _file("F0", "Loose.pptx"), _file("X", "notes.docx")],
+                     _file("F0", "Loose.pptx"), _file("X", "notes.txt")],
             "M1": [_file("F1", "Deck.pptx"), {"id": "SUB", "name": "sub", "folder": {}}],
             "SUB": [_file("F2", "Extra.pptx")], "M2": []}
     versions = {"F1": [_v("3.0", "2026-03-01T00:00:00Z", "Cy"), _v("2.0", "2026-02-01T00:00:00Z"), _v("1.0", "2026-01-01T00:00:00Z", "Ann")],
@@ -256,3 +256,14 @@ def test_matter_folder_named_manifest_jsonl(tmp_path):
     assert _rows(tmp_path)[0]["path"] == "manifest.jsonl/Deck v1.pptx"
     make_pptx(tmp_path / "graph" / "manifest.jsonl" / "Deck v1.pptx", [{"title": "T", "body": ["a"]}])
     ing.ingest(tmp_path / "graph", "acme", tmp_path / "store", manifest=tmp_path / "graph-manifest.jsonl")
+
+
+def test_sync_mirrors_word_and_excel_with_their_extension(tmp_path):
+    g = _graph()
+    g.tree["M2"] = [_file("W", "Memo.DOCX"), _file("XL", "Model.xlsx")]
+    g.versions.update({"W": [_v("1.0", "2026-01-07T00:00:00Z")], "XL": [_v("1.0", "2026-01-08T00:00:00Z")]})
+    g.blobs.update({"/drives/D/items/W/content": b"W-1", "/drives/D/items/XL/content": b"XL-1"})
+    sync(g, "host.sharepoint.com:/sites/Firm", "Path/Matters", tmp_path)
+    assert (tmp_path / "graph" / "Elm" / "Memo v1.docx").read_bytes() == b"W-1"
+    assert (tmp_path / "graph" / "Elm" / "Model v1.xlsx").read_bytes() == b"XL-1"
+    assert not list((tmp_path / "graph").rglob("notes*"))  # other file types are still ignored

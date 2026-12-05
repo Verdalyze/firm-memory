@@ -66,6 +66,8 @@ def pattern(edit):
         return "font: bold on" if _norm(a) in ("true", "bold", "1") else "font: bold off"
     if k == "color":
         return "color: changed"
+    if k == "format":
+        return "format: number format changed"
     if k == "shape":  # before/after as "x,y,w,h"
         nb, na = [_num(x) for x in (b or "").split(",")], [_num(x) for x in (a or "").split(",")]
         if len(nb) != 4 or len(na) != 4 or None in nb + na:

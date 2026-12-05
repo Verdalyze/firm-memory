@@ -14,7 +14,7 @@ def test_rules_grouped_ranked_and_min_deliverables():
     assert [r["pattern"] for r in rs] == ["font: size down"]
     r = rs[0]
     assert (r["edits"], r["deliverables"], r["matters"], r["sum_grade"], r["mean_grade"]) == (3, 3, 2, 3, 1)
-    assert r["text"] == "Reviewers reduce type size (3 edits across 3 decks, 2 matters)."
+    assert r["text"] == "Reviewers reduce type size (3 edits across 3 deliverables, 2 matters)."
     assert [x["pattern"] for x in rules_from(es, [], min_deliverables=1)][0] == "slide: added"
 
 
@@ -37,7 +37,7 @@ def test_template_covers_every_pattern():
              mk("shape", "5,5,1,1", "5,9,1,1"), mk("shape", "5,5,1,1", "5,1,1,1"), mk("shape", "0,0,1", "0,0,1"), mk("table", "a", "a\nb"), mk("table", "a\nb", "a"),
              mk("table", "a", "b"), mk("chart", "bar", "line"), mk("slide_added", "", ""),
              mk("slide_removed", "", ""), mk("slide_moved", "", ""),
-             mk("text", "a", "a\nSource: filings"), mk("text", "Key takeaways\nb", "b")]
+             mk("text", "a", "a\nSource: filings"), mk("text", "Key takeaways\nb", "b"), mk("format", "0.0", "0.0x")]
     pats = {pattern(c) for c in cases}
     assert len(pats) >= 20
     for p in pats:

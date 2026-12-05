@@ -1,6 +1,6 @@
-"""Mirror every version of every .pptx in a SharePoint folder into store/graph for ingestion.
+"""Mirror every version of every .pptx, .docx and .xlsx in a SharePoint folder into store/graph for ingestion.
 
-Layout: store/graph/<matter>/<relative dirs>/<stem> v<k>.pptx; files directly in the synced folder go to
+Layout: store/graph/<matter>/<relative dirs>/<stem> v<k>.<ext>; files directly in the synced folder go to
 matter "_root". The manifest lives outside the mirror, at store/graph-manifest.jsonl.
 """
 import json
@@ -9,6 +9,7 @@ import urllib.parse
 from pathlib import Path
 
 from .harvest import atomic_write
+from .office import SUFFIXES
 
 ROOT_MATTER = "_root"
 MAX_STEM = 150  # bytes
@@ -21,8 +22,16 @@ def safe_part(name: str) -> str:
     return s or "_"
 
 
+def _wanted(name: str) -> bool:
+    return name.lower().endswith(SUFFIXES) and not name.startswith("~$")
+
+
+def _ext(name: str) -> str:
+    return name.rsplit(".", 1)[-1].lower()
+
+
 def _stem(name: str) -> str:
-    s = safe_part(name[:-5])
+    s = safe_part(name.rsplit(".", 1)[0])
     while len(s.encode()) > MAX_STEM:
         s = s[:-1]
     return s.rstrip(" .") or "_"
@@ -36,7 +45,7 @@ def _walk(graph, drive, folder_id, rel=()):
     for it in graph.paged(f"/drives/{drive}/items/{folder_id}/children"):
         if "folder" in it:
             yield from _walk(graph, drive, it["id"], rel + (safe_part(it["name"]),))
-        elif it["name"].lower().endswith(".pptx") and not it["name"].startswith("~$"):
+        elif _wanted(it["name"]):
             yield it, rel
 
 
@@ -76,7 +85,7 @@ def sync(graph, site: str, folder: str, store: Path) -> dict:
             m = safe_part(it["name"])
             matters.add(m)
             jobs += [(m, f, rel) for f, rel in _walk(graph, drive, it["id"])]
-        elif it["name"].lower().endswith(".pptx") and not it["name"].startswith("~$"):
+        elif _wanted(it["name"]):
             matters.add(ROOT_MATTER)
             jobs.append((ROOT_MATTER, it, ()))
     counts = {"matters": len(matters), "files": len(jobs), "versions": 0, "downloaded": 0, "skipped": 0}
@@ -91,7 +100,7 @@ def sync(graph, site: str, folder: str, store: Path) -> dict:
             stem = _stem(it["name"])[:MAX_STEM - 9].rstrip(" .") + f" [{safe_part(it['id'][:6])}]"
         taken.add(key)
         for k, v in enumerate(vs, 1):
-            path = "/".join((matter, *rel, f"{stem} v{k}.pptx"))
+            path = "/".join((matter, *rel, f"{stem} v{k}.{_ext(it['name'])}"))
             row = {"matter": matter, "path": path, "item_id": it["id"], "version_id": v["id"], "k": k,
                    "modified": v["lastModifiedDateTime"], "modified_by": _who(v)}
             counts["versions"] += 1
