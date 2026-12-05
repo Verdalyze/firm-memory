@@ -120,13 +120,39 @@ def _slide_edits(o: dict, n: dict) -> list:
     return out
 
 
+def _rkey(r: dict) -> tuple:
+    return r["author"], r["date"], r["before"], r["after"]
+
+
+def _without_new_revisions(old: dict, new: dict) -> list:
+    """New's slides with tracked changes that first appear in new undone. Revisions already pending in old,
+    or accepted since, are left as they are: either way the accepted texts of old and new already agree."""
+    seen = {_rkey(r) for r in old.get("revisions", [])}
+    fresh = [r for r in new.get("revisions", []) if _rkey(r) not in seen]
+    if not fresh:
+        return new["slides"]
+    out = []
+    for s in new["slides"]:
+        s = {**s}
+        for r in (r for r in fresh if r["slide"] == s["index"]):
+            if r["heading"] and s["title"] == r["after"]:
+                s["title"] = r["before"]
+            lines = s["text"].split("\n")
+            if r["after"] in lines:
+                lines[lines.index(r["after"])] = r["before"]
+                s["text"] = "\n".join(lines)
+        out.append(s)
+    return out
+
+
 def diff_versions(old: dict, new: dict, matter: str, deliverable: str) -> list:
     props = new["props"]
     who = {"matter": matter, "deliverable": deliverable, "from_version": old["path"], "to_version": new["path"],
            "author": props.get("last_modified_by") or props.get("creator") or "unknown", "date": props.get("modified")}
     olds = {s["index"]: s for s in old["slides"]}
-    news = {s["index"]: s for s in new["slides"]}
-    pairs = align(old["slides"], new["slides"])
+    view = _without_new_revisions(old, new)  # those count once, as revisions (edits_for)
+    news = {s["index"]: s for s in view}
+    pairs = align(old["slides"], view)
     moved = _moved(pairs)
     edits = []
     for i, j in pairs:
