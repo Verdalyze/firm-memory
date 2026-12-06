@@ -126,3 +126,23 @@ def test_deliverable_key_dotted_versions_autosave_initials():
     assert deliverable_key("project_oak.pptx") == "project oak"
     a, b = ver("/m/d v1.2.pptx", []), ver("/m/d v1.10.pptx", [])
     assert version_order([b, a]) == [a, b]
+
+
+def test_align_retitled_templated_slide_stays_in_place():
+    from firm_memory.versions import align
+    body = lambda n: f"EV of € {n} m implies 8.5 x LTM EBITDA\nPeer median trades at 9.1 x\nRevenue grew 12 % in FY2025"
+    s = lambda i, t, n: {"index": i, "title": t, "text": f"{t}\n{body(n)}"}
+    old = [s(1, "Valuation summary", 410), s(2, "Trading comparables", 412), s(3, "Financial overview", 414)]
+    new = [s(1, "Valuation summary", 410), s(2, "Peers trade between 8.4x and 10.2x LTM EBITDA.", 412),
+           s(3, "Financial overview", 414)]
+    assert sorted(align(old, new)) == [(1, 1), (2, 2), (3, 3)]
+
+
+def test_align_repeated_titles_pair_with_the_nearest_slide():
+    from firm_memory.versions import align
+    s = lambda i, t, x: {"index": i, "title": t, "text": f"{t}\n{x}"}
+    old = [s(1, "Overview", "a b c"), s(2, "Precedent transactions", "deal one at 9.8x"),
+           s(3, "Precedent transactions", "deal two at 8.7x")]
+    new = [s(1, "Overview", "a b c"), s(2, "Precedents support a range of 8.0x to 9.5x.", "deal one at 9.8x"),
+           s(3, "Precedent transactions", "deal two at 8.7x")]
+    assert sorted(align(old, new)) == [(1, 1), (2, 2), (3, 3)]

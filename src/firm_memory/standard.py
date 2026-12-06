@@ -1,5 +1,6 @@
 """Rules and exemplars from graded edits. anon/ask are injected; no model or network access here."""
-from collections import defaultdict
+import math
+from collections import Counter, defaultdict
 
 _S = " ({edits} edits across {deliverables} deliverables, {matters} matters)."
 TEMPLATES = {k: v + _S for k, v in {
@@ -44,14 +45,46 @@ def _template(p):
     return TEMPLATES[key].replace("{pattern}", p)
 
 
-def rules_from(edits, comments, min_deliverables=2):
+# Opposite patterns: a rule needs a consistent direction (docs/research/2026-12-20-rule-recovery.md, R2)
+OPPOSITE = [("text: cut >20%", "text: expanded >20%"), ("font: size up", "font: size down"),
+            ("shape: moved left", "shape: moved right"), ("shape: moved up", "shape: moved down"),
+            ("title: lengthened", "title: shortened"), ("font: bold on", "font: bold off"),
+            ("table: rows added", "table: rows removed"), ("slide: added", "slide: removed"),
+            ("shape: enlarged", "shape: shrunk")]
+_OPP = {a: b for x, y in OPPOSITE for a, b in ((x, y), (y, x))}
+
+
+def _fmt(deliverable):
+    return "docx" if deliverable.endswith("(docx)") else "xlsx" if deliverable.endswith("(xlsx)") else "pptx"
+
+
+def _can_show(p, f):
+    """Whether a deliverable of format f can show pattern p at all."""
+    if p.startswith("format: "):
+        return f == "xlsx"
+    if p.startswith(("shape: ", "chart: ")):
+        return f == "pptx"
+    if p.startswith(("font: ", "color: ")):
+        return f in ("pptx", "docx")
+    return True
+
+
+def rules_from(edits, comments, min_deliverables=2, min_share=0.25):
+    """Rules from graded edits. Tested on 560 generated firms (research log R2): a pattern becomes a rule when
+    it recurs in max(min_deliverables, min_share of the deliverables that can show it) and is at least twice as
+    strong as its opposite. A source row added to a sheet is not also counted as a table edit."""
+    src = {(e["matter"], e["deliverable"], e.get("to_version"), e["slide"])
+           for e in edits if e["pattern"] == "text: source line added"}
+    edits = [e for e in edits if not (e["pattern"] in ("table: rows added", "table: rows removed") and
+                                      (e["matter"], e["deliverable"], e.get("to_version"), e["slide"]) in src)]
+    fmts = Counter(_fmt(d) for _, d in {(e["matter"], e["deliverable"]) for e in edits})
     by_slide = defaultdict(int)
     for c in comments:
         by_slide[(c["matter"], c["deliverable"], c["slide"])] += 1
     groups = defaultdict(list)
     for e in edits:
         groups[e["pattern"]].append(e)
-    rules = []
+    cands = {}
     for p, es in groups.items():
         decks = {(e["matter"], e["deliverable"]) for e in es}
         if len(decks) < min_deliverables:
@@ -62,7 +95,14 @@ def rules_from(edits, comments, min_deliverables=2):
              "comments": sum(by_slide[s] for s in {(e["matter"], e["deliverable"], e["from_slide"]) for e in es}),
              "mean_grade": total / len(es), "sum_grade": total}
         r["text"] = _template(p).format(**r)
-        rules.append(r)
+        cands[p] = r
+    rules = []
+    for p, r in cands.items():
+        eligible = sum(n for f, n in fmts.items() if _can_show(p, f))
+        o = cands.get(_OPP.get(p))
+        if r["deliverables"] >= max(min_deliverables, math.ceil(min_share * eligible)) and \
+                (o is None or r["sum_grade"] >= 2 * o["sum_grade"]):
+            rules.append(r)
     return sorted(rules, key=lambda r: -r["sum_grade"])
 
 

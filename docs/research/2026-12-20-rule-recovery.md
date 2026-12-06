@@ -122,3 +122,35 @@ The direction test (b) is unchanged. Same adoption rule as R1, on **new fresh se
 **A1 (alignment):** when two versions have the same number of slides, the position pass runs before the text-similarity pass.
 - Test: V1 title misses fall by at least half, and "slide: added/removed" false rules fall by at least half, on seeds 2000–2039, against the current alignment.
 - Existing alignment unit tests must still pass.
+
+**Amendment A1′ (2026-12-20, before any A1 run; no A1 data exists):** the alignment diagnosis above was wrong. A unit test of exactly that scenario (`test_align_retitled_templated_slide_stays_in_place`) passed on the current code. Inspecting one affected firm (main seed 4, deliverable 2) showed the real cause: **repeated titles**. Two sections were both titled "Precedent transactions". When one was retitled, the exact-title pass paired the other with the *first* old section of that name, not the nearest, which turned one retitle into a spurious removed plus added. A1 as registered (position before text similarity) would not change this. **A1′ replaces it:** within each alignment pass, ties go to the nearest position (`test_align_repeated_titles_pair_with_the_nearest_slide`). The targets are unchanged: on seeds 2000–2039, V1 title misses fall by at least half, and "slide: added/removed" false rules fall by at least half, against the old alignment on the same seeds.
+
+### A1′, nearest-position tie-break in alignment. Result: supported.
+Seeds 2000–2039, D ∈ {4, 8, 16, 32}, the same generated firms under the old and the new alignment:
+
+| Measure | Old alignment | A1′ | Change |
+|---|---|---|---|
+| Missed topic-to-sentence titles | 166 | 18 | −89% |
+| "Slide added/removed" edits per firm | 1.99 | 0.14 | −93% |
+| Slide added/removed as false rules | 44 firms each | not in the top 10 | – |
+
+Both targets (fall by at least half) are met. V1 at D = 8 went from 0.952 to 0.986. A1′ is kept in `versions.align`.
+
+### R2, share over eligible deliverables, direction test, and the source row counted once. Result: adopted.
+Seeds 2000–2039 were fresh for R2. They are the same firms as the A1′ test, run with the new alignment:
+
+| D | Recall, current → R2 | Precision, current → R2 | Precision ≥ 0.7? | Recall loss ≤ 0.05? |
+|---|---|---|---|---|
+| 4 | 1.00 → 1.00 | 0.70 → 0.79 | yes | yes |
+| 8 | 1.00 → 1.00 | 0.60 → **0.80** | yes | yes |
+| 16 | 1.00 → 0.96 | 0.48 → 0.78 | yes | yes (0.045) |
+| 32 | 1.00 → 0.96 | 0.41 → **0.90** | yes | yes (0.040) |
+
+All conditions hold, so **R2 is the default** (`standard.rules_from`). On 40 of these firms, the product function returns exactly the rules of the tested R2.
+
+**What R2 does not fix:**
+- Ranking AUC among the rules that remain is 0.64–0.77, so the *order* of a partner's rule list is still only weakly informative.
+- Precision is 0.78–0.90, not 1. The remaining false rules are mostly cut text, table cells edited and reworded.
+- Precision no longer falls with firm size; it rises from 0.79 to 0.90. H18's problem was the fixed bar, and R2's share bar removes it.
+
+**Where this leaves the pipeline:** across 560 generated firms, it recovers at least 96% of planted habits, from 4 to 32 deliverables and in all three formats. With R2, about 4 out of 5 rules a partner reads are real habits. These are synthetic histories; the real test is a partner reading a real firm's rules.

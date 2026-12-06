@@ -77,3 +77,35 @@ def test_comments_counted_once_per_slide():
 def test_unknown_pattern_falls_back():
     t = _template("shape: resized").format(edits=3, deliverables=2, matters=1)
     assert "shape: resized" in t and "3" in t
+
+
+def _e(pattern, deliverable, grade=1.0, matter="m", version="v2", slide=1):
+    return {"pattern": pattern, "matter": matter, "deliverable": deliverable, "grade": grade, "from_slide": slide,
+            "slide": slide, "to_version": version, "kind": "text", "before": "a", "after": "b"}
+
+
+def test_rules_need_a_consistent_direction():
+    from firm_memory.standard import rules_from
+    es = [_e("text: cut >20%", f"d{i}") for i in range(3)] + [_e("text: expanded >20%", f"d{i}") for i in range(3, 6)]
+    assert rules_from(es, []) == []  # reviewers cut as often as they expand: no rule either way
+    es += [_e("text: cut >20%", f"d{i}") for i in range(6, 9)]
+    assert [r["pattern"] for r in rules_from(es, [])] == ["text: cut >20%"]
+
+
+def test_rule_share_counts_only_deliverables_that_can_show_it():
+    from firm_memory.standard import rules_from
+    decks = [_e("text: reworded", f"deck {i}") for i in range(14)]  # 14 decks with edits
+    sheets = [_e("format: number format changed", f"model {i} (xlsx)") for i in range(2)]  # 2 of 2 workbooks
+    pats = [r["pattern"] for r in rules_from(decks + sheets, [])]
+    assert "format: number format changed" in pats  # 2 of 2 eligible, not 2 of 16
+    few = [_e("text: reworded", f"deck {i}") for i in range(3)] + [_e("text: summary box removed", f"deck {i}") for i in range(20)]
+    assert "text: reworded" not in [r["pattern"] for r in rules_from(few, [])]  # 3 of 20 < 25%
+
+
+def test_source_row_in_a_sheet_is_not_also_a_table_rule():
+    from firm_memory.standard import rules_from
+    es = []
+    for i in range(3):
+        d = f"model {i} (xlsx)"
+        es += [_e("text: source line added", d), _e("table: rows added", d)]
+    assert [r["pattern"] for r in rules_from(es, [])] == ["text: source line added"]

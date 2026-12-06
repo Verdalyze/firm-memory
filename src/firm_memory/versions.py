@@ -55,10 +55,11 @@ def align(old: list, new: list) -> list:
         for j, n in enumerate(new):
             if j in matched:
                 continue
-            best = max(((score(o, n), -i) for i, o in enumerate(old) if i not in used), default=(0, 0))
+            # ties (e.g. repeated titles like "Comparables (cont'd)") go to the nearest position, not the first
+            best = max(((score(o, n), -abs(i - j), -i) for i, o in enumerate(old) if i not in used), default=(0, 0, 0))
             if best[0] >= floor:
-                matched[j] = -best[1]
-                used.add(-best[1])
+                matched[j] = -best[2]
+                used.add(-best[2])
     pairs = [(old[matched[j]]["index"], n["index"]) if j in matched else (None, n["index"])
              for j, n in enumerate(new)]
     return pairs + [(o["index"], None) for i, o in enumerate(old) if i not in used]

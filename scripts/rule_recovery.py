@@ -203,6 +203,39 @@ def r1(rules, D):
     return keep
 
 
+def _fmt_of(deliverable):
+    return "docx" if deliverable.endswith("(docx)") else "xlsx" if deliverable.endswith("(xlsx)") else "pptx"
+
+
+def _can_show(p, f):
+    if p.startswith("format: "):
+        return f == "xlsx"
+    if p.startswith(("shape: ", "chart: ")):
+        return f == "pptx"
+    if p.startswith(("font: ", "color: ")):
+        return f in ("pptx", "docx")
+    return True
+
+
+def r2(edits, comments):
+    """R2 (pre-registered): drop Excel row edits that are a source line seen twice; share bar over eligible
+    deliverables (formats that can show the pattern); direction test as R1."""
+    src = {(e["matter"], e["deliverable"], e["to_version"], e["slide"]) for e in edits if e["pattern"] == "text: source line added"}
+    kept = [e for e in edits if not (e["pattern"] in ("table: rows added", "table: rows removed")
+                                     and (e["matter"], e["deliverable"], e["to_version"], e["slide"]) in src)]
+    rules = rules_from(kept, comments)
+    fmts = Counter(_fmt_of(d) for d in {(e["matter"], e["deliverable"]) for e in edits} for d in [d[1]])
+    by = {r["pattern"]: r for r in rules}
+    opp = {a: b for x, y in OPPOSITE for a, b in ((x, y), (y, x))}
+    out = []
+    for r in rules:
+        eligible = sum(n for f, n in fmts.items() if _can_show(r["pattern"], f))
+        o = by.get(opp.get(r["pattern"]))
+        if r["deliverables"] >= max(2, math.ceil(0.25 * eligible)) and (o is None or r["sum_grade"] >= 2 * o["sum_grade"]):
+            out.append(r)
+    return out
+
+
 def score(rules, applied):
     T = {h for h, ds in applied.items() if len(ds) >= 2}
     got = {r["pattern"] for r in rules}
@@ -232,7 +265,9 @@ def run(cond):
     plan = {"main": [(D, s, "mixed", 0.25) for D in (2, 4, 8, 16, 32) for s in range(40)],
             "format": [(8, s, f, 0.25) for f in ("pptx", "docx", "xlsx") for s in range(40)],
             "noise": [(8, s, "mixed", 0.5) for s in range(40)],
-            "r1": [(D, s, "mixed", 0.25) for D in (4, 8, 16, 32) for s in range(1000, 1040)]}[cond]
+            "r1": [(D, s, "mixed", 0.25) for D in (4, 8, 16, 32) for s in range(1000, 1040)],
+            "r2": [(D, s, "mixed", 0.25) for D in (4, 8, 16, 32) for s in range(2000, 2040)],
+            "a1base": [(D, s, "mixed", 0.25) for D in (4, 8, 16, 32) for s in range(2000, 2040)]}[cond]
     out = Path("corpus/bench") / f"rule-recovery-{cond}.jsonl"
     rows = []
     for D, s, fmt, pn in plan:
@@ -244,6 +279,9 @@ def run(cond):
         row["v1_misses"] = dict(miss)
         if cond == "r1":
             row["r1"] = score(r1(rules, D), applied)
+        if cond == "r2":
+            row["r2"] = score(r2(edits, comments), applied)
+        row["slide_add_remove"] = sum(e["pattern"] in ("slide: added", "slide: removed") for e in edits)
         rows.append(row)
     out.write_text("".join(json.dumps(r) + "\n" for r in rows))
     return rows
