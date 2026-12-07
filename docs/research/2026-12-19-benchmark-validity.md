@@ -369,3 +369,20 @@ C2 retests pack v3b against no pack, with every design lesson so far applied **i
   - All three hold: **confirmed**. The README may say: "a house-style pack with a word ceiling lowered the judged AI look without more flaws per word or less calibrated content, in a pre-registered test". The judge-side caveat stays until the human check (Addendum H).
   - Otherwise: not confirmed, and reported as such.
 - Raw content and pair are reported as exploratory.
+
+## Addendum K: a held-out replication set with many more deals (pre-registered 2026-12-20, before any of its tasks exist)
+**Problem:** the 30 tasks are concentrated. One deal supplies 10 tasks, three deals supply 18, and 8 deals supply all of them. Bootstrapping over tasks treats the 10 slides of one bank's deck as 10 independent observations, so every interval above is probably too narrow, and every result leans on a handful of bankers' styles.
+
+**Set R (replication):**
+- New tasks from deals that are **not** among the 8 benchmark deals and whose companies are **not** in pack v3's training provenance.
+- At most **3 tasks per deal**.
+- Target: at least 30 tasks from at least 12 deals, from 2024–2026 13E-3 filings with board books.
+- Task creation and approval follow the same procedure as the 30 originals: one slide each, with its proxy section and a rubric reviewed before `task approve`.
+- R is frozen (task ids listed in `corpus/bench/set-r.txt`) before any generation run on it.
+
+**Test R1-C2:**
+- The C2 design is repeated on R: 2 fresh runs per arm, interleaved; 2 judge passes per slide; v3b against no pack.
+- Same primary (p_ai) and guards: calibrated content lower bound > −0.05; flaws per 100 words upper bound < +0.3.
+- **Decision:** the claim "a word-ceiling house pack lowers the judged AI look without costing content or adding flaws per word" may be made only if **both** C2 and R1-C2 pass. If C2 passes and R1-C2 fails, the effect is reported as specific to the original deals.
+
+**Sensitivity, deal-clustered intervals (applies to C2 and R1-C2, reported next to the pre-registered intervals):** the bootstrap resamples **deals**, then tasks within deals, crossed with runs as before. If a verdict changes under deal clustering, that is stated, and the clustered interval is the one quoted in the README.
