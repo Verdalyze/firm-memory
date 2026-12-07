@@ -398,3 +398,27 @@ C2 retests pack v3b against no pack, with every design lesson so far applied **i
 - The drop in AI look survives clustering.
 - The content interval roughly doubles. Under clustering, a guard of "lower bound > −0.05" could not be passed with only 8 deals.
 - This is the concentration problem Addendum K describes, measured. Set R's added deals are what can narrow it.
+
+### C2: pack v3b (word ceiling) against no pack, clean design. Result: not confirmed (the content guard failed, by 0.001).
+**Design:** fresh runs, launched interleaved: no pack `…20261220005144`, v3b `…011552`, no pack `…014127`, v3b `…020614`. Each run has 2 Opus judge passes, averaged per task. All 8 judge passes have AUC 0.95–1.00 and position consistency 0.83–1.00. The two v3b runs at 0.83 are the lowest seen so far; they are noted but within the range the rules accept.
+
+| Metric | v3b − no pack | 95% CI (pre-registered: task bootstrap, seed 0) | Rule | Held? |
+|---|---|---|---|---|
+| **p_ai(candidate)** (primary) | **−0.146** | [−0.210, −0.078] | excludes 0, negative | yes |
+| **Calibrated content** (guard) | −0.003 | [**−0.0514**, +0.042] | lower bound > −0.05 | **no** |
+| Flaws per 100 words (guard) | +0.034 | [−0.160, +0.226] | upper bound < +0.3 | yes |
+| Raw content (exploratory) | −0.026 | [−0.062, +0.006] | – | – |
+| Pair (exploratory) | **−0.258** | [−0.500, −0.042] | – | – |
+
+**Verdict under the pre-registered rule: not confirmed.** The calibrated-content lower bound is −0.0514, against a bar of −0.05.
+
+**Reading, stated plainly so it is not over-read either way:**
+- The miss is 0.0014. The bootstrap's own Monte Carlo error on that bound is about ±0.002 (seeds 1–3 give −0.053, −0.050 and −0.050). The analysis was registered with seed 0, and it is **not** re-run with a friendlier seed. The honest summary: the data cannot rule out a content loss of about 5 points.
+- The point estimate of the content effect is essentially zero (−0.003).
+- **Deal-clustered (Addendum K):** p_ai −0.146 [−0.238, −0.067], so the drop survives. Calibrated content [−0.074, +0.068] is wider, so the guard fails more clearly.
+- **The AI-look effect has now replicated four times.** C1 v3 −0.089, H12 v3b −0.160, C2 v3b −0.146, and each interval excludes 0. It is the most consistent result in this log, but it is judge-side until the human check.
+- **New, exploratory:** with v3b the judge prefers the AI slide over the banker's slide less often (pair −0.26, CI excludes 0). Shorter, more banker-like slides look less AI-made, yet win fewer head-to-heads with the judge. This fits the reading in H13: the judge's preference for AI slides may partly be a preference for fuller stand-alone pages. Only the human rating can say which of the two the experts share.
+
+**What follows:**
+- The README states the pack effect as "lowers the judged AI look in four runs; a possible small content cost not ruled out".
+- Set R (Addendum K) is the next decisive test. It has more deals, so the content interval can narrow enough to settle it either way.
