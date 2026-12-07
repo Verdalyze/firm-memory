@@ -89,3 +89,15 @@ def test_mean_rows_averages_judge_passes_per_task_and_metric():
     out = mean_rows(a, b)
     assert abs(out["t1"]["m"] - 0.4) < 1e-9 and out["t1"]["k"] == 1  # a metric only one pass has keeps that value
     assert out["t2"]["m"] == 0.4 and out["t3"]["m"] == 1.0
+
+
+def test_hier_paired_deal_clusters_widen_when_one_deal_dominates():
+    from firm_memory.analysis import hier_paired
+    # deal X: 10 tasks that all moved by -0.5; deals Y1..Y5: 1 task each, no effect
+    tasks = {f"x{i}": "X" for i in range(10)} | {f"y{i}": f"Y{i}" for i in range(5)}
+    a = [{t: {"m": 0.5} for t in tasks}]
+    b = [{t: {"m": 0.0 if d == "X" else 0.5} for t, d in tasks.items()}]
+    flat, clus = hier_paired(a, b, "m"), hier_paired(a, b, "m", clusters=tasks)
+    assert flat["mean_diff"] == clus["mean_diff"]  # the point estimate is unchanged
+    assert clus["ci"][1] - clus["ci"][0] > 1.5 * (flat["ci"][1] - flat["ci"][0])
+    assert clus["deals"] == 6

@@ -140,6 +140,7 @@ def main(argv: list[str] | None = None) -> None:
     bc.add_argument("--metrics", default="ai_candidate,content,content_cal,flaws_per100,pair")
     bc.add_argument("--judge", default="opus")
     bc.add_argument("--with-rejudge", action="store_true", help="average each run with its <run>-rejudge pass")
+    bc.add_argument("--by-deal", action="store_true", help="also resample deals, not only tasks (Addendum K)")
     bpt = b.add_parser("perturb", help="make a control run from a run (figures, figures-consistent, office-css)")
     bpt.add_argument("run")
     bpt.add_argument("--kind", default="figures", choices=["figures", "figures-consistent", "office-css", "rejudge", "degrade"])
@@ -291,9 +292,12 @@ def main(argv: list[str] | None = None) -> None:
                     out = [analysis.calibrated(x, a.root, p, real, a.judge) for x, p in zip(out, passes)]
                 return analysis.mean_rows(*out)
             ra, rb = [rows(r) for r in a.a], [rows(r) for r in a.b]
+            from .tasks import load_tasks
+            deals = {t["id"]: t.get("accession") for t in load_tasks(a.root)} if a.by_deal else None
             for m in a.metrics.split(","):
-                h = analysis.hier_paired(ra, rb, m)
-                print(f"{m}: n={h['n']} diff={h['mean_diff']:+.3f} CI [{h['ci'][0]:+.3f}, {h['ci'][1]:+.3f}]")
+                h = analysis.hier_paired(ra, rb, m, clusters=deals)
+                d = f" deals={h['deals']}" if deals else ""
+                print(f"{m}: n={h['n']}{d} diff={h['mean_diff']:+.3f} CI [{h['ci'][0]:+.3f}, {h['ci'][1]:+.3f}]")
         elif a.bench_cmd == "perturb":
             from . import perturb
             print(perturb.perturb_run(a.root, a.run, kind=a.kind, seed=a.seed))
