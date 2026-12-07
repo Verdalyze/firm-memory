@@ -3,11 +3,14 @@
 The house taste the history teaches, version by version, in every deliverable:
 v2 topic titles become action titles and "Key takeaways" boxes go; v3 source footnotes are added;
 v4 multiples are written "8.5x", money "€410m" and dates "Mar-2026".
+Each matter also has a Word board memo, whose partner edits arrive as tracked changes, and an Excel
+valuation model, whose multiples the partner reformats as 0.0"x" after a threaded comment.
 """
 import tempfile
 from pathlib import Path
 
 from .ingest import _check_store
+from .ooxml_write import make_docx, make_xlsx
 from .pptx_write import make_pptx
 
 FIRM = "Kestrel Lane Advisory"
@@ -95,6 +98,35 @@ def _comments(stage: int, partner: str, associate: str, date: str, reply: str) -
             for s, text in ask]
 
 
+def _memo(path, f, partner, associate, month, v):
+    """v1: the associate's draft. v2: the partner's tracked changes (house number format, a source line)."""
+    who = {"author": partner, "date": f"2026-{month:02d}-20T10:00:00Z"}
+    mult = f"Implied multiple of {f['lo']:.1f}x to {f['hi']:.1f}x LTM EBITDA"
+    paras = [{"text": "Valuation", "style": "Heading1"},
+             f"The proposed range values {f['target']} on {len(f['peers'])} listed peers and two precedent deals.",
+             {"text": "", "del": mult.replace("x ", " x ").replace("x LTM", " x LTM"), "ins": mult, **who} if v > 1
+             else mult.replace("x ", " x ").replace("x LTM", " x LTM"),
+             {"text": "Recommendation", "style": "Heading1"},
+             "We recommend the board authorises a sale process on this basis."]
+    if v > 1:
+        paras.append({"text": "", "ins": "Source: management accounts, company filings", **who})
+    props = {"creator": associate, "last_modified_by": partner if v > 1 else associate,
+             "modified": f"2026-{month:02d}-{18 + 2 * v:02d}T17:00:00Z"}
+    make_docx(path, paras, props)
+
+
+def _model(path, f, partner, associate, month, v):
+    """v1: plain 0.0 multiples. v2: after the partner's threaded comment, multiples shown as 0.0"x"."""
+    rows = [["Company", "EV/EBITDA"], *([p, m] for p, m in f["peers"])]
+    code = '0.0"x"' if v > 1 else "0.0"
+    th = [] if v > 1 else [{"sheet": 1, "ref": "B2", "author": partner, "date": f"2026-{month:02d}-21T09:00:00Z",
+                            "text": "Show multiples as 8.5x, our house format.", "done": True,
+                            "replies": [{"author": associate, "date": f"2026-{month:02d}-21T15:00:00Z", "text": "Done, reformatted."}]}]
+    props = {"creator": associate, "last_modified_by": associate, "modified": f"2026-{month:02d}-{19 + 3 * v:02d}T17:00:00Z"}
+    make_xlsx(path, [{"name": "Comps", "rows": rows, "formats": {f"B{r}": code for r in range(2, len(rows) + 1)}}],
+              props, threads=th)
+
+
 def build(out: Path | None = None) -> Path:
     """Write the decks under OUT/decks and return that folder. OUT must be new or empty and outside the repo."""
     out = Path(tempfile.mkdtemp(prefix="firm-memory-demo-")) if out is None else _check_store(Path(out))
@@ -113,4 +145,7 @@ def build(out: Path | None = None) -> Path:
                                f"2026-{month:02d}-{day + 6:02d}T15:00:00Z") if v < n else []
                 make_pptx(decks / folder / f"{folder} {deliverable} v{v}.pptx", _slides(f, stage, month), props,
                           cm, modern_comments=True)
+        for v in (1, 2):
+            _memo(decks / folder / f"{folder} Board memo v{v}.docx", f, partner, associate, month, v)
+            _model(decks / folder / f"{folder} Valuation model v{v}.xlsx", f, partner, associate, month, v)
     return decks
