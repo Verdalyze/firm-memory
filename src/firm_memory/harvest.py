@@ -6,6 +6,7 @@ import threading
 import time
 import urllib.error
 import urllib.request
+from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Callable
@@ -106,10 +107,11 @@ def harvest(years: list[int], deals: int | None, root: Path, fetch: Callable[[st
                 folder.mkdir(parents=True, exist_ok=True)
                 atomic_write(folder / "exhibit.htm", html.encode("latin1"))
                 images = parse_exhibit_images(html)
-                for src in images:
-                    target = folder / Path(src).name
-                    if not target.exists():
-                        atomic_write(target, fetch(resolve(base, src)))
+                missing = [s for s in images if not (folder / Path(s).name).exists()]
+                # A few images in flight at once: EDGAR answers slowly, and `fetch` still caps the request rate.
+                with ThreadPoolExecutor(4) as pool:
+                    for src, data in zip(missing, pool.map(lambda s: fetch(resolve(base, s)), missing)):
+                        atomic_write(folder / Path(src).name, data)
             except urllib.error.HTTPError as e:  # one dead file must not block every later filing
                 print(f"harvest: skipped {f.accession} {name}: {e.url}: {e}", file=sys.stderr)
                 continue
