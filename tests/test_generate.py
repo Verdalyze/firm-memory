@@ -91,3 +91,19 @@ def test_run_bench_missing_pack_leaves_no_empty_run(tmp_path):
     with pytest.raises(FileNotFoundError):
         run_bench(tmp_path, "m", __import__("pathlib").Path("no-such-pack"), load=lambda r: [])
     assert not (tmp_path / "bench" / "runs").exists() or not any((tmp_path / "bench" / "runs").iterdir())
+
+
+def test_run_bench_only_runs_the_listed_task_set(tmp_path):
+    import pytest
+    (tmp_path / "bench" / "tasks").mkdir(parents=True)
+    ids = tmp_path / "set.txt"
+    ids.write_text("a-2\n\n")
+    tasks = [TASK, {**TASK, "id": "a-2"}]
+    w = lambda *a: a[1].write_bytes(b"x")
+    kw = dict(gen=lambda prompt, cwd: f"```html\n{HTML}\n```", render_fn=w, match_fn=lambda p, r, o: o.write_bytes(b"j"),
+              load=lambda root: tasks, size_fn=lambda real: (1280, 960))
+    run = run_bench(tmp_path, "m", None, task_ids=ids, **kw)
+    assert json.loads((tmp_path / "bench" / "runs" / run / "run.json").read_text())["tasks"] == ["a-2"]
+    ids.write_text("a-2\nmissing\n")
+    with pytest.raises(ValueError, match="missing"):  # a frozen set that no longer matches must not run silently
+        run_bench(tmp_path, "m", None, task_ids=ids, **kw)

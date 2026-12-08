@@ -422,3 +422,14 @@ C2 retests pack v3b against no pack, with every design lesson so far applied **i
 **What follows:**
 - The README states the pack effect as "lowers the judged AI look in four runs; a possible small content cost not ruled out".
 - Set R (Addendum K) is the next decisive test. It has more deals, so the content interval can narrow enough to settle it either way.
+
+**K, set R frozen (2026-12-20, before any generation on it):**
+- 35 approved tasks from 12 deals, 3 per deal (IHS has 2). Ids are in `corpus/bench/set-r.txt`. The original 30 are frozen as `corpus/bench/set-a.txt`; the two sets share no tasks.
+- Slide types: 11 football field, 8 DCF, 6 precedent transactions, 5 trading comps, 3 premiums paid, 1 valuation summary, 1 dividend discount.
+- Rejected at review: two tasks whose proxy section did not cover the slide.
+- **Departures from Addendum K, stated before any data:**
+  - The filings run from Aug 2025 to Oct 2026 (none from 2024).
+  - 4 decks are not the final board book, though their figures match the proxy: two "preliminary" decks, one dated a day before the opinion, and one valued 13 days earlier.
+  - One deal's slides come from the buyer's adviser, not the special committee's.
+  - These are accepted as is: R tests generalisation to new deals and bankers, and none of this changes what a candidate slide is asked to show.
+- Every run from now on must pass `bench run --tasks <set file>`, because `corpus/bench/tasks` now holds both sets. C2's runs predate set R (each run's `run.json` lists exactly the 30 tasks of set A).
