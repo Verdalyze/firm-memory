@@ -39,6 +39,12 @@ def parse_filing_index(html: str) -> list[tuple[str, str]]:
             if re.search(r"\(c\)|99\.?c", t, re.I)]
 
 
+def parse_subject(html: str) -> tuple[str, str] | None:
+    """(name, CIK) of the subject company in a filing index header; a 13E-3 is also listed under each filer."""
+    m = re.search(r'companyName">([^<]*?)\s*\(Subject\).*?CIK=0*(\d+)', html, re.S)
+    return (m.group(1).strip(), m.group(2)) if m else None
+
+
 def parse_exhibit_images(html: str) -> list[str]:
     """Slide image sources in document order; empty for text-only exhibits such as opinion letters."""
     return [s for s in re.findall(r'<img[^>]*?src="([^"]+)"', html, re.I)
