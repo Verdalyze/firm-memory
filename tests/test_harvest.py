@@ -66,6 +66,15 @@ def test_deals_limit_counts_filings_with_exhibits(tmp_path):
     assert {r["accession"] for r in manifest(tmp_path)} == {"0001104659-25-005457"}
 
 
+def test_failing_image_skips_only_its_exhibit(tmp_path, capsys):
+    fake = FakeFetch()
+    del fake.pages[f"{BASE}/tm251763d2_ex99-c2img002.jpg"]  # EDGAR keeps answering 404/504 for one image
+    harvest([2025], None, tmp_path, fake)
+    m = manifest(tmp_path)
+    assert m and not any(r["exhibit"].endswith("c2.htm") for r in m)  # no manifest line: retried next run
+    assert "img002" in capsys.readouterr().err
+
+
 def test_missing_quarter_is_skipped(tmp_path):
     fake = FakeFetch()
     harvest([2025], None, tmp_path, fake)
