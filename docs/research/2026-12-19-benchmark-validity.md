@@ -457,3 +457,25 @@ C2 retests pack v3b against no pack, with every design lesson so far applied **i
 **Exploratory, not pre-registered:** both sets pooled (65 tasks, 20 deals, deal-clustered), with run *i* of each set paired. p_ai −0.151 [−0.210, −0.098]; calibrated content +0.011 [−0.023, +0.047]; flaws per 100 words +0.036 [−0.109, +0.185]. Reported for completeness. It does not replace the registered verdict.
 
 **Still open:** all of this is the AI judge's view. Only the human rating (HV1–HV3) can say whether experts see the same.
+
+## H19: colour is what gives AI slides away (pre-registered 2026-12-20, before any code or data)
+**Source:** the user's own reading of AI slides next to real ones. What stands out first is the colouring: the AI's palette, its play of shades, the overall look. H6 changed font and styling, but kept every colour the AI chose, so colour has never been tested.
+
+**Slides:** the existing v3b candidates of one run per set: `sonnet-xbank-v3b-20261220020614` (set A, 30 tasks) and `…050511` (set R, 35 tasks), so 65 tasks and 20 deals. No new generation; only colours change. Text, layout, font and sizes stay identical.
+
+**Interventions (one derived run per set each, `bench perturb --kind`):**
+- `palette-real`: the slide's chromatic colours (fills, bars, text, borders; anything not near-grey) are replaced by the palette of **that deal's real slide**. Each AI colour is ranked by how often it is used, and mapped to the real colour with the same rank by pixel area. Greys, black and white are kept.
+- `palette-other` (control): the same procedure, but with the palette of a **different deal's** real slide (a fixed rotation of the task list). It separates "the right palette" from "any recolouring".
+
+**Judging:** each derived run is judged twice by Opus and averaged, as in C2. The baseline is the source run's existing two passes, averaged.
+
+**Manipulation check (no judge):** the mean RGB distance between each candidate's top colours and the real slide's top colours must fall under `palette-real`, by at least half. If it doesn't, the hypothesis is not tested and is reported as such.
+
+**Predictions and rules (deal-clustered bootstrap, `--by-deal`, seed 0):**
+- **H19a (primary):** `palette-real` − unmodified, p_ai(candidate) ≤ −0.05, and the 95% CI excludes 0. Supported if both hold.
+- **H19b:** `palette-real` − `palette-other`, p_ai < 0, with the CI excluding 0. If H19a holds but H19b fails, the effect is "recolouring away from the AI's defaults", not "the firm's own palette".
+- **Reported, no rule:** pair, flaws per 100 words, calibrated content (expected unchanged, since the text is identical).
+
+**What a rejection would and would not mean:** this tests the *AI judge's* eye. A rejection would show that colour does not move the AI judge. It would not show that colour does not move bankers; that is what the human rating (HV) is for. A colour arm could be added to it.
+
+**Product link:** if H19a holds, Firm Memory should learn a firm's palette from the theme colours in its own .pptx files and put it in the standard.
