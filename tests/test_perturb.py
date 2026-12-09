@@ -65,3 +65,24 @@ def test_degrade_kind_keeps_html_and_softens_image(tmp_path):
                       match_fn=lambda a, b, c: None, degrade_fn=degraded.append)
     assert (tmp_path / f"bench/runs/{run}/t1.html").read_text() == "<p>$25.00</p>"
     assert degraded == [tmp_path / f"bench/runs/{run}/t1.jpg"]
+
+
+def test_palette_kinds_take_colours_from_own_deal_or_another_deal(tmp_path):
+    import json
+    from firm_memory.perturb import perturb_run
+    src = tmp_path / "bench/runs/r"
+    src.mkdir(parents=True)
+    ids = ["a1", "a2", "b1"]  # a1 and a2 share a deal: the control must skip to a different deal
+    (src / "run.json").write_text(json.dumps({"run": "r", "model": "m", "pack": None, "date": "d", "tasks": ids}))
+    (tmp_path / "bench/tasks").mkdir(parents=True)
+    for t in ids:
+        (src / f"{t}.html").write_text("<p style='color:#0b2545'>$25.00</p>")
+        (tmp_path / f"bench/tasks/{t}.json").write_text(json.dumps({"id": t, "slide": f"{t}.jpg", "accession": t[0]}))
+    pal = {"a1.jpg": [(255, 0, 0)], "a2.jpg": [(0, 255, 0)], "b1.jpg": [(0, 0, 255)]}
+    kw = dict(size_fn=lambda p: (16, 9), render_fn=lambda h, p, s: None, match_fn=lambda a, b, c: None,
+              palette_fn=lambda p: pal[p.name])
+    real = perturb_run(tmp_path, "r", kind="palette-real", **kw)
+    other = perturb_run(tmp_path, "r", kind="palette-other", **kw)
+    got = lambda run, t: (tmp_path / f"bench/runs/{run}/{t}.html").read_text()
+    assert [got(real, t) for t in ids] == [f"<p style='color:{c}'>$25.00</p>" for c in ("#ff0000", "#00ff00", "#0000ff")]
+    assert [got(other, t) for t in ids] == [f"<p style='color:{c}'>$25.00</p>" for c in ("#0000ff", "#0000ff", "#ff0000")]

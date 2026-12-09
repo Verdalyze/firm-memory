@@ -88,7 +88,7 @@ def degrade(jpg: Path) -> None:
 
 
 def perturb_run(root: Path, source: str, kind: str = "figures", seed: int = 0,
-                render_fn=render, match_fn=match_real, size_fn=real_size, degrade_fn=None) -> str:
+                render_fn=render, match_fn=match_real, size_fn=real_size, degrade_fn=None, palette_fn=None) -> str:
     """Copy a run with every candidate corrupted; returns the new run name."""
     root = Path(root)
     src = root / "bench/runs" / source
@@ -97,7 +97,13 @@ def perturb_run(root: Path, source: str, kind: str = "figures", seed: int = 0,
     dst = root / "bench/runs" / run
     dst.mkdir(parents=True)
     tasks = {t["id"]: t for t in map(json.loads, (p.read_text() for p in (root / "bench/tasks").glob("*.json")))}
-    for tid in meta["tasks"]:
+    order = meta["tasks"]
+
+    def donor(i):  # H19 control: the next task in run order from a different deal
+        deal = tasks[order[i]].get("accession")
+        return next(order[(i + k) % len(order)] for k in range(1, len(order) + 1)
+                    if tasks[order[(i + k) % len(order)]].get("accession") != deal or k == len(order))
+    for i, tid in enumerate(order):
         if not (src / f"{tid}.html").exists():
             continue
         real = root / tasks[tid]["slide"]
@@ -106,6 +112,10 @@ def perturb_run(root: Path, source: str, kind: str = "figures", seed: int = 0,
         text = (src / f"{tid}.html").read_text()
         if kind == "office-css":
             text = office_style(text)
+        elif kind in ("palette-real", "palette-other"):  # H19: same slide, colours from a real banker slide
+            from .palette import palette_of, recolour
+            pid = tid if kind == "palette-real" else donor(i)
+            text = recolour(text, (palette_fn or palette_of)(root / tasks[pid]["slide"]))
         elif kind not in ("rejudge", "degrade"):  # rejudge: identical slides, so a second judging pass measures judge noise alone
             text = corrupt_figures(text, seed, kind == "figures-consistent")
         atomic_write(dst / f"{tid}.html", text.encode())
