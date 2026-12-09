@@ -433,3 +433,27 @@ C2 retests pack v3b against no pack, with every design lesson so far applied **i
   - One deal's slides come from the buyer's adviser, not the special committee's.
   - These are accepted as is: R tests generalisation to new deals and bankers, and none of this changes what a candidate slide is asked to show.
 - Every run from now on must pass `bench run --tasks <set file>`, because `corpus/bench/tasks` now holds both sets. C2's runs predate set R (each run's `run.json` lists exactly the 30 tasks of set A).
+
+### R1-C2: the C2 design on held-out set R (35 tasks, 12 new deals). Result: passes every pre-registered rule.
+**Runs:** no pack `…034445` and `…043831`; v3b `…041114` and `…050511`. Interleaved, each judged twice by Opus. Before analysis, the real slides of set R were scored with the unchanged rubric (`scripts/real_content.py`); calibrated content needs this.
+
+**Judge health:** AUC 0.98–1.00 on every pass. Position consistency was 0.94–0.97 for no pack and 0.71–0.91 for v3b. The first pass on `…041114` (0.71) is the lowest seen in this log; a sensitivity check without it is below.
+
+| Metric | v3b − no pack | 95% CI, task bootstrap (pre-registered) | Deal-clustered (12 deals) | Rule | Held? |
+|---|---|---|---|---|---|
+| **p_ai** (primary) | **−0.156** | [−0.214, −0.101] | [−0.232, −0.084] | excludes 0 | yes |
+| **Calibrated content** (guard) | +0.023 | [−0.0003, +0.046] | [−0.007, +0.055] | lower bound > −0.05 | **yes** |
+| Flaws per 100 words (guard) | +0.037 | [−0.115, +0.187] | [−0.165, +0.228] | upper bound < +0.3 | yes |
+| Raw content (exploratory) | −0.000 | [−0.031, +0.025] | – | – | – |
+| Pair (exploratory) | −0.171 | [−0.479, +0.157] | – | – | – |
+
+**Sensitivity:** if the 0.71 pass is dropped and its run uses its second pass alone, p_ai is −0.159 [−0.217, −0.103] and calibrated content +0.026 [+0.003, +0.048]. The verdict does not depend on that pass.
+
+**Decision under Addendum K:** the combined claim needed **both** C2 and R1-C2 to pass. R1-C2 passes. C2 failed its content guard by 0.0014. **So the combined claim is still not confirmed under the registered rule,** and it is not upgraded after the fact. What can be said:
+- The drop in AI look replicated on 12 deals the pack never saw, with a similar size: −0.146 on the original deals and −0.156 on the new ones. This is the fifth experiment in a row whose interval excludes 0.
+- On new deals, the pack showed no content cost (the guard passed) and no rise in flaws per word.
+- On the original deals, a content cost of up to about 5 points could not be ruled out.
+
+**Exploratory, not pre-registered:** both sets pooled (65 tasks, 20 deals, deal-clustered), with run *i* of each set paired. p_ai −0.151 [−0.210, −0.098]; calibrated content +0.011 [−0.023, +0.047]; flaws per 100 words +0.036 [−0.109, +0.185]. Reported for completeness. It does not replace the registered verdict.
+
+**Still open:** all of this is the AI judge's view. Only the human rating (HV1–HV3) can say whether experts see the same.
