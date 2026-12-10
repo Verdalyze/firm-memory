@@ -495,3 +495,17 @@ C2 retests pack v3b against no pack, with every design lesson so far applied **i
 - **Guard: flaws per 100 words, upper bound < +0.3.** Dense layered charts invite wrong numbers.
 - **Reported, no rule:** pair, words, raw content.
 - **Decision:** v3c replaces v3b as the reference pack only if H20a holds and the guard holds.
+
+**H20, amendment 1 (before any H20 run exists): manipulation check.** Without one, a null result could not tell "depth does not matter" from "v3c did not produce depth". **Layer score** per slide, from the candidate HTML and render, no judge, counting 4 devices (0–4):
+1. ≥ 4 distinct chromatic colours in the render (`palette.palette_of`);
+2. an implied-metrics table: a `<table>` whose text mentions a premium **and** equity or enterprise value;
+3. a dashed overlay: `dashed` in any border or outline style;
+4. a marker: a diamond (`rotate(45deg)`, ◆ or ♦) or an SVG polygon or path marker inside the chart area. If this proves undetectable, it is dropped and the score counts 3 devices, which is reported.
+
+**Rule:** mean layer score, v3c − v3b, ≥ +1.0, with the task-bootstrap CI excluding 0. If it fails, H20a and H20b are reported as **untested** (the manipulation failed), not rejected. `scripts/depth_check.py`.
+
+## H21 (descriptive, judge-free; pre-registered before computing): real slides use more colours than AI slides
+**Claim:** the user's reading that the AI's "play of colours and shades" is poorer.
+**Measure:** the number of distinct chromatic colours (`palette_of`, the same settings as H19) in each real slide and in its v3b candidate (runs `…020614` for set A and `…050511` for set R; 65 pairs, 20 deals).
+**Prediction:** real − AI mean difference ≥ +1 colour, with the deal-clustered CI excluding 0.
+**Also reported:** the share of AI slides using a single hue (one chromatic colour) against the share of real slides doing so.
