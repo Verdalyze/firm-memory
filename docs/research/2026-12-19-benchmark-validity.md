@@ -479,3 +479,19 @@ C2 retests pack v3b against no pack, with every design lesson so far applied **i
 **What a rejection would and would not mean:** this tests the *AI judge's* eye. A rejection would show that colour does not move the AI judge. It would not show that colour does not move bankers; that is what the human rating (HV) is for. A colour arm could be added to it.
 
 **Product link:** if H19a holds, Firm Memory should learn a firm's palette from the theme colours in its own .pptx files and put it in the standard.
+
+**H19, amendment 1 (before any H19 data; one slide rendered and inspected, nothing judged):** rank-by-area mapping is replaced by **nearest lightness, each real colour used once, most-used AI colour first**. On the Soho House slide, the largest real colour by area was a pale background tint. Rank mapping turned the AI's navy text and bars into that tint, so the slide became hard to read, and the judge would have measured legibility rather than colour. **Known limit, stated now:** the AI uses essentially one hue for every role (text, bars, banners). A colour swap maps that hue to one real colour, so H19 tests *the palette*, not *the play of shades*. The real slides' multiple families and light/dark shades cannot be created by recolouring. That part is H20's colour clause.
+
+## H20: depth, a layered chart, is what the AI slides lack (pre-registered 2026-12-20, before any run)
+**Source:** the user, reading the Soho House pair. The real slide "looks a lot more worked on", with "a better analysis". It is layered: reference markers (VWAP, analyst average), alternative ranges in dashed outline, two colour families in light and dark shades, numbered methods, a sensitivity callout and an implied-metrics table under the chart. The AI slide is one flat layer of bars. It is consistent with the judge scoring about half the real slide's content as covered.
+
+**Intervention:** pack **v3c** = v3b plus one section, "Analytical depth": the six layering devices above, each to be used only where the facts support it, and two colour families with shades. The pack text is private (corpus/packs).
+
+**Design:** set R (35 tasks, 12 deals), 4 fresh interleaved runs: v3b, v3c, v3b, v3c, each judged twice by Opus and averaged (`scripts/replicate_c2.sh`-style). v3c is compared with the fresh v3b runs; the earlier R1-C2 runs are not reused, so there is no time drift.
+
+**Predictions (deal-clustered bootstrap, seed 0):**
+- **H20a (primary): calibrated content, v3c − v3b ≥ +0.05**, with the CI excluding 0. The layers should show more of what the real slide shows.
+- **H20b: p_ai(candidate), v3c − v3b < 0**, with the CI excluding 0. Layered pages look more banker-made.
+- **Guard: flaws per 100 words, upper bound < +0.3.** Dense layered charts invite wrong numbers.
+- **Reported, no rule:** pair, words, raw content.
+- **Decision:** v3c replaces v3b as the reference pack only if H20a holds and the guard holds.
