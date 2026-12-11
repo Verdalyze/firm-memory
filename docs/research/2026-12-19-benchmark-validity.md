@@ -509,3 +509,24 @@ C2 retests pack v3b against no pack, with every design lesson so far applied **i
 **Measure:** the number of distinct chromatic colours (`palette_of`, the same settings as H19) in each real slide and in its v3b candidate (runs `…020614` for set A and `…050511` for set R; 65 pairs, 20 deals).
 **Prediction:** real − AI mean difference ≥ +1 colour, with the deal-clustered CI excluding 0.
 **Also reported:** the share of AI slides using a single hue (one chromatic colour) against the share of real slides doing so.
+
+### H21 result: rejected (the direction is reversed)
+- **Pre-registered measure:** a colour counts as chromatic if its channels differ by ≥ 24. Real slides have 3.37 colours on average, AI slides 4.00. Real − AI = −0.63, deal-clustered CI [−1.30, +0.03], so the predicted ≥ +1 fails.
+- 17% of real slides have a single hue; no AI slide does.
+- **Rejected:** AI slides do not use fewer distinct colours.
+
+**Exploratory (after seeing the data, not a test):**
+
+| Chromatic threshold | Real colours | AI colours | Real − AI | AI single hue | Real single hue |
+|---|---|---|---|---|---|
+| 24 (registered) | 3.37 | 4.00 | −0.63 | 0% | 17% |
+| 48 | 2.34 | 1.52 | +0.82 [+0.19, +1.48] | 52% | 34% |
+| 72 | 1.45 | 0.15 | +1.29 [+0.92, +1.71] | 98% | 55% |
+
+The AI's many "colours" are near-grey tints of one dark navy or slate. Clearly saturated colours are almost absent: 98% of AI slides have none at threshold 72. Real slides use saturated blues, teals and reds. The user's "play of colours" may be **vividness, not count**. This was found after the fact, so it is tested next as H22.
+
+## H22: AI slides lack vivid colour (pre-registered 2026-12-20, before any H20 run exists)
+**Data:** fresh slides only, the two **v3b** runs that H20 generates on set R (35 tasks, 12 deals), against their real slides. These slides do not exist yet.
+**Measure:** the number of distinct colours whose channels differ by ≥ 72 (`palette_of` with `GREY = 72`, other settings as in H19).
+**Prediction:** real − AI ≥ +0.5, with the deal-clustered CI excluding 0. The AI value is averaged over the two runs for each task.
+**Secondary (the same data, for v3c):** does v3c's colour-family clause raise the AI count? Reported, no rule; it reads H20's colour clause.
