@@ -36,6 +36,33 @@ def table(rs, key, sub=None):
     return groups
 
 
+def paired_ci(xs, alpha, n=4000, seed=0):
+    rng = random.Random(seed)
+    ms = sorted(sum(rng.choices(xs, k=len(xs))) / len(xs) for _ in range(n))
+    return sum(xs) / len(xs), ms[int(alpha / 2 * n)], ms[int((1 - alpha / 2) * n) - 1]
+
+
+def h21(rs, variants=("r3a", "r3b", "r3c")):
+    """H21 (pre-registered): paired AUC gain over sum_grade, 98.33% bootstrap CI (Bonferroni over 3 variants)."""
+    alpha = 0.05 / len(variants)
+    verdict = {}
+    for v in variants:
+        print(f"{v.upper()}:")
+        ok, pooled = True, []
+        for D in (4, 8, 16, 32):
+            pairs = [(r[v]["auc"], r["auc"]) for r in rs if r["D"] == D and r["auc"] is not None]
+            gain = [a - b for a, b in pairs]
+            m, lo, hi = paired_ci(gain, alpha)
+            print(f"  D={D}: auc {sum(a for a, _ in pairs) / len(pairs):.3f} vs base {sum(b for _, b in pairs) / len(pairs):.3f}"
+                  f" | gain {m:+.3f} [{lo:+.3f}, {hi:+.3f}] n={len(pairs)}")
+            ok &= (lo > 0) if D >= 8 else (hi >= 0)
+            pooled += gain if D >= 8 else []
+        verdict[v] = (ok, sum(pooled) / len(pooled))
+        print(f"  eligible: {ok}; mean gain over D>=8: {verdict[v][1]:+.3f}")
+    passing = [v for v, (ok, _) in verdict.items() if ok]
+    print("adopt:", max(passing, key=lambda v: verdict[v][1]) if passing else "none (sum_grade stays)")
+
+
 if __name__ == "__main__":
     cond = sys.argv[1]
     rs = rows(cond)
@@ -50,6 +77,8 @@ if __name__ == "__main__":
     if cond in ("r1", "r2"):
         print(f"remedy {cond.upper()} (same fresh seeds):")
         table(rs, "D", cond)
+    if cond == "r3":
+        h21(rs)
     if "slide_add_remove" in rs[0]:
         print("slide added/removed edits per firm:", round(sum(r["slide_add_remove"] for r in rs) / len(rs), 3))
     if cond == "main":
