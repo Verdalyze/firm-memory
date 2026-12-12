@@ -181,3 +181,24 @@ If more than one variant is eligible, the one with the largest mean gain over al
 **Predictions, written now:** R3a and R3c improve on the baseline, R3a the most; R3b does not, because two of its five factors are pure noise in the simulator and recurrence is already capped at D ≥ 8.
 
 **If adopted:** the variant becomes the order in `standard.rules_from`, test first, with `uv run pytest -q` green.
+
+### R3, ranking remedies. Result: R3a adopted, R3c also eligible, R3b rejected (appended 2026-12-20; nothing above was edited)
+Run: `scripts/rule_recovery.py r3`, then `scripts/rule_recovery_report.py r3`. 160 fresh firms (seeds 3000–3039). V1 at D = 8: 0.987, passed. Condition 1 of H21 held for all three variants: the driver asserts the same rule set on every firm, and no assertion failed. AUC is over the firms with at least one planted and one false rule. Gain is the paired gain over `sum_grade`, with a 98.33% bootstrap CI.
+
+| D | Firms | Baseline AUC (`sum_grade`) | R3a, share | R3b, mean grade | R3c, density |
+|---|---|---|---|---|---|
+| 4 | 23 | 0.580 | 0.635, gain +0.056 [−0.043, +0.152] | 0.646, +0.066 [−0.111, +0.251] | 0.604, +0.024 [−0.014, +0.072] |
+| 8 | 36 | 0.648 | **0.750**, +0.102 [+0.034, +0.177] | 0.684, +0.036 [−0.080, +0.163] | 0.692, +0.044 [+0.005, +0.084] |
+| 16 | 21 | 0.707 | **0.802**, +0.095 [+0.019, +0.179] | 0.689, −0.018 [−0.233, +0.188] | 0.779, +0.071 [+0.025, +0.118] |
+| 32 | 23 | 0.671 | **0.820**, +0.149 [+0.050, +0.248] | 0.657, −0.014 [−0.204, +0.175] | 0.793, +0.122 [+0.070, +0.178] |
+
+- **R3a, share of eligible deliverables: eligible for adoption.** Its gain is above 0 at D = 8, 16 and 32, and it is not worse at D = 4. Mean gain at D ≥ 8 is +0.114.
+- **R3c, density: also eligible**, with a mean gain of +0.074. That is smaller, so by the pre-registered tie rule it is not adopted.
+- **R3b, mean grade: rejected.** No CI excludes 0, and the point estimates are negative at D = 16 and 32. That matches the prediction: quality per edit, without recurrence, does not separate habits from noise here.
+- **H21: supported for R3a.** By construction, precision and recall are those of R2 on the same firms. At D = 4, 8, 16 and 32, recall is 1.00, 1.00, 0.94 and 0.95, and precision is 0.81, 0.75, 0.88 and 0.89.
+- **Secondary:** R3a does **not** reach H16's bar of 0.85 at D = 8 (0.750). Ranking is better, but it is still far from reliable.
+- The predictions were right in direction and order (R3a > R3c > baseline; R3b not better).
+
+**Default changed:** `standard.rules_from` now ranks by share of eligible deliverables, then `sum_grade` (`test_rules_ranked_by_share_of_eligible_deliverables_then_sum_grade`, written red first). On all 160 R3 firms, the product function returns exactly the tested R3a order. One older test asserted the old `sum_grade` order (`slide: added` first when `min_deliverables=1`). It now asserts the new order.
+
+**Not tested:** whether a partner finds the new order more useful. The only check here is planted versus false rules in synthetic firms, where author role and recency carry no signal by design.
