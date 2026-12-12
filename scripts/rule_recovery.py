@@ -5,6 +5,7 @@ run the unchanged pipeline on the Office files, and measure what it recovers.
     uv run python scripts/rule_recovery.py format          # D = 8, one format per firm
     uv run python scripts/rule_recovery.py noise           # D = 8, p_noise 0.5 (exploratory)
     uv run python scripts/rule_recovery.py r1              # remedy R1 vs current rule on fresh seeds 1000-1039
+    uv run python scripts/rule_recovery.py r3              # ranking remedies R3a-c vs sum_grade on fresh seeds 3000-3039
 
 Every name is invented. Results go to stdout and corpus/bench/rule-recovery-<cond>.jsonl (git-ignored).
 """
@@ -236,6 +237,27 @@ def r2(edits, comments):
     return out
 
 
+def _eligible(edits):
+    """Eligible deliverables per pattern, exactly as standard.rules_from counts them for R2's share bar."""
+    from firm_memory.standard import _can_show as can, _fmt as fmt_of
+    src = {(e["matter"], e["deliverable"], e.get("to_version"), e["slide"]) for e in edits if e["pattern"] == "text: source line added"}
+    kept = [e for e in edits if not (e["pattern"] in ("table: rows added", "table: rows removed")
+                                     and (e["matter"], e["deliverable"], e.get("to_version"), e["slide"]) in src)]
+    fmts = Counter(fmt_of(d) for _, d in {(e["matter"], e["deliverable"]) for e in kept})
+    return lambda p: sum(n for f, n in fmts.items() if can(p, f))
+
+
+R3 = {"r3a": lambda r, el: r["deliverables"] / el(r["pattern"]),  # share of eligible deliverables
+      "r3b": lambda r, el: r["mean_grade"],                       # quality per edit
+      "r3c": lambda r, el: r["sum_grade"] / el(r["pattern"])}     # sum_grade per eligible deliverable
+
+
+def r3(rules, edits, variant):
+    """R3 (pre-registered): the same R2 rules, reordered; ties by sum_grade, then pattern name."""
+    el = _eligible(edits)
+    return sorted(rules, key=lambda r: (-R3[variant](r, el), -r["sum_grade"], r["pattern"]))
+
+
 def score(rules, applied):
     T = {h for h, ds in applied.items() if len(ds) >= 2}
     got = {r["pattern"] for r in rules}
@@ -267,6 +289,7 @@ def run(cond):
             "noise": [(8, s, "mixed", 0.5) for s in range(40)],
             "r1": [(D, s, "mixed", 0.25) for D in (4, 8, 16, 32) for s in range(1000, 1040)],
             "r2": [(D, s, "mixed", 0.25) for D in (4, 8, 16, 32) for s in range(2000, 2040)],
+            "r3": [(D, s, "mixed", 0.25) for D in (4, 8, 16, 32) for s in range(3000, 3040)],
             "a1base": [(D, s, "mixed", 0.25) for D in (4, 8, 16, 32) for s in range(2000, 2040)]}[cond]
     out = Path("corpus/bench") / f"rule-recovery-{cond}.jsonl"
     rows = []
@@ -281,6 +304,13 @@ def run(cond):
             row["r1"] = score(r1(rules, D), applied)
         if cond == "r2":
             row["r2"] = score(r2(edits, comments), applied)
+        if cond == "r3":
+            for v in R3:
+                ordered = r3(rules, edits, v)
+                assert {r["pattern"] for r in ordered} == {r["pattern"] for r in rules}  # H21 condition 1
+                row[v] = score(ordered, applied)
+                row[v]["order"] = [r["pattern"] for r in ordered]
+            row["order"] = [r["pattern"] for r in rules]
         row["slide_add_remove"] = sum(e["pattern"] in ("slide: added", "slide: removed") for e in edits)
         rows.append(row)
     out.write_text("".join(json.dumps(r) + "\n" for r in rows))

@@ -15,7 +15,7 @@ def test_rules_grouped_ranked_and_min_deliverables():
     r = rs[0]
     assert (r["edits"], r["deliverables"], r["matters"], r["sum_grade"], r["mean_grade"]) == (3, 3, 2, 3, 1)
     assert r["text"] == "Reviewers reduce type size (3 edits across 3 deliverables, 2 matters)."
-    assert [x["pattern"] for x in rules_from(es, [], min_deliverables=1)][0] == "slide: added"
+    assert [x["pattern"] for x in rules_from(es, [], min_deliverables=1)] == ["font: size down", "slide: added", "color: changed"]
 
 
 def test_comment_counted_on_from_slide():
@@ -109,3 +109,12 @@ def test_source_row_in_a_sheet_is_not_also_a_table_rule():
         d = f"model {i} (xlsx)"
         es += [_e("text: source line added", d), _e("table: rows added", d)]
     assert [r["pattern"] for r in rules_from(es, [])] == ["text: source line added"]
+
+
+def test_rules_ranked_by_share_of_eligible_deliverables_then_sum_grade():
+    # research log R3a/H21: an Excel-only habit in 2 of 2 sheets outranks text seen in 2 of 8 deliverables
+    decks = [E(deck=f"d{i}", pat="text: reworded", grade=5) for i in (1, 2)] + [E(deck=f"d{i}", pat=f"x{i}") for i in range(3, 7)]
+    sheets = [E(deck=f"s{i} (xlsx)", pat="format: number format changed", grade=1) for i in (1, 2)]
+    ties = [E(deck=f"d{i}", pat="text: cut >20%", grade=1) for i in (1, 2)]  # same share as reworded, lower sum
+    assert [r["pattern"] for r in rules_from(decks + sheets + ties, [])] == [
+        "format: number format changed", "text: reworded", "text: cut >20%"]

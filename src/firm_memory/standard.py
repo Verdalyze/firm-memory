@@ -72,7 +72,8 @@ def _can_show(p, f):
 def rules_from(edits, comments, min_deliverables=2, min_share=0.25):
     """Rules from graded edits. Tested on 560 generated firms (research log R2): a pattern becomes a rule when
     it recurs in max(min_deliverables, min_share of the deliverables that can show it) and is at least twice as
-    strong as its opposite. A source row added to a sheet is not also counted as a table edit."""
+    strong as its opposite. A source row added to a sheet is not also counted as a table edit. Rules are ranked
+    by their share of the deliverables that can show them (research log R3a), then by sum_grade."""
     src = {(e["matter"], e["deliverable"], e.get("to_version"), e["slide"])
            for e in edits if e["pattern"] == "text: source line added"}
     edits = [e for e in edits if not (e["pattern"] in ("table: rows added", "table: rows removed") and
@@ -102,8 +103,9 @@ def rules_from(edits, comments, min_deliverables=2, min_share=0.25):
         o = cands.get(_OPP.get(p))
         if r["deliverables"] >= max(min_deliverables, math.ceil(min_share * eligible)) and \
                 (o is None or r["sum_grade"] >= 2 * o["sum_grade"]):
-            rules.append(r)
-    return sorted(rules, key=lambda r: -r["sum_grade"])
+            rules.append((r["deliverables"] / eligible, r))
+    # ranked by share of eligible deliverables (research log R3a, H21), then sum_grade
+    return [r for _, r in sorted(rules, key=lambda x: (-x[0], -x[1]["sum_grade"], x[1]["pattern"]))]
 
 
 def exemplars_for(rules, edits, anon, per_rule=2):
