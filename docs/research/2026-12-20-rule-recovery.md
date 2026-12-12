@@ -169,7 +169,7 @@ All conditions hold, so **R2 is the default** (`standard.rules_from`). On 40 of 
 
 **Primary metric.** Ranking AUC, as defined above: over the rule list in its order, the share of (planted, false) rule pairs in which the planted rule comes first; per firm, over firms with at least one of each. Baseline = the same rules in `sum_grade` order, on the same firms.
 
-**H21, ranking remedy.** A variant is **eligible for adoption** only if all of these hold:
+**H23, ranking remedy.** A variant is **eligible for adoption** only if all of these hold:
 1. Its rule set equals R2's on every firm (so precision and recall are unchanged by construction). If not, the variant is void as an implementation error.
 2. At each D ∈ {8, 16, 32}, the mean per-firm paired gain (variant AUC − baseline AUC) has a bootstrap CI (4000 resamples of firms, seed 0) whose lower bound is above 0. The CI is 98.33% (Bonferroni over three variants).
 3. At D = 4 the same CI's upper bound is not below 0 (not significantly worse at small firms).
@@ -183,7 +183,7 @@ If more than one variant is eligible, the one with the largest mean gain over al
 **If adopted:** the variant becomes the order in `standard.rules_from`, test first, with `uv run pytest -q` green.
 
 ### R3, ranking remedies. Result: R3a adopted, R3c also eligible, R3b rejected (appended 2026-12-20; nothing above was edited)
-Run: `scripts/rule_recovery.py r3`, then `scripts/rule_recovery_report.py r3`. 160 fresh firms (seeds 3000–3039). V1 at D = 8: 0.987, passed. Condition 1 of H21 held for all three variants: the driver asserts the same rule set on every firm, and no assertion failed. AUC is over the firms with at least one planted and one false rule. Gain is the paired gain over `sum_grade`, with a 98.33% bootstrap CI.
+Run: `scripts/rule_recovery.py r3`, then `scripts/rule_recovery_report.py r3`. 160 fresh firms (seeds 3000–3039). V1 at D = 8: 0.987, passed. Condition 1 of H23 held for all three variants: the driver asserts the same rule set on every firm, and no assertion failed. AUC is over the firms with at least one planted and one false rule. Gain is the paired gain over `sum_grade`, with a 98.33% bootstrap CI.
 
 | D | Firms | Baseline AUC (`sum_grade`) | R3a, share | R3b, mean grade | R3c, density |
 |---|---|---|---|---|---|
@@ -195,10 +195,12 @@ Run: `scripts/rule_recovery.py r3`, then `scripts/rule_recovery_report.py r3`. 1
 - **R3a, share of eligible deliverables: eligible for adoption.** Its gain is above 0 at D = 8, 16 and 32, and it is not worse at D = 4. Mean gain at D ≥ 8 is +0.114.
 - **R3c, density: also eligible**, with a mean gain of +0.074. That is smaller, so by the pre-registered tie rule it is not adopted.
 - **R3b, mean grade: rejected.** No CI excludes 0, and the point estimates are negative at D = 16 and 32. That matches the prediction: quality per edit, without recurrence, does not separate habits from noise here.
-- **H21: supported for R3a.** By construction, precision and recall are those of R2 on the same firms. At D = 4, 8, 16 and 32, recall is 1.00, 1.00, 0.94 and 0.95, and precision is 0.81, 0.75, 0.88 and 0.89.
+- **H23: supported for R3a.** By construction, precision and recall are those of R2 on the same firms. At D = 4, 8, 16 and 32, recall is 1.00, 1.00, 0.94 and 0.95, and precision is 0.81, 0.75, 0.88 and 0.89.
 - **Secondary:** R3a does **not** reach H16's bar of 0.85 at D = 8 (0.750). Ranking is better, but it is still far from reliable.
 - The predictions were right in direction and order (R3a > R3c > baseline; R3b not better).
 
 **Default changed:** `standard.rules_from` now ranks by share of eligible deliverables, then `sum_grade` (`test_rules_ranked_by_share_of_eligible_deliverables_then_sum_grade`, written red first). On all 160 R3 firms, the product function returns exactly the tested R3a order. One older test asserted the old `sum_grade` order (`slide: added` first when `min_deliverables=1`). It now asserts the new order.
 
 **Not tested:** whether a partner finds the new order more useful. The only check here is planted versus false rules in synthetic firms, where author role and recency carry no signal by design.
+
+**Label note (2026-12-20):** this study's ranking hypothesis was first numbered H21. The benchmark log had already used H21 for an unrelated colour test, so it is renumbered **H23** here. Only the label changed; no rule, threshold or result did.

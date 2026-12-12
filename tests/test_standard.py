@@ -112,7 +112,7 @@ def test_source_row_in_a_sheet_is_not_also_a_table_rule():
 
 
 def test_rules_ranked_by_share_of_eligible_deliverables_then_sum_grade():
-    # research log R3a/H21: an Excel-only habit in 2 of 2 sheets outranks text seen in 2 of 8 deliverables
+    # research log R3a/H23: an Excel-only habit in 2 of 2 sheets outranks text seen in 2 of 8 deliverables
     decks = [E(deck=f"d{i}", pat="text: reworded", grade=5) for i in (1, 2)] + [E(deck=f"d{i}", pat=f"x{i}") for i in range(3, 7)]
     sheets = [E(deck=f"s{i} (xlsx)", pat="format: number format changed", grade=1) for i in (1, 2)]
     ties = [E(deck=f"d{i}", pat="text: cut >20%", grade=1) for i in (1, 2)]  # same share as reworded, lower sum

@@ -43,7 +43,7 @@ def paired_ci(xs, alpha, n=4000, seed=0):
 
 
 def h21(rs, variants=("r3a", "r3b", "r3c")):
-    """H21 (pre-registered): paired AUC gain over sum_grade, 98.33% bootstrap CI (Bonferroni over 3 variants)."""
+    """H23 (pre-registered): paired AUC gain over sum_grade, 98.33% bootstrap CI (Bonferroni over 3 variants)."""
     alpha = 0.05 / len(variants)
     verdict = {}
     for v in variants:
