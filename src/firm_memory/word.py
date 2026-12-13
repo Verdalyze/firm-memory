@@ -7,6 +7,8 @@ account emails and is never opened.
 """
 import re
 
+from .office import who as _who
+
 WN = "{http://schemas.openxmlformats.org/wordprocessingml/2006/main}"
 W14 = "{http://schemas.microsoft.com/office/word/2010/wordml}"
 W15 = "{http://schemas.microsoft.com/office/word/2012/wordml}"
@@ -73,12 +75,19 @@ def read(zf, path):
         secs.append({"index": len(secs) + 1, "title": title, "runs": [], "shapes": [], "tables": [], "charts": [],
                      "notes": "", "text": "", "lines": []})
 
-    in_cell = {id(x) for tc in body.iter(WN + "tc") for x in tc.iter()}  # table text is read once, as a table
+    # cells: number of table cells around each element, counted in one pass (real files nest tables 5,000 deep)
+    cells, stack = {}, [(body, 0)]
+    while stack:
+        el, d = stack.pop()
+        d += el.tag == WN + "tc"
+        cells[id(el)] = d
+        stack += [(ch, d) for ch in el]
+    in_cell = {k for k, d in cells.items() if d}  # table text is read once, as a table; a nested table counts as text of its outer cell
     new()
     for el in body.iter():
         if el.tag == WN + "tbl" and id(el) not in in_cell:
-            rows = [[" ".join(_para(p)[0] for p in tc.iter(WN + "p")).strip() for tc in tr.iter(WN + "tc")]
-                    for tr in el.findall(WN + "tr")]
+            rows = [[" ".join(_para(p)[0] for p in tc.iter(WN + "p")).strip()
+                     for tc in tr.iter(WN + "tc") if cells[id(tc)] == 1] for tr in el.findall(WN + "tr")]
             secs[-1]["tables"].append(rows)
             secs[-1]["lines"] += [c for row in rows for c in row if c]
         if el.tag != WN + "p":
@@ -99,7 +108,7 @@ def read(zf, path):
             if m.tag in (WN + "commentRangeStart", WN + "commentReference"):
                 anchor.setdefault(m.get(WN + "id"), secs[-1]["index"])
         if who and acc != orig:
-            revisions.append({"slide": secs[-1]["index"], "heading": bool(heading), "author": who[0] or "unknown",
+            revisions.append({"slide": secs[-1]["index"], "heading": bool(heading), "author": _who(who[0]) or "unknown",
                               "date": who[1], "before": orig.strip(), "after": acc.strip()})
     for s in secs:
         s["text"] = "\n".join(([s["title"]] if s["title"] else []) + s.pop("lines"))
@@ -125,13 +134,15 @@ def _comments(zf, rels, anchor):
         pid = ps[-1].get(W14 + "paraId") if ps else None
         parent, done = info.get(pid, (None, None))
         cid = c.get(WN + "id")
-        by_para[pid] = cid
-        rows.append({"id": cid, "author": c.get(WN + "author") or "", "initials": c.get(WN + "initials") or None,
+        if pid:  # Word 2007 writes no paraId: such comments are roots
+            by_para[pid] = cid
+        rows.append({"id": cid, "author": _who(c.get(WN + "author")) or "", "initials": _who(c.get(WN + "initials")) or None,
                      "date": c.get(WN + "date"), "text": "\n".join(_para(p)[0] for p in ps).strip(),
                      "_parent": parent, "status": ("resolved" if done and _ON(done) else "active") if pid in info else None})
     ids = {r["id"]: r for r in rows}
     for r in rows:
         r["reply_to"] = by_para.get(r.pop("_parent"))
+    for r in rows:
         root = r
         while root["reply_to"] in ids and root["reply_to"] != root["id"] and root is not ids[root["reply_to"]]:
             root = ids[root["reply_to"]]
