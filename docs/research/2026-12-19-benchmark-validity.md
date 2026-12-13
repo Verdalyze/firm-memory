@@ -530,3 +530,8 @@ The AI's many "colours" are near-grey tints of one dark navy or slate. Clearly s
 **Measure:** the number of distinct colours whose channels differ by ≥ 72 (`palette_of` with `GREY = 72`, other settings as in H19).
 **Prediction:** real − AI ≥ +0.5, with the deal-clustered CI excluding 0. The AI value is averaged over the two runs for each task.
 **Secondary (the same data, for v3c):** does v3c's colour-family clause raise the AI count? Reported, no rule; it reads H20's colour clause.
+
+**Observation (2026-12-20, while building `firm-memory deck`; no rule changes):** the shared generation prompt (`generate.TEMPLATE`) has asked every candidate since step 2 for "**dark navy text and headings, one accent colour**". So the muted single-navy palette found in H21's exploratory table, and tested in H22, is at least partly **instructed by the benchmark itself**, not a free habit of the model. Consequences, stated before H22 and H20 are analysed:
+- H22 tests the slides the benchmark produces. A "supported" H22 would not show that models default to muted colour.
+- In v3c, H20's colour-family clause conflicts with this template line. The pack is marked binding and comes first, but the template comes last. Whether v3c's colours change is reported, not assumed.
+- **Next test, to be registered separately:** a template without colour instructions, against the current one.
