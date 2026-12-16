@@ -41,6 +41,7 @@ approved approval approve review reviewed final version proposed proposal recomm
 table chart figure exhibit graph illustration example examples definition definitions glossary reference references
 purpose background objective objectives scope context approach methodology criteria rationale conclusion conclusions
 product products service services customer customers client clients segment segments region regions geography
+stockholder stockholders opinion opinions fairness
 """.split()) | frozenset(_COMMON)
 
 _ABBR = {"mr", "mrs", "ms", "dr", "prof", "inc", "ltd", "corp", "co", "eg", "ie", "vs", "st", "no", "jr", "sr", "etc"}
@@ -76,6 +77,27 @@ def _name_re(name: str, tail: bool = True):
         return None
     body = r"[\s.\-_]*".join(re.escape(t) for t in toks)
     return re.compile(r"(?<!\w)" + body + r"(?:'s|es|s)?(?!\w)" + (r"(?:\.(?=\s*$))?" if tail else ""), re.I)
+
+
+_CORP = {"inc", "corp", "corporation", "co", "ltd", "limited", "plc", "llc", "llp", "lp", "holdings", "holding", "group",
+         "sa", "saa", "nv", "ag", "se", "gmbh", "company", "the", "&", "and"}
+
+
+def _client_res(names, tail=True):
+    # legal name, its core without corporate suffixes, and the core's first token: text says "Acme", not "Acme Holdings, Inc."
+    variants = set()
+    for n in names:
+        toks = [t for t in re.split(r"[\s,]+", _norm(n)) if t]
+        variants.add(n)
+        while toks and toks[-1].lower().replace(".", "") in _CORP:
+            toks.pop()
+        while toks and toks[0].lower() == "the":
+            toks.pop(0)
+        if toks:
+            variants.add(" ".join(toks))
+            if len(toks) > 1 and len(re.sub(r"\W", "", toks[0])) >= 3 and toks[0].lower() not in FINANCE_WORDS:
+                variants.add(toks[0])
+    return [r for r in (_name_re(v, tail) for v in sorted(variants, key=len, reverse=True)) if r]
 
 
 def _person_res(people):
@@ -173,13 +195,13 @@ def _uncertain(text, allow, salt, spans):
 
 def anonymise(text, names, people, allow=frozenset(), salt="", uncertain=True):
     text, spans = _norm(text), []
-    for n in names:
-        if rx := _name_re(n):
-            text = _sub(text, rx, "[CLIENT]", "client", spans)
-    for rx in _person_res(people):
-        text = _sub(text, rx, "[PERSON]", "person", spans)
+    # addresses first: a name matched inside one would leave the rest of it ("zed@[CLIENT].com")
     text = _sub(text, _EMAIL, "[EMAIL]", "email", spans)
     text = _sub(text, _URL, "[URL]", "url", spans)
+    for rx in _client_res(names):
+        text = _sub(text, rx, "[CLIENT]", "client", spans)
+    for rx in _person_res(people):
+        text = _sub(text, rx, "[PERSON]", "person", spans)
     text = _sub(text, _PHONE, "[PHONE]", "phone", spans)
     text = _sub(text, _DATE, "[DATE]", "date", spans)  # before figures so "12/31/2025" is not shredded
     text = _figs(text, spans)
@@ -190,7 +212,7 @@ def anonymise(text, names, people, allow=frozenset(), salt="", uncertain=True):
 def leak_check(text, names, people, uncertain_hashes, salt):
     """Return the KINDS found, never the matched text."""
     kinds, text = set(), _norm(text)
-    if any(rx.search(text) for n in names if (rx := _name_re(n, False))):
+    if any(rx.search(text) for rx in _client_res(names, False)):
         kinds.add("client")
     if any(rx.search(text) for rx in _person_res(people)):
         kinds.add("person")
