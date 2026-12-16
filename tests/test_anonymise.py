@@ -139,3 +139,10 @@ def test_client_legal_name_also_matches_core_and_first_token():
 
 def test_capitalised_proxy_vocabulary_kept():
     assert anon("The Stockholders received the Fairness Opinion.")[0] == "The Stockholders received the Fairness Opinion."
+
+
+def test_capitalised_name_after_lowercase_elision_redacted():
+    out, spans = anon("Towers in d'Zorblax and l'Quenta; don't stop, it's fine")
+    assert "Zorblax" not in out and "Quenta" not in out, out
+    assert "don't stop, it's fine" in out
+    assert leak_check("back in d'Zorblax", [], [], {s["hash"] for s in spans if s["hash"]}, "s") == ["uncertain"]

@@ -152,6 +152,10 @@ def _starts_sentence(text, i):
     return False
 
 
+def _capped(tok):  # "Ivoire" in "d'Ivoire" is a name behind a lowercase elision
+    return tok[0].isupper() or re.search(r"'[A-Z]", tok) is not None
+
+
 def _hash(tok, salt):
     return hashlib.sha256((salt + tok.lower()).encode()).hexdigest()[:16]
 
@@ -164,7 +168,7 @@ def _uncertain(text, allow, salt, spans):
     def cand(tok):
         if not tok.isascii():  # non-ASCII letters: no vocabulary to vouch for them
             return tok.lower() not in allowed
-        if not tok[0].isupper():
+        if not _capped(tok):
             return False
         return not (tok.lower() in ok or (re.sub(r"\d|'s$", "", tok.lower()) in ok))
 
@@ -216,7 +220,7 @@ def leak_check(text, names, people, uncertain_hashes, salt):
         kinds.add("client")
     if any(rx.search(text) for rx in _person_res(people)):
         kinds.add("person")
-    if any(t[0].isupper() and _hash(t, salt) in uncertain_hashes for t in re.findall(_TOKEN, text)):
+    if any(_capped(t) and _hash(t, salt) in uncertain_hashes for t in re.findall(_TOKEN, text)):
         kinds.add("uncertain")
     return sorted(kinds)
 
