@@ -51,7 +51,7 @@ def test_uncertain_capitalised_redacted_unless_allowed_or_finance():
 
 
 def test_spans_never_hold_original():
-    text = "Acme Corp paid Jane Roe $25.00 for Project Titan at zed@acme.com"
+    text = "Acme Corp paid Jane Roe $25.00 for Project Titan at zed@example.com"
     out, spans = anon(text, ["Acme Corp"], ["Jane Roe"])
     blob = json.dumps(spans)
     for orig in ("Acme", "Jane", "Roe", "25.00", "Titan", "zed", "Project"):
