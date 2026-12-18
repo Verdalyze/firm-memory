@@ -543,3 +543,14 @@ The AI's many "colours" are near-grey tints of one dark navy or slate. Clearly s
 - **H24b:** p_ai(candidate), no-colour − current < 0, with the CI excluding 0. If H24a holds and H24b does not, colour freedom does not change the judged AI look.
 - **Guard:** flaws per 100 words, upper bound < +0.3. Calibrated content and pair are reported.
 **Order:** runs only after H20 and the user's deck have finished.
+
+**Status at session end (2026-12-20 15:20 CET):** stopped by the user's "finish up", before H19 and H20 were complete.
+- **H19:** 3 of 4 derived runs exist. Set R `palette-real` has its first judge pass partly done (130 judgements); set R `palette-other` does not exist. **No H19 analysis has been run.**
+- **H20:** no run exists. H22 and H24 have no data.
+- **Resume:** `bench judge` skips work already done. Finish H19 by judging `…050511-palette-real`, then rejudging it, then `palette-other` for `…050511`. After that, H20's four runs. `perturb` refuses to overwrite an existing derived run, so `scripts/h19_h20.sh` must not be re-run as is.
+
+**Demonstration (not an experiment): `firm-memory deck` on Soho House** (pack v3b, Sonnet, fictional brand "Kestrel Lane Advisory").
+- Wall time **119 s**: slide 1 (the template) 42 s, then slides 2–5 in parallel at 53–77 s each.
+- The five slides keep one template.
+- A spot check against the source section: precedents, multiples, WACC inputs, the ranges and $9.00 all appear in it. **Derived figures do not:** the DCF sensitivity grids, Soho House's own comparables row and the $1,784m equity value are the model's own calculations. Footnotes label them as reconstructions, but they are unverified.
+- On slide 5, the WACC table touches the source footnote.
