@@ -66,3 +66,17 @@ def test_native_deck_stops_on_a_number_without_receipt(tmp_path):
     with pytest.raises(ValueError, match="77.77"):
         build_deck(_root(tmp_path), "A1", "START", "END", None, tmp_path / "out", gen=lambda p, cwd=None: bad,
                    route="native", native_fn=lambda *a: None, pdf_fn=lambda *a: None)
+
+
+def test_native_deck_gives_a_failing_slide_one_fresh_attempt(tmp_path):
+    bad = json.dumps({"spec": 1, "receipts": [], "slides": [{"layout": "tables", "title": "Offer $77.77", "panels": []}]})
+    good = json.dumps({"spec": 1, "receipts": [], "slides": [{"layout": "tables", "title": "Offer $9.00", "panels": []}]})
+    calls = {}
+
+    def gen(prompt, cwd=None):
+        n = next(i for i, s in enumerate(SLIDES) if s in prompt)
+        calls[n] = calls.get(n, 0) + 1
+        return bad if n == 0 and calls[n] <= 2 else good  # slide 1: initial + repair fail, fresh attempt passes
+    build_deck(_root(tmp_path), "A1", "START", "END", None, tmp_path / "out", gen=gen, route="native",
+               native_fn=lambda *a: None, pdf_fn=lambda *a: None)
+    assert calls[0] == 3

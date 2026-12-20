@@ -52,7 +52,10 @@ def _native_deck(row, facts, pack, out, gen, native_fn, pdf_fn, workers):
     def one(i):
         t0 = time.monotonic()
         task = {"audience": "board", "company": row["company"], "slide_type": SLIDES[i], "facts": facts}
-        spec, probs = make_spec(task, pack, lambda p: gen(p, cwd=out))
+        for _ in range(2):  # a slide that still fails after its repair round gets one fresh attempt
+            spec, probs = make_spec(task, pack, lambda p: gen(p, cwd=out))
+            if not probs:
+                break
         timing[i] = round(time.monotonic() - t0, 1)
         if probs:
             raise ValueError(f"slide {i + 1} failed its checks after one repair: " + "; ".join(probs[:8]))
