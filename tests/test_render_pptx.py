@@ -142,7 +142,7 @@ def test_overlong_table_raises(tmp_path):
 
 def test_text_too_long_for_cell_raises(tmp_path):
     spec = copy.deepcopy(EXAMPLE)
-    spec["slides"][1]["panels"][0]["rows"][0]["cells"][1] = "9.4 " * 40
+    spec["slides"][1]["panels"][0]["rows"][0]["cells"][1] = "9.4 " * 200
     with pytest.raises(ValueError):
         render(spec, tmp_path / "x.pptx")
 
@@ -175,3 +175,66 @@ def test_fourteen_row_football_field_fits(tmp_path, size):
     g[0]["rows"] = g[0]["rows"] * 2 + g[0]["rows"][:3]
     assert sum(len(x["rows"]) for x in g) == 14  # spec.check's maximum
     render(spec, tmp_path / "big.pptx", size=size)
+
+
+def _tables_spec(panels, **kw):
+    return {"spec": 1, "deck": {"company": "Acme", "firm": "Kestrel Lane Advisory", "date": "May 2025"},
+            "slides": [dict({"layout": "tables", "title": "T", "panels": panels}, **kw)]}
+
+
+def test_a_narrow_two_column_panel_with_long_labels_fits_beside_a_wide_table(tmp_path):
+    wide = {"kind": "table", "title": "Premiums", "columns": ["Percentile", "1 Day Prior", "1 Week Prior", "1 Month Prior"],
+            "rows": [{"cells": ["75th Percentile", "70.3%", "72.8%", "72.7%"]}, {"cells": ["25th Percentile", "20.6%", "23.1%", "25.5%"]}]}
+    narrow = {"kind": "table", "title": "Implied value", "columns": ["Metric", "Value"],
+              "rows": [{"cells": ["Unaffected share price as of September 23, 2025", "$7.77"]},
+                       {"cells": ["Illustrative reference premium range", "20.6% – 72.8%"]},
+                       {"cells": ["Implied equity value per share", "$9.37 – $13.43"]},
+                       {"cells": ["Merger consideration per share", "$9.65"]},
+                       {"cells": ["Premium to unaffected price", "24.2%"]}]}
+    _render(tmp_path, _tables_spec([wide, narrow]))
+
+
+def test_seventeen_row_four_column_table_fits_with_notes(tmp_path):
+    rows = [{"cells": [f"Acquirer {i} / Target {i}", "Mar-2024", "$1,234", "12.5x"]} for i in range(17)]
+    _render(tmp_path, _tables_spec([{"kind": "table", "title": "Selected transactions",
+                                     "columns": ["Acquirer / Target", "Date", "Value ($m)", "EV/EBITDA"], "rows": rows}],
+                                   footnotes=["(1) Note one.", "(2) Note two."], source="Proxy statement."))
+
+
+def test_source_and_notes_are_shown_as_written(tmp_path):
+    out = _render(tmp_path, _tables_spec([{"kind": "table", "title": "p", "columns": ["a", "b"], "rows": [{"cells": ["x", "1.0x"]}]}],
+                                         footnotes=["(1) First note."], source="Source: Proxy statement."))
+    xml = _slide(out, 1)
+    assert "Source: Source:" not in xml and "Source: Proxy statement." in xml
+    assert "(1) First note." in xml and "1. (1)" not in xml
+
+
+def test_real_failing_shapes_fit_side_by_side_or_stacked(tmp_path):
+    # shapes of two real specs from the H25 pilot that did not fit
+    deals = {"kind": "table", "title": "Selected Merger and Acquisition Transactions",
+             "columns": ["Announced", "Acquiror", "Target", "EV / LTM Adj. EBITDA – NCI"],
+             "rows": [{"cells": ["Mar-2024", "Bain Capital Private Equity, LP", "Surgery Center Holdings of America", "12.5x"]}] * 17}
+    implied = {"kind": "table", "title": "Implied Value per Share ($ in millions, except per share data)",
+               "columns": ["CY2026E Adj. EBITDA – NCI", "Selected Reference Range", "Implied Value per Share", "Per Share Consideration"],
+               "rows": [{"cells": ["$414", "11.0x – 14.0x", "$15.00 – $24.50", "$25.00"]}]}
+    notes = ["(1) " + "Long footnote text about the analysis. " * 5] * 3
+    _render(tmp_path, _tables_spec([deals, implied], footnotes=notes, source="Proxy statement. " * 6))
+    narrow = {"kind": "table", "title": "Implied value", "columns": ["Metric", "Value"],
+              "rows": [{"cells": ["Implied equity value per share at the illustrative premium range", "$9.37 – $13.43"]}] * 5}
+    wide = {"kind": "table", "title": "Premiums", "columns": ["Percentile", "1 Day Prior", "1 Week Prior", "1 Month Prior"],
+            "rows": [{"cells": ["75th Percentile", "70.3%", "72.8%", "72.7%"]}] * 2}
+    _render(tmp_path, _tables_spec([wide, narrow], footnotes=notes[:2]))
+
+
+def test_empty_cells_carry_a_sized_character_so_rows_keep_their_height(tmp_path):
+    # LibreOffice sizes an empty cell at its default 18pt, which made summary rows overflow into the notes
+    out = _render(tmp_path, _tables_spec([{"kind": "table", "title": "p", "columns": ["a", "b", "c"],
+                                           "rows": [{"cells": ["High", "", "21.5x"], "style": "subtotal"}]}]))
+    assert "<a:t></a:t>" not in _slide(out, 1)
+
+
+def test_only_the_first_of_consecutive_summary_rows_gets_the_dark_rule(tmp_path):
+    rows = [{"cells": ["Deal", "9.0x"]}] + [{"cells": [k, "9.0x"], "style": "subtotal"} for k in ("High", "Mean", "Low")]
+    out = _render(tmp_path, _tables_spec([{"kind": "table", "title": "p", "columns": ["a", "b"], "rows": rows}]))
+    drawn = re.findall(r"<a:lnT[^>]*>(?:(?!</a:lnT>).)*solidFill", _slide(out, 1), re.S)
+    assert len(drawn) == 2  # one per cell of the first summary row
