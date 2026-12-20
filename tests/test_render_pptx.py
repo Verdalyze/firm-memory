@@ -1,0 +1,177 @@
+import copy
+import re
+import shutil
+import zipfile
+
+import pytest
+
+from firm_memory.render_pptx import render, to_png
+
+# Figures from the Morgan Stanley football field and comps in the Soho House proxy (corpus/edgar/0001140361-25-035726).
+EXAMPLE = {
+    "spec": 1,
+    "deck": {"company": "Soho House & Co", "firm": "Kestrel Lane Advisory", "date": "August 2025",
+             "status": "Preliminary draft"},
+    "slides": [
+        {"layout": "football_field",
+         "title": "Summary of valuation analyses", "subtitle": "Implied value per share ($); balance sheet data as of Q2 2025",
+         "axis": {"min": 3, "max": 11, "step": 1, "format": "$0.00"},
+         "lines": [{"label": "Unaffected price", "value": "4.91"},
+                   {"label": "Adj. unaffected", "value": "5.16"},
+                   {"label": "Offer price", "value": "9.00", "emphasis": True}],
+         "groups": [
+             {"name": "Valuation methodologies", "rows": [
+                 {"label": "Comparable companies", "basis": "10.25x–11.25x 2025F EBITDA",
+                  "low": "6.19", "high": "7.23",
+                  "alt": {"label": "Consensus", "low": "4.27", "high": "5.12"}},
+                 {"label": "Precedent transactions", "basis": "30%–60% premium to unaffected price",
+                  "low": "6.38", "high": "7.86",
+                  "alt": {"label": "Adj. unaffected", "low": "6.71", "high": "8.26"}},
+                 {"label": "Sum of the parts", "basis": "Segment multiples on 2025F EBITDA",
+                  "low": "5.77", "high": "7.85"},
+                 {"label": "Discounted cash flow", "basis": "12.2%–13.5% WACC; 9.75x–10.75x exit",
+                  "low": "8.64", "high": "10.30", "markers": [{"label": "Midpoint", "value": "9.47"}]}]},
+             {"name": "For reference only", "reference": True, "rows": [
+                 {"label": "Recent unaffected range", "basis": "Low 6 Jul 2024; high 26 Aug 2024",
+                  "low": "4.55", "high": "6.33", "markers": [{"label": "1M VWAP", "value": "4.92"}]},
+                 {"label": "Analyst price targets", "basis": "Unaffected; average $7.17",
+                  "low": "5.50", "high": "9.00", "markers": [{"label": "Average", "value": "7.17"}]},
+                 {"label": "Levered cash buyer", "basis": "20%–25% target IRR; 9.75x–10.75x exit",
+                  "low": "7.37", "high": "9.65",
+                  "alt": {"label": "17.5% margin", "low": "6.27", "high": "7.03"}}]}],
+         "footnotes": ["Bridge from equity value to aggregate value includes $887mm of net debt and non-controlling interest per Q2 2025 balance sheet.",
+                       "Unaffected date as of 18 December 2024, immediately prior to announcement of Consortium offer."],
+         "source": "Proxy statement, summary of financial analyses; broker estimates; public filings."},
+        {"layout": "tables",
+         "title": "Comparable companies analysis", "subtitle": "Implied valuation for the Company ($mm, unless otherwise noted)",
+         "panels": [
+             {"title": "Selected public companies", "kind": "table",
+              "columns": ["Company", "AV ($bn)", "2025E AV/EBITDA", "2026E AV/EBITDA"],
+              "align": ["left", "right", "right", "right"],
+              "rows": [{"cells": ["Vail Resorts", "9.4", "9.6x", "9.1x"]},
+                       {"cells": ["Marriott", "86.1", "17.1x", "15.9x"]},
+                       {"cells": ["Hilton", "72.8", "18.6x", "17.0x"]},
+                       {"cells": ["Life Time", "9.9", "10.4x", "9.3x"]},
+                       {"cells": ["Planet Fitness", "11.6", "17.9x", "15.8x"]},
+                       {"cells": ["Median", "", "13.0x", "12.3x"], "style": "subtotal"},
+                       {"cells": ["Soho House (unaffected)", "1.9", "9.0x", "8.1x"], "style": "highlight"}]},
+             {"title": "Key terms", "kind": "labelled",
+              "rows": [{"cells": ["Offer price", "$9.00 per share in cash"]},
+                       {"cells": ["Equity value", "$1,784mm, on 198.2mm diluted shares"]},
+                       {"cells": ["Applied multiple", "10.25x–11.25x 2025F EBITDA, anchored on Vail Resorts' 9.6x with a premium for growth"]}]}],
+         "footnotes": ["Market data as of 18 December 2024."],
+         "source": "Public filings, budget, projections."}],
+}
+
+
+def _render(tmp_path, spec=EXAMPLE):
+    out = tmp_path / "deck.pptx"
+    render(spec, out)
+    return out
+
+
+def _slide(out, n):
+    with zipfile.ZipFile(out) as z:
+        return z.read(f"ppt/slides/slide{n}.xml").decode()
+
+
+def _shape(xml, name):
+    """(x, y, w, h) of the shape whose cNvPr name is `name`."""
+    m = re.search(rf'name="{re.escape(name)}".*?<a:off x="(-?\d+)" y="(-?\d+)"/><a:ext cx="(\d+)" cy="(\d+)"/>', xml, re.S)
+    assert m, name
+    return tuple(int(v) for v in m.groups())
+
+
+def test_package_has_parts_and_one_slide_per_spec_slide(tmp_path):
+    out = _render(tmp_path)
+    with zipfile.ZipFile(out) as z:
+        names = set(z.namelist())
+        assert z.testzip() is None
+        pres = z.read("ppt/presentation.xml").decode()
+        ct = z.read("[Content_Types].xml").decode()
+    for part in ("[Content_Types].xml", "_rels/.rels", "ppt/presentation.xml", "ppt/_rels/presentation.xml.rels",
+                 "ppt/slideMasters/slideMaster1.xml", "ppt/slideLayouts/slideLayout1.xml", "ppt/theme/theme1.xml",
+                 "docProps/core.xml", "docProps/app.xml"):
+        assert part in names
+    slides = sorted(n for n in names if re.fullmatch(r"ppt/slides/slide\d+\.xml", n))
+    assert len(slides) == len(EXAMPLE["slides"]) == pres.count("<p:sldId ")
+    assert 'cx="12192000" cy="6858000"' in pres  # 16:9
+    for s in slides:
+        assert f'PartName="/{s}"' in ct
+
+
+def test_bars_are_proportional_to_values(tmp_path):
+    xml = _slide(_render(tmp_path), 1)
+    dcf, comps = _shape(xml, "Bar: Discounted cash flow"), _shape(xml, "Bar: Comparable companies")
+    # x = x0 + (v - min) * k for both bars: solve from one, check the other
+    k = dcf[2] / (10.30 - 8.64)
+    assert comps[2] / (7.23 - 6.19) == pytest.approx(k, rel=0.01)
+    assert (dcf[0] - comps[0]) / k == pytest.approx(8.64 - 6.19, rel=0.01)
+    offer = _shape(xml, "Line: Offer price")
+    assert (offer[0] - comps[0]) / k == pytest.approx(9.00 - 6.19, rel=0.01)
+
+
+def test_tables_are_real_and_numbers_right_aligned(tmp_path):
+    xml = _slide(_render(tmp_path), 2)
+    assert xml.count("<a:tbl>") == 2
+    cell = re.search(r'<a:tc>(?:(?!</a:tc>).)*?>9\.6x</a:t>', xml, re.S).group(0)
+    assert 'algn="r"' in cell
+    name = re.search(r'<a:tc>(?:(?!</a:tc>).)*?>Vail Resorts</a:t>', xml, re.S).group(0)
+    assert 'algn="r"' not in name
+    median = re.search(r'<a:tc>(?:(?!</a:tc>).)*?>Median</a:t>', xml, re.S).group(0)
+    assert 'b="1"' in median
+
+
+def test_no_pictures_and_dashed_reference_lines(tmp_path):
+    out = _render(tmp_path)
+    with zipfile.ZipFile(out) as z:
+        assert not [n for n in z.namelist() if n.startswith("ppt/media/")]
+    xml = _slide(out, 1)
+    assert "<p:pic>" not in xml
+    line = re.search(r'name="Line: Unaffected price".*?</p:cxnSp>', xml, re.S).group(0)
+    assert "<a:prstDash" in line
+    assert 'prst="diamond"' in xml
+
+
+def test_overlong_table_raises(tmp_path):
+    spec = copy.deepcopy(EXAMPLE)
+    spec["slides"][1]["panels"][0]["rows"] *= 8
+    with pytest.raises(ValueError):
+        render(spec, tmp_path / "x.pptx")
+
+
+def test_text_too_long_for_cell_raises(tmp_path):
+    spec = copy.deepcopy(EXAMPLE)
+    spec["slides"][1]["panels"][0]["rows"][0]["cells"][1] = "9.4 " * 40
+    with pytest.raises(ValueError):
+        render(spec, tmp_path / "x.pptx")
+
+
+@pytest.mark.skipif(not (shutil.which("soffice") or shutil.os.path.exists("/opt/homebrew/bin/soffice")),
+                    reason="LibreOffice not installed")
+def test_to_png_one_image_per_slide(tmp_path):
+    pngs = to_png(_render(tmp_path), tmp_path / "png")
+    assert len(pngs) == len(EXAMPLE["slides"])
+    for p in pngs:
+        assert p.read_bytes()[:8] == b"\x89PNG\r\n\x1a\n" and p.stat().st_size > 5000
+
+
+def test_four_by_three_sets_size_and_stays_on_the_slide(tmp_path):
+    out = tmp_path / "43.pptx"
+    render(EXAMPLE, out, size=(1024, 768))
+    with zipfile.ZipFile(out) as z:
+        assert '<p:sldSz cx="12192000" cy="9144000"/>' in z.read("ppt/presentation.xml").decode()
+    for n in (1, 2):
+        xml = _slide(out, n)
+        for x, y, w, h in re.findall(r'<a:off x="(-?\d+)" y="(-?\d+)"/><a:ext cx="(\d+)" cy="(\d+)"/>', xml):
+            assert 0 <= int(x) and int(x) + int(w) <= 12192000
+            assert 0 <= int(y) and int(y) + int(h) <= 9144000
+
+
+@pytest.mark.parametrize("size", [(1600, 900), (1024, 768)])
+def test_fourteen_row_football_field_fits(tmp_path, size):
+    spec = copy.deepcopy(EXAMPLE)
+    g = spec["slides"][0]["groups"]
+    g[0]["rows"] = g[0]["rows"] * 2 + g[0]["rows"][:3]
+    assert sum(len(x["rows"]) for x in g) == 14  # spec.check's maximum
+    render(spec, tmp_path / "big.pptx", size=size)
