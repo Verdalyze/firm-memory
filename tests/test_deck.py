@@ -43,3 +43,26 @@ def test_deck_refuses_a_non_empty_output_folder(tmp_path):
     with pytest.raises(ValueError, match="not empty"):
         build_deck(_root(tmp_path), "A1", "START", "END", None, out, gen=lambda p, cwd: "", render_fn=None, pdf_fn=None)
     assert (out / "x").read_text() == "keep me"
+
+
+def test_native_deck_writes_one_pptx_from_checked_specs(tmp_path):
+    def gen(prompt, cwd=None):
+        n = next(i for i, s in enumerate(SLIDES) if s in prompt) + 1
+        return json.dumps({"spec": 1, "deck": {"company": "Acme Corp"}, "receipts": [],
+                           "slides": [{"layout": "tables", "title": f"Slide {n}", "panels": [], "footnotes": ["Offer $9.00"]}]})
+    drawn = {}
+    r = build_deck(_root(tmp_path), "A1", "START", "END", "PACK", tmp_path / "out", gen=gen, route="native",
+                   native_fn=lambda spec, pptx, size: drawn.update(spec=spec) or pptx.write_bytes(b"P"),
+                   pdf_fn=lambda pptx, pdf: pdf.write_bytes(b"%PDF"))
+    assert [s["title"] for s in drawn["spec"]["slides"]] == [f"Slide {i}" for i in range(1, 6)]
+    assert drawn["spec"]["deck"]["firm"] == "Kestrel Lane Advisory"
+    out = tmp_path / "out"
+    assert (out / "deck.pptx").exists() and r["pdf"] == out / "deck.pdf"
+    assert json.loads((out / "deck.spec.json").read_text())["slides"][0]["title"] == "Slide 1"
+
+
+def test_native_deck_stops_on_a_number_without_receipt(tmp_path):
+    bad = json.dumps({"spec": 1, "receipts": [], "slides": [{"layout": "tables", "title": "Offer $77.77", "panels": []}]})
+    with pytest.raises(ValueError, match="77.77"):
+        build_deck(_root(tmp_path), "A1", "START", "END", None, tmp_path / "out", gen=lambda p, cwd=None: bad,
+                   route="native", native_fn=lambda *a: None, pdf_fn=lambda *a: None)

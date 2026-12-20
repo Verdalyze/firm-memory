@@ -34,8 +34,47 @@ def print_pdf(html: Path, pdf: Path) -> None:
                        check=True, capture_output=True, timeout=120)
 
 
+def pptx_pdf(pptx: Path, pdf: Path) -> None:
+    from .render_pptx import _soffice
+    with tempfile.TemporaryDirectory() as profile, tempfile.TemporaryDirectory() as tmp:
+        subprocess.run([_soffice(), f"-env:UserInstallation=file://{profile}", "--headless", "--convert-to", "pdf",
+                        "--outdir", tmp, str(pptx)], check=True, capture_output=True, timeout=180)
+        Path(tmp, Path(pptx).with_suffix(".pdf").name).replace(pdf)
+
+
+def _native_deck(row, facts, pack, out, gen, native_fn, pdf_fn, workers):
+    """H25 route: each slide's content is a checked spec; one renderer draws the whole deck, so it is consistent
+    without a template slide, and all slides run in parallel."""
+    from .render_pptx import render as draw
+    from .spec import make_spec
+    timing = [None] * len(SLIDES)
+
+    def one(i):
+        t0 = time.monotonic()
+        task = {"audience": "board", "company": row["company"], "slide_type": SLIDES[i], "facts": facts}
+        spec, probs = make_spec(task, pack, lambda p: gen(p, cwd=out))
+        timing[i] = round(time.monotonic() - t0, 1)
+        if probs:
+            raise ValueError(f"slide {i + 1} failed its checks after one repair: " + "; ".join(probs[:8]))
+        return spec
+
+    t0 = time.monotonic()
+    with ThreadPoolExecutor(workers) as ex:
+        specs = list(ex.map(one, range(len(SLIDES))))
+    deck = {**(specs[0].get("deck") or {}), "firm": "Kestrel Lane Advisory"}
+    full = {"spec": 1, "deck": deck, "slides": [s["slides"][0] for s in specs],
+            "receipts": [r for s in specs for r in s.get("receipts") or []]}
+    atomic_write(out / "deck.spec.json", json.dumps(full, indent=1).encode())
+    (native_fn or (lambda s, p, size: draw(s, p, size=size)))(full, out / "deck.pptx", SIZE)
+    (pdf_fn or pptx_pdf)(out / "deck.pptx", out / "deck.pdf")
+    total = round(time.monotonic() - t0, 1)
+    atomic_write(out / "timing.json", json.dumps({"slides": timing, "total_seconds": total, "route": "native",
+                                                  "accession": row["accession"]}, indent=2).encode())
+    return {"pdf": out / "deck.pdf", "pptx": out / "deck.pptx", "slides": timing, "total_seconds": total}
+
+
 def build_deck(root: Path, accession: str, start: str, end: str, pack: str | None, out: Path, model: str = "sonnet",
-               gen=None, render_fn=render, pdf_fn=print_pdf, workers: int = 4) -> dict:
+               gen=None, render_fn=render, pdf_fn=None, workers: int = 4, route: str = "html", native_fn=None) -> dict:
     out = Path(out)
     if out.exists() and any(out.iterdir()):
         raise ValueError(f"{out} is not empty; pick a new folder")
@@ -45,6 +84,9 @@ def build_deck(root: Path, accession: str, start: str, end: str, pack: str | Non
     facts = cut_section((root / "edgar" / accession / "proxy.txt").read_text(), start, end)
     out.mkdir(parents=True, exist_ok=True)
     gen = gen or partial(llm.ask, model=model, tools="")
+    if route == "native":
+        return _native_deck(row, facts, pack, out, gen, native_fn, pdf_fn, max(workers, len(SLIDES)))
+    pdf_fn = pdf_fn or print_pdf
     timing = [None] * len(SLIDES)
 
     def one(i, template=None):
