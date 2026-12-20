@@ -86,3 +86,19 @@ def test_palette_kinds_take_colours_from_own_deal_or_another_deal(tmp_path):
     got = lambda run, t: (tmp_path / f"bench/runs/{run}/{t}.html").read_text()
     assert [got(real, t) for t in ids] == [f"<p style='color:{c}'>$25.00</p>" for c in ("#ff0000", "#00ff00", "#0000ff")]
     assert [got(other, t) for t in ids] == [f"<p style='color:{c}'>$25.00</p>" for c in ("#0000ff", "#0000ff", "#ff0000")]
+
+
+def test_rejudge_copies_the_judged_image_so_native_slides_stay_identical(tmp_path):
+    import json
+    from firm_memory.perturb import perturb_run
+    src = tmp_path / "bench/runs/r"
+    src.mkdir(parents=True)
+    (src / "run.json").write_text(json.dumps({"run": "r", "model": "m", "route": "native", "tasks": ["t1"]}))
+    (src / "t1.html").write_text("<p>words only</p>")
+    (src / "t1.jpg").write_bytes(b"NATIVEJPG")
+    (tmp_path / "bench/tasks").mkdir(parents=True)
+    (tmp_path / "bench/tasks/t1.json").write_text(json.dumps({"id": "t1", "slide": "s.jpg"}))
+    def no_render(*a):
+        raise AssertionError("rejudge must not re-render")
+    perturb_run(tmp_path, "r", kind="rejudge", size_fn=lambda p: (16, 9), render_fn=no_render, match_fn=no_render)
+    assert (tmp_path / "bench/runs/r-rejudge/t1.jpg").read_bytes() == b"NATIVEJPG"
