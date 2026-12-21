@@ -13,7 +13,7 @@ OUT = ROOT/'pair-review'
 GROUPS = [valuation_examples, business_examples, discovery_examples, investor_examples]
 
 
-def sample():
+def sample(challenger=False):
     rng = random.Random(20261222)
     index = json.loads((ROOT/'neighbors.json').read_text())
     rows = []
@@ -24,6 +24,13 @@ def sample():
             rows.append(dict(group=group.__name__.split('.')[-1], source=src,
                              order=order, candidates=[index[src][k][0] for k in order]))
     rng.shuffle(rows)
+    if challenger:
+        # Preserve the original query set while masking the previous position of related.
+        rng = random.Random(20261223)
+        for row in rows:
+            row['order'] = rng.sample(['challenger', 'related'], 2)
+            row['candidates'] = [index[row['source']][k][0] for k in row['order']]
+        rng.shuffle(rows)
     return rows
 
 
@@ -62,9 +69,10 @@ def summarize(ratings, out):
 if __name__ == '__main__':
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--ratings', type=Path)
+    parser.add_argument('--challenger', action='store_true')
     parser.add_argument('--out', type=Path, default=OUT)
     args = parser.parse_args()
     if args.ratings:
         summarize(args.ratings, args.out)
     else:
-        render(sample(), args.out)
+        render(sample(args.challenger), args.out)
