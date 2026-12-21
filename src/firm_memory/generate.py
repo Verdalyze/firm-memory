@@ -116,7 +116,11 @@ def run_bench(root: Path, model: str, pack: Path | None, limit: int | None = Non
         (native_fn or _render_native)(spec, run_dir / f"{tid}.pptx", size)
         (png_fn or _pptx_png)(run_dir / f"{tid}.pptx", run_dir / f"{tid}.png")
 
+    stopped = threading.Event()
+
     def one(task):
+        if stopped.is_set():
+            return
         tid = task["id"]
         try:
             rw, rh = size_fn(root / task["slide"])  # candidate keeps the real slide's aspect ratio
@@ -128,6 +132,9 @@ def run_bench(root: Path, model: str, pack: Path | None, limit: int | None = Non
                 atomic_write(run_dir / f"{tid}.html", html.encode())
                 render_fn(run_dir / f"{tid}.html", run_dir / f"{tid}.png", size)
             match_fn(run_dir / f"{tid}.png", root / task["slide"], run_dir / f"{tid}.jpg")
+        except llm.ModelCallError:
+            stopped.set()
+            raise
         except Exception as e:  # one bad task must not sink the batch
             with _log_lock, open(run_dir / "failures.jsonl", "a") as f:
                 f.write(json.dumps({"task": tid, "error": f"{type(e).__name__}: {e}"}) + "\n")

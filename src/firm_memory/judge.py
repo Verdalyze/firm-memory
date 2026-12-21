@@ -152,12 +152,19 @@ def judge_run(root: Path, run: str, judge: str = "sonnet", workers: int = 3, ask
         with lock, path.open("a") as f:
             f.write(json.dumps(line) + "\n")
 
+    stopped = threading.Event()
+
     def work(job: dict) -> int:
+        if stopped.is_set():
+            return 0
         try:
             with tempfile.TemporaryDirectory() as tmp:
                 for name, src in job["images"].items():
                     shutil.copyfile(src, Path(tmp) / name)
                 result = _validate(job, llm.extract_json(ask(job["prompt"], Path(tmp), judge)), by_id[job["task"]])
+        except llm.ModelCallError:
+            stopped.set()
+            raise
         except Exception as e:  # one bad reply must not sink the batch
             append(fail, {"run": run, "task": job["task"], "kind": job["kind"], "order": job["order"],
                           "subject": job["subject"], "error": str(e)})

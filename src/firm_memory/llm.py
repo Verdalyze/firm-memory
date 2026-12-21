@@ -6,6 +6,10 @@ import time
 from pathlib import Path
 
 
+class ModelCallError(RuntimeError):
+    """The model service failed, rather than returning a bad candidate."""
+
+
 def lockdown_cmd(prompt: str, model: str, tools: str = "Read") -> list[str]:
     # Inputs are third-party content: only the Read tool (or none), no MCP servers, none of the user's settings or hooks.
     return ["claude", "-p", prompt, "--model", model, "--tools", tools,
@@ -24,7 +28,15 @@ def ask(prompt: str, cwd: Path, model: str, timeout: int = 300, tools: str = "Re
             if attempt == 3:
                 raise
             time.sleep(15)
-    return json.loads(r.stdout).get("result", "") if r.stdout.strip().startswith("{") else r.stdout + r.stderr
+    if getattr(r, "returncode", 0):
+        raise ModelCallError("Claude process failed; check login, service availability and usage limits")
+    data = json.loads(r.stdout) if r.stdout.strip().startswith("{") else None
+    if data and (data.get("is_error") or str(data.get("subtype", "")).startswith("error")):
+        raise ModelCallError("Claude reported an error; check login, service availability and usage limits")
+    result = data.get("result", "") if data is not None else r.stdout + r.stderr
+    if result.strip().lower().startswith(("you've hit your", "you have hit your")):
+        raise ModelCallError("Claude usage limit reached; resume after the limit resets")
+    return result
 
 
 def extract_json(text: str) -> dict:

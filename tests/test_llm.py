@@ -61,3 +61,52 @@ def test_ask_retries_while_claude_is_being_updated(monkeypatch, tmp_path):
     monkeypatch.setattr(llm.time, "sleep", lambda s: None)
     assert llm.ask("p", tmp_path, "haiku") == "ok"
     assert len(calls) == 3
+
+
+@pytest.mark.parametrize('stdout,returncode', [
+    ('{"is_error": true, "result": "usage limit"}', 0),
+    ('{"subtype": "error_during_execution", "result": "failed"}', 0),
+    ('', 1),
+    ("You've hit your weekly limit · resets Dec 25", 0),
+])
+def test_ask_refuses_cli_errors(monkeypatch, tmp_path, stdout, returncode):
+    from firm_memory import llm
+    from types import SimpleNamespace
+    monkeypatch.setattr(llm.subprocess, 'run', lambda *a, **k: SimpleNamespace(
+        stdout=stdout, stderr='', returncode=returncode))
+    with pytest.raises(RuntimeError, match='Claude'):
+        llm.ask('p', tmp_path, 'sonnet')
+
+
+def test_benchmark_aborts_on_model_error(tmp_path):
+    from firm_memory import llm
+    from firm_memory.generate import run_bench
+    calls = []
+    def unavailable(*a, **k):
+        calls.append(1)
+        raise llm.ModelCallError('Claude unavailable')
+    tasks = [{'id': str(i), 'slide': 'real.jpg', 'audience': 'board',
+              'company': 'Example', 'slide_type': 'comps', 'facts': '100'} for i in range(5)]
+    with pytest.raises(RuntimeError, match='Claude'):
+        run_bench(tmp_path, 'sonnet', None, gen=unavailable, workers=1,
+                  load=lambda root: tasks, size_fn=lambda p: (1600, 900))
+    assert len(calls) == 1
+
+
+def test_judging_aborts_on_model_error(tmp_path):
+    import json
+    from firm_memory import llm, judge
+    run = tmp_path / 'bench/runs/run'
+    run.mkdir(parents=True)
+    (run / 'run.json').write_text(json.dumps({'tasks': ['t']}))
+    (run / 't.jpg').write_bytes(b'candidate')
+    (tmp_path / 'real.jpg').write_bytes(b'real')
+    calls = []
+    def unavailable(*a, **k):
+        calls.append(1)
+        raise llm.ModelCallError('Claude unavailable')
+    with pytest.raises(RuntimeError, match='Claude'):
+        judge.judge_run(tmp_path, 'run', ask=unavailable, workers=1,
+                        tasks=[{'id': 't', 'slide': 'real.jpg', 'approved': False}])
+    assert len(calls) == 1
+    assert not (run / 'judgements.jsonl').exists()
