@@ -42,6 +42,8 @@ def growth(slide, chart, book):
     issues = []
     shapes = sorted([s for s in slide.shapes if s.shape_type == MSO_SHAPE_TYPE.AUTO_SHAPE and
                      s.auto_shape_type == MSO_SHAPE.OVAL], key=lambda s:s.left)
+    if not shapes:
+        shapes = sorted([s for s in slide.shapes if s.name == 'CAGR'], key=lambda s:s.left)
     companies = [s.name for s in sorted(slide.shapes,key=lambda s:s.left) if s.shape_type == MSO_SHAPE_TYPE.PICTURE]
     values = chart.series[0].values
     if len(shapes) != 6 or len(values) != 24 or len(companies) != 6:
@@ -56,7 +58,7 @@ def growth(slide, chart, book):
             issues.append(f'group {i+1} invalid CAGR endpoints')
             continue
         rate = (end/start)**.5-1
-        if shape.text != (f'({-rate:.1%})' if rate < 0 else f'{rate:.1%}'):
+        if shape.text.removesuffix(" CAGR") != (f'({-rate:.1%})' if rate < 0 else f'{rate:.1%}'):
             issues.append(f'group {i+1} stale CAGR')
     return issues
 
