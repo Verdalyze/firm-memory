@@ -14,3 +14,11 @@ python scripts/native_consistency.py corpus/research/studio/synergy/Study.pptx
 ```
 
 The native stacked columns use hidden offsets. Their truncated axis matches the reference proportions and the revised footer discloses the assumed chart baseline. The first pass placed the value labels close to the columns. The second lifted all labels and quantified both residuals. The comparison preserves the original confidentiality label on the source only. The independent text boxes and offsets must be refreshed after workbook changes. One inspected example provides no estimate of generalization or banker preference.
+
+## Companion contribution analysis
+
+After the first build, run `python -m scripts.synergy_contribution` and `python scripts/native_consistency.py corpus/research/studio/synergy/Second.pptx`. The companion is printed p. 46, image 47, and belongs immediately before the NAV exhibit. It rereads and verifies the same 55-page book. The original packet’s designated target remains page 48. The separate companion mapping is specified directly in the script.
+
+The reconstructed forecast uses four editable tables and four stacked charts. Grizzly's 2028E EBITDA share is $503 million divided by $2,437 million, or 21% rounded. Unlevered FCF is $29 million divided by $471 million, or 6%. The adviser prints 1% under debt-adjusted ownership on that FCF basis. That third percentage uses a blended multiple calculation and is transcribed, not independently inferred. Published production totals exceed the sum of the displayed inputs by 1 Mboe/d in both periods. The footer flags this without changing the source.
+
+The first render had inverted row shading in two sections. The second restored the banding and tightened subtitle spacing. Workbook values and labels were checked. The 1% annotation is an independent text object aligned just inside the right edge. Other percentage labels are also positioned independently of their chart data. Altering $29 to $30, the 1% owner share to 2%, or the 2028E 23% production share to 22% failed the parser checks separately. This source-specific parser assumes CIBC's category ordering and the original unit strings.
