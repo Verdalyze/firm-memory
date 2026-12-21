@@ -5,3 +5,5 @@ For every new slide generation or benchmark in this repository, use the [referen
 Keep historical blind runs reproducible. Never mix their scores with runs where the generator saw the reference. Commit relevant code and documentation in focused local commits. Leave private materials, extracted text and generated deal outputs outside Git.
 
 For slide design, match the reference heading and avoid added running labels or automatic takeaway subtitles. Place benchmark labels directly on the chart. Recover the actual deal logos where the reference uses them. Follow the asset and attribution checks in docs/reference-book.md.
+
+For research sprints and benchmark decisions, use the [Firm Memory research skill](.agents/skills/firm-memory-research/SKILL.md). Separate exploratory iterations from prospective tests. Keep a committed plan and a separate results record for decision experiments.
