@@ -31,13 +31,13 @@ def assets():
     return approved
 
 
-def replace(slide,obj,file):
+def replace(slide,obj,file,*,historical=False):
     data=file.read_bytes()
     with Image.open(BytesIO(data)) as im:
         w,h=im.size
         if im.format!='PNG' or w*h>16_000_000:
             raise ValueError('Recheck mark format and dimensions')
-    if w<1.2*obj.image.size[0]:
+    if not historical and w<1.2*obj.image.size[0]:
         return False
     cx,cy=obj.left+obj.width/2,obj.top+obj.height/2
     scale=min(obj.width/w,obj.height/h)

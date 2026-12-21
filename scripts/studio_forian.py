@@ -91,7 +91,9 @@ def build():
         text(26,610+17*i,908,note,10,muted)
     band(26,678,908,1,'AEB3BB')
     slide.notes_slide.notes_text_frame.text=doc['pages'][8]['text']
-    deck.save(OUT/'Scenario.pptx')
+    dest = OUT.parent/'alignment'
+    dest.mkdir(exist_ok=True)
+    deck.save(dest/'Scenario.pptx')
 
 
 if __name__=='__main__':
