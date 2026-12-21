@@ -48,3 +48,15 @@ The blend alone would lose 22 of the baseline series hits. Keeping the pixel bas
 For range and sensitivity discovery, text alone at 0.40 and 0.60 gave 18/18 and 55/56 matches respectively. I sampled 12 unannotated predictions each for those rules, incremental series, blended peer tables at 0.50 and text operating tables at 0.70. Sampling used NumPy default_rng seeded to 21 separately for each group in sorted path order. The series and range samples each showed 11 clear matches. A broker target bar chart slipped into the series sample and a DCF grid into ranges. Sensitivity candidates included scenario columns and stepped displays as well as grids. Peer predictions included a transactions summary and a standalone plan despite the perfect 24/24 tag result. Several proposed operating tables were DCF schedules or ownership material. I excluded both table types from the export. These thumbnails were a qualitative check, with some repeated pages.
 
 Run `python -m scripts.atlas_fusion` in the same pinned environment after building text.json and the pixel features. The benchmark emits exploratory proposals in fusion.json while leaving pixels.json untouched. It added 72 series, 69 ranges and 194 sensitivity labels on 332 unannotated files before deduplication. The original and proposed labels can disagree. Inspect the underlying visual before using a reference.
+
+### Accurate OCR rerun
+
+The final export uses 5,748 HTML extractions, 1,698 accurate OCR outputs and 131 empty strings. I kept all splits, models and selection thresholds unchanged. The table above describes the first run. The rerun gave these results for the rules used in fusion.json.
+
+| Rule | First matches / proposals | Accurate OCR matches / proposals | Current unannotated proposals |
+|---|---:|---:|---:|
+| Extra series, blend ≥ 0.50 and pixel < 0.50 | 47/48 | 47/49 | 78 |
+| Range, word ≥ 0.40 | 18/18 | 25/25 | 74 |
+| Sensitivity, word ≥ 0.60 | 55/56 | 63/63 | 226 |
+
+The new file contains 378 proposals across 375 paths, with 65 additions and 22 removals. No fallback was needed. The expanded series union matched 104 of 112 proposals. Repeating the thumbnail check found ten clear series in 12, including line charts embedded below tables. Two candidates were broker bars and a comparative marker display. All 12 range examples showed intervals. Sensitivity again spanned grids and discrete scenarios. These spot checks support retaining the inferred status of these labels.
