@@ -14,6 +14,13 @@ Status: design stage. See [docs/DESIGN.md](docs/DESIGN.md) and [GLOSSARY.md](GLO
 uv run firm-memory landscape examples/landscape.csv --title "Illustrative operating comparison" --out sample.pptx
 ```
 
+[Check the edited table and growth rates](docs/research/2026-12-21-growth.md) against the source CSV. Run these from the same checkout after generating the sample.
+
+```sh
+uv run firm-memory check-landscape examples/landscape.csv sample.pptx
+uv run firm-memory check-growth sample.pptx --start '2024 sales ($m)' --end '2025 sales ($m)' --rate Growth
+```
+
 ## Try it in a minute
 
 ```bash
