@@ -36,7 +36,7 @@ def parse_filing_index(html: str) -> list[tuple[str, str]]:
     """(filename, type) of every exhibit row whose type is a (c) exhibit: banker reports and decks."""
     rows = re.findall(r'<td scope="row"><a href="([^"]+)">[^<]*</a></td>\s*<td scope="row">([^<]*)</td>', html, re.S)
     return [(href.rsplit("/", 1)[-1], t.strip()) for href, t in rows
-            if re.search(r"\(c\)|99\.?c", t, re.I)]
+            if re.search(r"\(c\)|99\.?c|^EX-16\.C[IVXLCDM]+$", t.strip(), re.I)]
 
 
 def parse_subject(html: str) -> tuple[str, str] | None:

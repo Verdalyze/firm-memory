@@ -1,0 +1,7 @@
+# H26-strip | Can a price from the right document support the wrong line?
+
+Exploratory red-team test on the 15 manually screened pages. The prices, complications and several counterexamples are already known. Score no generators. Do not change inputs or supply the source key to a generator. Freeze the screen at shortlist SHA-256 1ddbd8b59d3b55e2869777336b507af011f3071550d692a2ab1c046394c5d727.
+
+Three separate reviews cover five pages each. For each, read the filed image and accompanying public document. Confirm or reject the proposed anchor. Find a plausible different dollar value in the same source with a different role or date. Exclude and explain cases lacking a usable control. These examples are deliberately constructed. They reveal possible failures and give no prevalence estimate.
+
+Test permissive amount presence, exact currency token, and exact currency token with a nearby transaction phrase. Use a fixed 80-character context on either side of a match. Terms are offer, merger consideration, acquisition price, purchase price, proposal, per share, in cash, cash consideration. Any matching window counts. Commas and whitespace normalized. Report correct anchors retained, counterexamples accepted and paired successes. Include mismatched units and appended digits as synthetic negatives. Require human resolution when alternatives or dates conflict. An independently verified binding to the right label is an upper bound for a curated system, not a learned judge. Analyze conflict with the specific deal facts for any apparently strong filter.

@@ -34,3 +34,11 @@ def test_subject_company_from_filing_index():
     from firm_memory.edgar import parse_subject
     assert parse_subject(read("filing-index.htm")) == ("Liberty TripAdvisor Holdings, Inc.", "1606745")
     assert parse_subject("<html>no header</html>") is None
+
+
+def test_nordstrom_exhibit_family_excludes_commitment_letters():
+    labels = ["EX-16.BI", "EX-16.CIII", "EX-16.CIV", "EX-16.CXXIV", "EX-16.CERT", "EX-116.CIII"]
+    source = ''.join(f'<td scope="row"><a href="/{i}.htm">file</a></td>'
+                     f'<td scope="row">{label}</td>' for i, label in enumerate(labels))
+    assert parse_filing_index(source) == [('1.htm', 'EX-16.CIII'), ('2.htm', 'EX-16.CIV'),
+                                         ('3.htm', 'EX-16.CXXIV')]

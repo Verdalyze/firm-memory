@@ -1,0 +1,7 @@
+# H26-strip | Screening the public archive before generation
+
+Exploratory feasibility screen for the [computed strip study](H26.md), distinct from the older HTML layout H26. No model calls or scores. The owner will need to freeze eligibility, deal terms and actual tasks separately. Annotation-only feasibility was already inspected. Existing atlas research used these documents so this is disjointness from A and R only.
+
+Exclude all benchmark accessions and issuers from A and R, including sibling filings. Group by subject company and cross-check proxy identity. Flag joint filers. Deduplicate identical JPEGs and inspect revisions visually. Inspect the existing slide-type tags and text layer or OCR for summaries, multiple valuation methods, reference prices and price ranges. Inspect each shortlisted image to separate combined valuation exhibits from single-method tables, process pages and boilerplate. Track date, proxy availability, duplicate pages, source location and uncertainties. Keep only local paths and document hashes in the local index.
+
+A proposed set needs at least 12 verified independent deals and 24 distinct pages. A second revision of the same analysis does not qualify as a new deal. A labelled offer, ratio or currency in the wrong unit must never satisfy a numeric anchor. Missing public deal terms remain blockers. If fewer deals are available, report the gap before broadening scope.
