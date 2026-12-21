@@ -27,6 +27,10 @@ uv run firm-memory read --deals 1      # each slide becomes JSON next to its ima
 - `read` runs `claude -p --model haiku` on each slide, using the Claude Code login already on the machine, so no API key is needed. Expect about $0.01 of usage per slide; one deal is often 100–300 slides.
 - Both commands skip work already done, so an interrupted run can simply be restarted.
 
+## New slide work and benchmarks
+
+Start with the [deal and original bank book](docs/reference-book.md). Extract the full reference, generate the selected exhibits, review differences against the bank’s pages and verify the revised output. The historical blind benchmark below keeps its original input rules.
+
 ## Step 2: run the benchmark
 
 AI-made slides are scored against the real slides the banks filed. Tasks, rubrics, runs and judgements all stay in the git-ignored `corpus/`.

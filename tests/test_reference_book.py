@@ -1,0 +1,43 @@
+from scripts.reference_book import filing, changes, prepare
+import pytest
+
+
+def test_filing_preserves_order_and_text(tmp_path):
+    for i in [2, 10]:
+        (tmp_path / f'{i}.jpg').write_bytes(bytes([i]))
+    path = tmp_path/'exhibit.htm'
+    path.write_text(''.join(f'<img src="{i}.jpg"><div class="slideTextFrame">A &amp; B <b>${i}</b></div>' for i in [10,2]))
+    pages = filing(path)
+    assert [p["text"] for p in pages] == ["A & B $10", "A & B $2"]
+    assert pages[0]["image"] == "10.jpg"
+    path.write_text('<img src="2.jpg"><img src="10.jpg"><div class="slideTextFrame">Only one</div>')
+    with pytest.raises(ValueError):
+        filing(path)
+
+
+def test_no_unmapped_or_empty_pages(tmp_path):
+    p = tmp_path/'exhibit.htm'
+    (tmp_path/'1.jpg').write_bytes(b'jpeg')
+    p.write_text('<img src="1.jpg"><div class="slideTextFrame">Price $9</div>')
+    with pytest.raises(ValueError):
+        prepare(p, [2])
+    p.write_text('<img src="1.jpg"><div class="slideTextFrame"> </div>')
+    with pytest.raises(ValueError):
+        prepare(p, [1])
+
+
+def test_units_and_no_false_precision():
+    assert changes('Range $6.19 to $7.23 at 10.25x', '$6.19 to $7.23 at 10.25%') == {
+        "check_omissions": ["10.25x"], "check_additions": ["10.25%"]}
+
+
+def test_review_blocks_changed_reference(tmp_path):
+    p = tmp_path/'exhibit.htm'
+    image = tmp_path/'1.jpg'
+    image.write_bytes(b'jpeg')
+    p.write_text('<img src="1.jpg"><div class="slideTextFrame">$9.00</div>')
+    book = prepare(p, [1])
+    image.write_bytes(b'changed')
+    from scripts.reference_book import review
+    with pytest.raises(ValueError, match="differs"):
+        review(book, prepare(p, [1]), tmp_path)
