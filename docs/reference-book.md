@@ -66,3 +66,7 @@ For explicitly requested independent authoring pilots, isolate a generator with 
 ## Check the basis of every comparison
 
 Read both source notes before calculating. Record the market date, valuation date, reporting period, actual or forecast status, units, denominator and benchmark definition. Check the corresponding chart and row labels visually. Reconcile the result to any printed difference and allow for rounding. When the source cases use different methods, say which changed. Keep reference-only indications separate from the primary analysis. See the [paired exhibit experiment](research/2026-12-21-atlas-evidence.md) for examples and limitations.
+
+## Keep the visual relationships
+
+Before designing, inventory the mapped page's distinct diagrams, roles, labels, approved marks, period grid and annotation paths. A set of numbers can survive a redesign while the relationships disappear. Compare the full book for unnecessary reuse of one layout across unrelated questions. Preserve repeated structures that support a genuine comparison, such as aligned segment rings across periods. Record material substitutions and check the original beside the revision before choosing a winner. See the [visual coverage checks](research/2026-12-21-exhibit-depth.md) and [reviewed examples](research/2026-12-21-visual-missing.md).

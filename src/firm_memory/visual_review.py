@@ -57,6 +57,9 @@ def _page(package,path):
             counts[name]=total
     boxes=[]
     for shape in slide.iter(P+"sp"):
+        geometry=shape.find(f"{P}spPr/{A}prstGeom")
+        if geometry is not None and geometry.get("prst")=="diamond":
+            counts["diamonds"]+=1
         if any(taper(p) for p in shape.findall(f"{P}spPr/{A}custGeom/{A}pathLst/{A}path")):
             g=_geom(shape)
             boxes.append((g['x'],g['y'],g['w'],g['h']))

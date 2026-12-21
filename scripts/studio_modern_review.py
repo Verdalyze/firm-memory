@@ -24,7 +24,7 @@ CASES = [
 ]
 
 
-def sheet(title,first,second,left,right,caption):
+def sheet(title,first,second,left,right,caption,right_page=0):
     buf=BytesIO()
     h=850
     c=Canvas(buf,pagesize=(2060,h))
@@ -40,7 +40,7 @@ def sheet(title,first,second,left,right,caption):
     slots=[]
     for x,src in [(25,left),(1040,right)]:
         if src.suffix=='.pdf':
-            page,=PdfReader(src).pages
+            page=PdfReader(src).pages[right_page if x==1040 else 0]
             w,ht=float(page.mediabox.width),float(page.mediabox.height)
             scale=min(990/w,701/ht)
             slots.append((page,Transformation().scale(scale).translate(x+(990-w*scale)/2,58+(701-ht*scale)/2)))

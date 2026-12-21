@@ -43,3 +43,13 @@ def test_public_cli_inventory(tmp_path,capsys):
     assert failure.value.code==1
     report=capsys.readouterr().out
     assert '"shortfall": {"doughnutChart": 3}' in report and 'Private' not in report
+
+
+def test_diamond_counts_are_geometry_only():
+    from firm_memory.office import P
+    class MockPackage:
+        def rels(self,path):
+            return {}
+        def xml(self,path):
+            return ET.fromstring(f'<p:sld xmlns:p="{P[1:-1]}" xmlns:a="{A[1:-1]}"><p:sp><p:spPr><a:prstGeom prst="diamond"/></p:spPr></p:sp></p:sld>')
+    assert review._page(MockPackage(),"slide")["diamonds"]==1
