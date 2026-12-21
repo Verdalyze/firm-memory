@@ -19,7 +19,7 @@ Work from the checkout. Read AGENTS.md, docs/reference-book.md and the latest re
 - Block comparisons within the same deal. Hold evidence, time budget, model, renderer and fonts fixed unless under test. For two interventions, test neither, each alone and both. Estimate interaction as both minus the two singles plus baseline. Label adaptive searches exploratory. Record all attempts, including crashes, missing reviews and discarded alternatives.
 - Give separate owners the evidence ledger, rendering and adversarial checks when parallelism is authorized. Keep test keys away from development. Have the verifier derive quantities from source rows independently. A majority of related model votes does not establish truth.
 - Pair each intended improvement with a plausible failure. Try a missing source, a sibling page with the same title, a reversed sign, swapped labels, a stale workbook or a lost footnote. Verify intact controls too. Compare the actual PDF, slide objects and workbook. Record which failure types the test cannot catch.
-- For preference tests, conceal arm names, randomize side and order, reverse a subset, record disagreement and retain ties. Separate model votes from banker ratings. Ask what the reviewer would edit and why. Do not claim client readiness without appropriate human evidence.
+- For preference tests, calibrate the [banker review instrument](banker-review.md), conceal arm names, randomize side and order, reverse a subset, record disagreement and retain ties. Separate model votes from banker ratings. Ask what the reviewer would edit and why. Do not claim client readiness without appropriate human evidence.
 
 ## Report and decide
 
