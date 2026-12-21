@@ -1,0 +1,28 @@
+"""Additional public exhibit pairs. Each explanation follows the displayed left/right order."""
+
+PAIRS = [
+    ("g81410exc5p12g1.jpg", "g81410exc8p13g1.jpg",
+     "Does a similar 2034 endpoint conceal a larger early loss?",
+     "The 2034E adjusted EBITDA estimates are $640m and $639m. The 2027E losses are $91m and $107m, a $16m difference that matters when assessing near-term funding needs."),
+    ("g136127dsp062.jpg", "g136127dsp129.jpg",
+     "Does the identical growth arrow imply identical revenue?",
+     "Both charts show 4.1% compound growth. The 2035E totals are $2,520m and $2,517m, and the footnotes use different exchange rates. Reconcile the currency assumptions before attributing the $3m gap to operations."),
+    ("pg_exhibit16c3page10-4c.jpg", "pg_exhibit16c5page8-4c.jpg",
+     "Where does management sit relative to the brokers?",
+     "Management projects a 45.0% adjusted EBITDA margin for 2025E in both panels. The lowest broker estimate is 40.7% on the left and 45.5% on the right. Management falls inside the first range and below the second."),
+    ("ny20082659x2_ex99-c3img16.jpg", "ny20082659x2_ex99-c4img21.jpg",
+     "Did a higher implied return require a higher analyst target?",
+     "The median current target is $31.00 on both pages. Share prices of $30.68 and $30.26 imply upside of 1.0% and 2.4%. The difference comes from the market price used as the denominator."),
+    ("ex99c4_015.jpg", "ex99c5_016.jpg",
+     "How much does the market date move enterprise value?",
+     "At closing prices of $27.09 and $26.52, enterprise value is $1,463m and $1,431m. The $32m spread matches the equity value difference, with the same displayed debt, cash and minority interests."),
+    ("g847314g64g04.jpg", "g847314g83g23.jpg",
+     "Does the 2025 revenue comparison change sign?",
+     "The left page reports actual revenue of $1,052m against $1,053m consensus. The right shows an estimate of $1,057m against the same consensus. The $1m miss and $4m projected beat refer to different reporting bases."),
+    ("g51338excvp48g1.jpg", "g51338excvip17g1.jpg",
+     "Does 50% plan achievement halve the earnings forecast?",
+     "The 100% and 50% cases show FY30 adjusted EBITDA of $107m and $96m at the same 38.7% margin. The $11m difference reflects revenue of $276m versus $247m. Applying a 50% haircut to earnings would overstate the downside."),
+    ("tm2524150d3_ex99-cvig008.jpg", "tm2524150d3_ex99-cxg019.jpg",
+     "Can the growth comparison reverse with the same management plan?",
+     "Management projects 5.6% revenue growth for 2027E in both exhibits. Consensus is 6.6% on the left and 5.1% on the right, putting management below one benchmark and above the other."),
+]
