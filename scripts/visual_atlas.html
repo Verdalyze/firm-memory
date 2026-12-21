@@ -34,21 +34,96 @@ td,th{text-align:right;padding:9px;border-bottom:1px solid #cfd7d4}
 th:first-child,td:first-child{text-align:left}
 td:nth-child(2){background:linear-gradient(to right,#cee4dd var(--pct),transparent var(--pct))}
 @media(max-width:760px){main{display:flex;flex-direction:column;height:auto}aside{max-height:155px}aside button{padding:8px 4%}article{overflow:visible}nav{gap:10px}.controls{gap:6px}}
+body{height:100dvh;display:flex;flex-direction:column}
+main{height:auto;flex:1;min-height:0}
+.controls{gap:9px;padding:11px 3%}
+select{max-width:155px}
+.controls input{min-width:180px}
+main.grid{display:block;overflow:auto}
+.grid aside{display:none}
+.grid article{padding:22px 3%;overflow:visible}
+.tiles{display:grid;grid-template-columns:repeat(auto-fill,minmax(240px,1fr));gap:24px 18px;margin:16px 0}
+.tiles button{background:none;padding:0;text-align:left;border:0;min-width:0}
+.tiles img{background:white;object-fit:contain;width:100%;aspect-ratio:1.52;margin:0 0 10px;box-shadow:0 1px 5px #17302c28}
+.tiles button:hover img{outline:2px solid #116157}
+.tiles span,.tiles small{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.tiles small{font-size:12px}
+#count{margin-left:auto;font-variant-numeric:tabular-nums}
+.related{border-top:1px solid #d2d8d4;margin-top:24px;padding-top:14px}
+.related .tiles{grid-template-columns:repeat(3,minmax(0,1fr))}
+.related .tiles img{max-height:150px}
+aside button{overflow-wrap:anywhere}
+@media(max-width:760px){body{height:auto}select{max-width:46%}.related .tiles{grid-template-columns:repeat(2,minmax(0,1fr))}}
+dialog{background:#f9f9f5;color:inherit;border:none;width:96vw;max-width:96vw;padding:24px}
+dialog::backdrop{background:#0c2223bd}
+.duo{display:grid;grid-template-columns:1fr 1fr;gap:24px;margin-top:18px}
+.duo img{max-height:68vh;width:100%;object-fit:contain;cursor:default;box-shadow:none}
+.duo section{min-width:0}
+@media(max-width:760px){.duo{grid-template-columns:1fr}}
 </style>
 <header><h1>Visual Atlas</h1><nav><button>Reviewed examples</button><button>Exhibit library</button><button>Visual guide</button><button>Usage by question</button></nav></header>
-<div class="controls"><input type="search" aria-label="Search" placeholder="Search company, bank, topic or visual"><select id="topic" aria-label="Subject"></select><select id="form" aria-label="Visual"></select><select id="pair" aria-label="Paired with"></select><span id="count"></span><button id="prev" aria-label="Previous">←</button><button id="next" aria-label="Next">→</button></div>
+<div class="controls"><select id="scope" aria-label="Collection"></select><input type="search" aria-label="Search" placeholder="Search company, bank, topic or visual"><select id="issuer" aria-label="Company"></select><select id="topic" aria-label="Subject"></select><select id="form" aria-label="Visual"></select><select id="pair" aria-label="Paired with"></select><button id="view">Grid</button><span id="count"></span><button id="prev" aria-label="Previous">←</button><button id="next" aria-label="Next">→</button></div>
+<dialog><div class="row"><h2>Compare exhibits</h2><button id="close">Close</button></div><div class="duo"></div></dialog>
 <main><aside></aside><article></article></main>
 <script>
 const {rows,rules,questions}=__DATA__
 const $=s=>document.querySelector(s), side=$('aside'), page=$('article'), search=$('input'), topic=$('#topic'), form=$('#form'), pair=$('#pair')
 const names=Object.keys(rules).sort(), reviewed=rows.filter(r=>r.note).sort((a,b)=>a.rank-b.rank)
-let mode=0, items=[], pos=0
+const issuer=$('#issuer'), scope=$('#scope'), view=$('#view'), main=$('main')
+const subjects=[...new Set(rows.map(x=>x.subject).filter(Boolean))].sort()
+let mode=0, items=[], pos=0, grid=false, start=-1
+const clean=s=>s.toLowerCase().replace(/[.,’'&-]/g,'')
+const searchable=new Map(rows.map(x=>[x,clean([x.company,x.bank,x.title,x.kind,x.subject,x.forms.join(' '),x.tags.join(' '),...Object.values(x.note||{}),x.body].join(' '))]))
+function spread(list){
+ const seen=new Map()
+ return list.map(x=>{let n=seen.get(x.cik)||0;seen.set(x.cik,n+1);return [n,x]}).sort((a,b)=>a[0]-b[0]).map(x=>x[1])
+}
+const library=spread([...rows].sort((a,b)=>Number(!!b.note)-Number(!!a.note)||b.forms.length-a.forms.length))
+function tiles(parent,list,open){
+ let t=add(parent,'div','');t.className='tiles'
+ list.forEach((x,j)=>{
+  let b=add(t,'button',''), img=add(b,'img','')
+  img.src=x.thumb||x.image;img.alt=x.title;img.loading='lazy'
+  add(b,'span',x.note?.form||x.title)
+  add(b,'small',x.company+' · '+x.date+' · '+x.page)
+  b.onclick=()=>open(j,x)
+ })
+}
+function compare(x,y){
+ const duo=$('.duo');duo.replaceChildren()
+ for(const entry of [x,y]){
+  let s=add(duo,'section','')
+  add(s,'b',entry.company+' · '+entry.date+' · '+entry.page)
+  let img=add(s,'img','');img.src=entry.image;img.alt=entry.title
+  add(s,'p',entry.note?.form||entry.title)
+  if(entry.note)add(s,'small',entry.note.reason)
+  let link=add(s,'a','Open original image ↗');link.href=entry.image;link.target='_blank';link.rel='noopener noreferrer'
+ }
+ $('dialog').showModal()
+}
+$('#close').onclick=()=>$('dialog').close()
+function related(x){
+ if(!x.related?.length)return
+ let area=add(page,'div','');area.className='related'
+ let bar=add(area,'div','');bar.className='row';add(bar,'b','Compare with another company')
+ let button=add(bar,'button',''),key='related'
+ function draw(){
+  button.textContent=key==='related'?'Match layout only':'Match wording and layout'
+  area.querySelector('.tiles')?.remove()
+  tiles(area,x[key].map(i=>rows[i]),(j,y)=>compare(x,y))
+ }
+ button.onclick=()=>{key=key==='related'?'layout':'related';draw()};draw()
+}
 function add(parent,tag,text){let el=document.createElement(tag);el.textContent=text;parent.append(el);return el}
 function options(el,label,list){el.replaceChildren(new Option(label,''),...list.map(x=>new Option(x,x)))}
 function switchTo(m,name=''){
- mode=m;search.value=''
+ mode=m;search.value='';grid=m===1&&!name
+ view.hidden=scope.hidden=m>1
+ options(scope,m===0?'All reviewed':'All collections',m===0?[...new Set(reviewed.map(x=>x.group))]:['Deal books','Investor days','Reviewed','With visual labels','Without visual labels'])
  document.querySelectorAll('nav button').forEach((b,i)=>b.setAttribute('aria-pressed',i===m))
- options(topic,'Any subject',Object.keys(questions).sort());topic.hidden=m!==1
+ issuer.hidden=m!==1
+ options(issuer,'Any company',[...new Set(rows.map(r=>r.company))].sort())
+ options(topic,'Any subject',subjects);topic.hidden=m!==1
  options(form,m===2?'All purposes':'Any visual',m===2?[...new Set(names.map(n=>rules[n].purpose))].sort():names)
  form.value=name;options(pair,'Paired with…',['Ordinary table',...names])
  form.hidden=m===0||m===3;pair.hidden=m!==1;search.hidden=m===3
@@ -56,44 +131,63 @@ function switchTo(m,name=''){
  filter()
 }
 function filter(){
- let words=search.value.toLowerCase().trim().split(/\s+/)
- items=[reviewed,rows,names,Object.keys(questions)][mode].filter(x=>{
+ let words=clean(search.value).trim().split(/\s+/)
+ items=[reviewed,library,names,Object.keys(questions)][mode].filter(x=>{
   if(mode===3)return true
+  if(mode===0&&scope.value&&scope.value!==x.group)return false
   if(mode===1){
+   if(scope.value==='Reviewed'?!x.note:scope.value==='With visual labels'?!x.forms.length:scope.value==='Without visual labels'?x.forms.length:scope.value&&x.collection!==scope.value)return false
+   if(issuer.value&&x.company!==issuer.value)return false
    if(topic.value&&x.subject!==topic.value)return false
    if(form.value&&!x.forms.includes(form.value))return false
    if(pair.value==='Ordinary table'?!x.table:pair.value&&!x.forms.includes(pair.value))return false
   }
   if(mode===2&&form.value&&rules[x].purpose!==form.value)return false
-  let text=JSON.stringify(mode===2?[x,rules[x]]:[x.company,x.bank,x.title,x.kind,x.forms,x.tags,x.note]).toLowerCase()
+  let text=mode===2?clean(JSON.stringify([x,rules[x]])):searchable.get(x)
   return words.every(w=>text.includes(w))
  })
- side.replaceChildren()
- items.forEach((x,i)=>{
-  let b=add(side,'button',mode===0?x.note.form:mode===1?x.title:x)
-  add(b,'small',[x.company,x.company+' · '+x.date,rules[x]?.purpose,questions[x]?.issuers+' issuers'][mode])
-  b.onclick=()=>show(i)
- })
- show(0)
+ start=-1;side.replaceChildren();show(0)
 }
 function show(i){
  let n=items.length
  pos=n?(i+n)%n:0
- $('#count').textContent=n?(pos+1)+' / '+n:'0 results'
- page.replaceChildren();page.scrollTop=0
+ main.classList.toggle('grid',grid)
+ view.textContent=grid?'Reader':'Grid'
+ view.onclick=()=>{grid=!grid;show(pos)}
+ let low=Math.floor(pos/36)*36
+ $('#count').textContent=n?(grid?(low+1)+'–'+Math.min(low+36,n):pos+1)+' / '+n:'0 results'
+ page.replaceChildren();page.scrollTop=0;main.scrollTop=0
  if(!n){add(page,'h2','No matching examples');add(page,'p','Try fewer filters. A missing label can also mean that the annotation missed a visual.');return}
+ if(grid){
+  tiles(page,items.slice(low,low+36),j=>{grid=false;show(low+j)})
+  return
+ }
+ let offset=Math.floor(pos/100)*100
+ if(offset!==start){
+  start=offset;side.replaceChildren()
+  items.slice(start,start+100).forEach((x,j)=>{
+   let b=add(side,'button',mode===0?x.note.form:mode===1?x.title:x)
+   add(b,'small',[x.company,x.company+' · '+x.date,rules[x]?.purpose,questions[x]?.issuers+' issuers'][mode])
+   b.onclick=()=>show(offset+j)
+  })
+ }
  side.querySelector('[aria-current]')?.removeAttribute('aria-current')
- let active=side.children[pos];active.setAttribute('aria-current','true');active.scrollIntoView({block:'nearest'})
+ let active=side.children[pos-start];active.setAttribute('aria-current','true');active.scrollIntoView({block:'nearest'})
  let x=items[pos]
  if(mode===3)return stats(x)
  if(mode===2)return guide(x)
  let top=add(page,'div','');top.className='row'
- add(top,'small',[x.company,x.bank,x.date,'Image '+x.page].join('  ·  '))
- if(x.url){let a=add(top,'a','SEC exhibit ↗');a.href=x.url;a.target='_blank';a.rel='noopener noreferrer'}
- add(page,'h2',mode===0?x.note.question:x.title)
+ add(top,'small',[x.company,x.bank,x.date,'Image '+x.page].filter(Boolean).join('  ·  '))
+ if(x.url){let a=add(top,'a',x.collection==='Investor days'?'Investor PDF ↗':'SEC exhibit ↗');a.href=x.url;a.target='_blank';a.rel='noopener noreferrer'}
+ add(page,'h2',x.note?.question||x.title)
  let img=add(page,'img','');img.alt=x.title;img.src=x.image;img.onclick=()=>img.classList.toggle('large')
  if(x.note){add(page,'p',x.note.reason);add(page,'b','What to check');add(page,'p',x.note.caution)}
- if(mode===1){add(page,'small','Original tags · '+(x.tags.join(', ')||'None'));add(page,'small','Inferred visuals · '+(x.forms.join(', ')||'Unclassified'))}
+ if(mode===1){
+  if(x.tags.length)add(page,'small','Original tags · '+x.tags.join(', '))
+  if(x.forms.length)add(page,'small',(x.fusion?'Model estimates':x.pixel?'Image estimates':'Inferred visuals')+' · '+x.forms.join(', '))
+  add(page,'small',[x.collection,x.subject?x.subject+(x.estimated?' (estimated)':''):'',x.source?'Search text from '+x.source:''].filter(Boolean).join(' · '))
+ }
+ related(x)
 }
 function guide(x){
  let r=rules[x], found=rows.filter(y=>y.forms.includes(x))
@@ -102,7 +196,7 @@ function guide(x){
  if(!found.length)return add(page,'p','Proposed form. No matching tag in this archive.')
  let b=add(page,'button','Inspect '+found.length+' matching pages →');b.onclick=()=>switchTo(1,x)
  let img=add(page,'img','');img.alt=found[0].title;img.src=found[0].image;img.onclick=()=>switchTo(1,x)
- add(page,'small','Candidate from automated tags · '+found[0].company)
+ add(page,'small','Candidate from inferred labels · '+found[0].company)
 }
 function stats(x){
  let q=questions[x],pct=v=>(100*v).toFixed(1)+'%'
@@ -118,9 +212,15 @@ function stats(x){
  add(page,'small','Separate census of 834 pages with subject labels. Labels that explicitly name a chart were excluded from subject selection. These frequencies describe existing annotations. They cannot establish design quality.')
 }
 document.querySelectorAll('nav button').forEach((b,i)=>b.onclick=()=>switchTo(i))
-search.oninput=topic.onchange=form.onchange=pair.onchange=filter
-$('#prev').onclick=()=>show(pos-1);$('#next').onclick=()=>show(pos+1)
-document.onkeydown=e=>{if(!['INPUT','SELECT'].includes(e.target.tagName)&&['ArrowLeft','ArrowRight'].includes(e.key))show(pos+(e.key==='ArrowLeft'?-1:1))}
+search.oninput=issuer.onchange=scope.onchange=topic.onchange=form.onchange=pair.onchange=filter
+function step(d){
+ const size=items.length
+ if(!grid)return show(pos+d)
+ let i=(Math.floor(pos/36)+d)*36
+ show(i<0?size-1:i>=size?0:i)
+}
+$('#prev').onclick=()=>step(-1);$('#next').onclick=()=>step(1)
+document.onkeydown=e=>{if(!$('dialog').open&&!['INPUT','SELECT'].includes(e.target.tagName)&&['ArrowLeft','ArrowRight'].includes(e.key))step(e.key==='ArrowLeft'?-1:1)}
 switchTo(reviewed.length?0:1)
 </script>
 </html>

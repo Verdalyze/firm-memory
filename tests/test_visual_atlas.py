@@ -45,3 +45,50 @@ def test_local_output(tmp_path):
     folder.mkdir()
     (folder/'manifest.jsonl').write_text('')
     assert '__DATA__' not in build(tmp_path).read_text()
+
+
+def test_unlabelled_search_and_dedup(tmp_path):
+    from scripts.visual_atlas import build
+    p = tmp_path/'edgar'/'sample'/'ex'
+    p.mkdir(parents=True)
+    doc = dict(accession='sample',exhibit='ex.htm',images=['a.jpg','b.jpg','c.jpg','../escape.jpg'],
+               cik='11',company='A',date='2026-10-01',url='https://invalid.test')
+    (p.parent.parent/'manifest.jsonl').write_text(json.dumps(doc))
+    for name in doc['images']:
+        (p/name).write_bytes(b'repeat' if name in ('a.jpg','b.jpg') else b'other')
+    (p/'b.json').write_text(json.dumps(dict(chart_types=['bar chart'],slide_type='forecast')))
+    a=tmp_path/'research'/'atlas'
+    a.mkdir(parents=True)
+    (a/'text.json').write_text(json.dumps({'corpus/edgar/sample/ex/c.jpg':'DCF Analysis </script> Example'}))
+    rows=index(tmp_path)
+    assert len(rows)==2
+    assert rows[0]['forms']==['Bars']
+    assert rows[1]['subject']=='DCF'
+    output=build(tmp_path).read_text()
+    assert 'Analysis </script>' not in output
+    assert 'invalid.test' not in output
+
+
+def test_review_sets_do_not_repeat_paths():
+    from scripts.business_examples import EXAMPLES as business
+    from scripts.valuation_examples import EXAMPLES as valuation
+    from scripts.investor_examples import EXAMPLES as investor
+    from scripts.discovery_examples import EXAMPLES as discovery
+    notes=business+valuation+investor+discovery
+    assert len({n['image'] for n in notes})==len(notes)
+    for note in notes:
+        assert all(note[k] for k in ('image','form','question','reason','caution'))
+
+
+def test_investor_collection_is_separate(tmp_path):
+    (tmp_path/'edgar').mkdir()
+    (tmp_path/'edgar'/'manifest.jsonl').write_text('')
+    folder=tmp_path/'research'/'investor'
+    folder.mkdir(parents=True)
+    (folder/'1.jpg').write_bytes(b'page')
+    item=dict(company='Example',date='2026',page=1,url='https://www.citigroup.com/example.pdf',
+              image='1.jpg',text='Capital allocation strategy')
+    (folder/'pages.json').write_text(json.dumps([item,item]))
+    row,=index(tmp_path)
+    assert row['collection']=='Investor days' and row['source']=='PDF'
+    assert row['subject']=='Capital allocation' and row['estimated']

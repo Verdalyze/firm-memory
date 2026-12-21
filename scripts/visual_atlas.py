@@ -7,8 +7,10 @@ from pathlib import Path
 import re
 
 if __package__:
+    from .atlas_heading import clean_heading
     from .research_visual_census import families, question
 else:
+    from atlas_heading import clean_heading
     from research_visual_census import families, question
 
 # Name, analytical purpose, required evidence, existing annotation pattern, question, review.
@@ -124,31 +126,89 @@ def classify(tags):
     return list(dict.fromkeys(result))
 
 
+TOPICS = {
+    'Cost of capital': r'weighted average cost|cost of (capital|equity)|wacc analysis',
+    'Past deals': r'(precedent|selected|comparable) (m&a |public |private )?transactions?',
+    'Public peers': r'(trading|public company) comp|comparable compan|selected public compan|peer (group|comparison)',
+    'DCF': r'discounted cash flow|dcf (analysis|valuation|summary)',
+    'Share performance': r'(share|stock) price (history|evolution|performance)|trading history|historical (share|stock) price',
+    'Forecasts': r'financial projections|management (forecast|projection)|business plan',
+    'Financial summary': r'financial (summary|overview|performance|highlights)',
+    'Offer terms': r'transaction (overview|terms|summary)|offer terms',
+    'Valuation summary': r'valuation (overview|summary)|summary of (financial analyses|valuation)',
+    'Premiums': r'premi(ums?|a) (paid|analysis)',
+    'Street targets': r'analyst (price )?targets?|broker (estimates|targets)',
+    'Ownership': r'(shareholder|ownership) (analysis|overview|summary)|major shareholders',
+    'Market context': r'(market|industry) (overview|outlook|trends)',
+    'Process': r'process (update|timeline|overview)|transaction timeline|next steps|process summary',
+    'Strategy': r'strategic (priorities|rationale|alternatives|initiatives)|growth (strategy|opportunities)',
+    'Capital allocation': r'capital (allocation|return|deployment|management)|share repurchase',
+    'Synergies': r'synerg(y|ies)|cost savings',
+    'Financing': r'sources (and|&) uses|debt financ|financing (plan|overview|structure)',
+}
+
+
+def read_local(path, default):
+    return json.loads(path.read_text()) if path.is_file() else default
+
+
+def enrich(row, body, source, pixels):
+    clean = ' '.join(body.split())
+    lead = clean_heading(clean)
+    if not row['title']:
+        row['title'] = (lead[:84].rsplit(' ',1)[0]+'…' if len(lead)>84 else lead) or f"Image {row['page']}"
+    if not row['subject']:
+        prefix = row['title']+' '+lead[:155]
+        row['subject'] = next((k for k,v in TOPICS.items() if re.search(r'\b('+v+')',prefix,re.I)), None)
+        row['estimated'] = bool(row['subject'])
+    if clean:
+        row.update(body=clean, source=source)
+    if pixels and not row['forms']:
+        row.update(forms=pixels, pixel=True)
+
+
 def index(root):
     folder = root/'edgar'
-    seen, rows = set(), []
+    atlas = root/'research'/'atlas'
+    texts, sources, pixels = [read_local(atlas/(n+'.json'), {}) for n in ('text','sources','pixels')]
+    fusion = read_local(atlas/'fusion.json', {})
+    unique = {}
     for line in (folder/'manifest.jsonl').read_text().splitlines():
         book = json.loads(line)
         location = folder/book['accession']/Path(book['exhibit']).stem
         for page, name in enumerate(book['images'],1):
             p = location/name
-            meta = p.with_suffix('.json')
-            if not meta.is_file() or not p.is_file() or not p.resolve().is_relative_to(folder.resolve()):
+            if Path(name).name != name or not p.is_file() or not p.resolve().is_relative_to(folder.resolve()):
                 continue
-            d = json.loads(meta.read_text())
-            tags = d['chart_types']
-            if not tags and d['slide_type'].lower() in {'cover','agenda','section divider','disclaimer','appendix divider'}:
+            d = read_local(p.with_suffix('.json'), {})
+            digest = hashlib.sha256(p.read_bytes()).digest()
+            if digest in unique and (unique[digest]['annotated'] or not d):
                 continue
-            key = hashlib.sha256(p.read_bytes()).digest()
-            if key in seen:
-                continue
-            seen.add(key)
-            rows.append(dict(company=html.unescape(book['company']), bank=d.get('bank') or 'Unattributed',
-                             date=book['date'], page=page, title=d.get('title') or d['slide_type'],
-                             kind=d['slide_type'], subject=question(d['slide_type']),
-                             table='table' in families(tags), tags=tags, forms=classify(tags), cik=book['cik'],
-                             url=book['url'], image=str(p)))
-    return rows
+            tags = d.get('chart_types', [])
+            kind = d.get('slide_type','')
+            row = dict(company=html.unescape(book['company']), bank=d.get('bank') or '',
+                       date=book['date'], page=page, title=d.get('title') or kind,
+                       kind=kind, subject=question(kind), annotated=bool(d), collection='Deal books',
+                       table='table' in families(tags), tags=tags, forms=classify(tags), cik=book['cik'],
+                       url=book['url'], image=str(p))
+            key = str(Path('corpus')/p.relative_to(root))
+            enrich(row, texts.get(key,''), sources.get(key,''),pixels.get(key,[]))
+            if key in fusion and not d:
+                row['fusion'] = fusion[key]
+                row['forms'] = sorted(set(row['forms'] + fusion[key]))
+            unique[digest] = row
+    folder = root/'research'/'investor'
+    for item in read_local(folder/'pages.json', []):
+        p = folder/item['image']
+        if not p.is_file() or p.resolve().parent != folder.resolve():
+            continue
+        row = dict(company=item['company'], bank='', date=item['date'], page=item['page'],
+                   title='', kind='Investor day', subject=None, annotated=False,
+                   collection='Investor days', table=False, tags=[], forms=[], cik=item['company'],
+                   url=item['url'], image=str(p))
+        enrich(row,item['text'],'PDF',[])
+        unique.setdefault(hashlib.sha256(p.read_bytes()).digest(),row)
+    return list(unique.values())
 
 
 def build(root):
@@ -156,22 +216,44 @@ def build(root):
     out = research / 'atlas' / 'Visual Atlas.html'
     out.parent.mkdir(exist_ok=True, parents=True)
     rows = index(root)
-    reviewed = research / 'business' / 'examples.json'
     census = research / 'census' / 'results.json'
-    notes = json.loads(reviewed.read_text()) if reviewed.exists() else []
-    by_path = {str(r['image']): r for r in rows}
-    for i, note in enumerate(notes):
-        row = by_path[str(root / Path(note['image']).relative_to('corpus'))]
-        row.update(note=note, rank=i)
+    if __package__:
+        from .valuation_examples import EXAMPLES
+        from .business_examples import EXAMPLES as business
+        from .discovery_examples import EXAMPLES as discovery
+        from .investor_examples import EXAMPLES as investor
+    else:
+        from valuation_examples import EXAMPLES
+        from business_examples import EXAMPLES as business
+        from discovery_examples import EXAMPLES as discovery
+        from investor_examples import EXAMPLES as investor
+    by_path = {r['image']:r for r in rows}
+    rank = 0
+    for group, examples in [('Valuation',EXAMPLES),('Business',business),('Investor day',investor),('New deal examples',discovery)]:
+        for note in examples:
+            row = by_path.get(str(root / Path(note['image']).relative_to('corpus')))
+            if row:
+                row.update(note=note, rank=rank, group=group)
+                rank += 1
+    neighbors = read_local(out.parent/'neighbors.json', {})
+    ids = {str(Path('corpus')/Path(r['image']).relative_to(root)):i for i,r in enumerate(rows)}
     for row in rows:
+        path = Path(row['image'])
+        thumb = Path('thumbs')/path.parent.name/path.name
+        if (out.parent/thumb).is_file():
+            row['thumb'] = str(thumb)
+        key = str(Path('corpus')/path.relative_to(root))
+        for name, paths in neighbors.get(key,{}).items():
+            row[name] = [ids[p] for p in paths if p in ids]
         row['image'] = '../../' + Path(row['image']).relative_to(root).as_posix()
-        if not row['url'].startswith('https://www.sec.gov/Archives/'):
+        if not row['url'].startswith(('https://www.sec.gov/Archives/', 'https://www.jpmorganchase.com/',
+                'https://d1io3yog0oux5.cloudfront.net/', 'https://www.citigroup.com/', 'https://www.goldmansachs.com/')):
             row['url'] = ''
     data = dict(rows=rows, rules=RULES,
                 questions=json.loads(census.read_text())['questions'] if census.exists() else {})
     template = Path(__file__).with_suffix('.html').read_text()
-    out.write_text(template.replace('__DATA__', json.dumps(data).replace('<', r'\u003c')))
-    print(out, len(rows), 'pages,', len(notes), 'reviewed,',
+    out.write_text(template.replace('__DATA__', json.dumps(data, ensure_ascii=False, separators=(',',':')).replace('<', r'\u003c')))
+    print(out, len(rows), 'pages,', rank, 'reviewed,',
           sum(bool(r['forms']) for r in rows), 'classified,',
           sum(len(r['forms']) > 1 for r in rows), 'multiple matches')
     return out
