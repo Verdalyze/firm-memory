@@ -1,4 +1,5 @@
 """Open-reference IHS study. Use only the local reviewed image and the full packet."""
+import argparse
 import json
 from hashlib import sha256
 
@@ -21,7 +22,8 @@ def bounds(a, b):
     return max(0,a+b-100), min(a,b)
 
 
-def build(alternate=False):
+def build(alternate=False, *, final=False):
+    alternate = alternate or final
     ink, accent, gray = ('232646','904211','414664') if alternate else (INK,BLUE,GRAY)
     packet = json.loads((OUT/'packet.json').read_text())
     page = packet['pages'][2]
@@ -70,25 +72,37 @@ def build(alternate=False):
     text(55,22,1324,62,lines[1].replace(' Snapshot',' snapshot'),41,serif=True)
     rule(55,98,1385,98,INK)
     text(55,123,820,34,'What share of IHS revenue could come from MTN in Nigeria?',24,bold=True)
-    text(50,158,825,98,f'About {low}% to {high}%',80,BLUE,serif=True)
-    text(55,274,815,63,'MTN accounted for 62% of group revenue in Q3 2025, including Latin America.\nNigeria accounted for 59%. The exhibit gives no customer split by country.',21)
-    text(55,360,860,32,'Two ways to allocate the same quarterly revenue',21,bold=True)
-    text(55,410,472,22,'Nigeria   59%',16,GRAY,True,align='c')
-    text(527,410,328,22,'Outside Nigeria   41%',16,GRAY,True,align='c')
+    if final:
+        text(53,164,400,84,f'{low}% to {high}%',66,BLUE)
+        text(459,175,425,32,'Bounds from reported shares',23,bold=True)
+        text(459,210,425,32,'The exhibit omits the actual overlap.',21,GRAY)
+        text(55,262,835,65,'In Q3 2025, MTN accounted for 62% of group revenue, including Latin America.\nNigeria accounted for 59% of group revenue across all customers.',20)
+        text(55,326,835,32,f'MTN was also the largest shareholder, with a {equity}% stake in IHS.',20,bold=True)
+        text(55,372,835,32,'IHS revenue from MTN in Nigeria as a share of group revenue',21,bold=True)
+        text(55,445,100,43,'Minimum',17,bold=True)
+        text(55,531,100,43,'Maximum',17,bold=True)
+    else:
+        text(50,158,825,98,f'About {low}% to {high}%',80,BLUE,serif=True)
+        text(55,274,815,63,'MTN accounted for 62% of group revenue in Q3 2025, including Latin America.\nNigeria accounted for 59%. The exhibit gives no customer split by country.',21)
+        text(55,360,860,32,'Two ways to allocate the same quarterly revenue',21,bold=True)
+    start, unit = (155,7) if final else (55,8)
+    split = start + unit*country
+    text(start,410,unit*country,22,'Nigeria   59%',16,GRAY,True,align='c')
+    text(split,410,unit*(100-country),22,'Outside Nigeria   41%',16,GRAY,True,align='c')
     for y,overlap in [(445,low),(531,high)]:
         widths = [overlap,country-overlap,customer-overlap,100-customer-country+overlap]
-        x = 55
+        x = start
         for v,col,who,fg in zip(widths,[BLUE,'E4ECEC','5A8192','E4ECEC'],
                                 ['MTN','Others','MTN','Others'],['FFFFFF',INK,'FFFFFF',INK]):
             if v:
-                block(x,y,8*v-1,43,col)
+                block(x,y,unit*v-1,43,col)
                 if v >= 15:
-                    text(x,y,8*v,43,f'{who}  {v}%',17,fg,True,align='c')
+                    text(x,y,unit*v,43,f'{who}  {v}%',17,fg,True,align='c')
                 else:
-                    rule(x+4*v,y+43,x+4*v,y+52,INK)
+                    rule(x+unit*v/2,y+43,x+unit*v/2,y+52,INK)
                     text(x-19,y+52,90,24,f'{who}  {v}%',15,GRAY,True)
-                x += 8*v
-    rule(527,436,527,574,INK)
+                x += unit*v
+    rule(split,436,split,574,INK)
     text(55,623,834,80,'At most 41% of group revenue could come from MTN outside Nigeria.\nThat leaves at least 21% inside Nigeria. The upper limit assumes MTN\naccounts for all Nigerian revenue.',20)
     rule(906,120,906,712)
     cursor = 0
@@ -116,12 +130,19 @@ def build(alternate=False):
             block(1081,row+8,3.7*v,10,BLUE if j==0 else '94ACBA')
             text(1322,row,63,26,f'{v}%',16,INK,True,align='r')
     rule(55,728,1385,728,INK)
-    text(55,737,1340,20,f'MTN was the largest shareholder at {equity}%. The reported ownership shares total 99% as displayed. The overlap bounds use the displayed revenue shares alone.',14,GRAY)
+    note = ('The bounds use rounded revenue shares and assume the same group revenue total for both breakdowns. Ownership shares total 99% as reported.'
+            if final else f'MTN was the largest shareholder at {equity}%. The reported ownership shares total 99% as displayed. The overlap bounds use the displayed revenue shares alone.')
+    text(55,737,1340,20,note,14,GRAY)
     text(55,759,1340,20,'Source: J.P. Morgan, Project Mango, 16 February 2026, p. 2. IHS Q3 2025 investor presentation, management and FactSet. Overlap analysis by Firm Memory.',14,GRAY)
     text(55,780,1340,20,'The bank viewed an acquisition by MTN as a way to bring infrastructure in-house while consolidating Nigerian exposure and governance control.',14,GRAY)
-    deck.save(OUT/('IHS-Alt.pptx' if alternate else 'IHS.pptx'))
+    deck.save(OUT/('IHS-Final.pptx' if final else 'IHS-Alt.pptx' if alternate else 'IHS.pptx'))
 
 
 if __name__ == '__main__':
-    build()
-    build(True)
+    parser = argparse.ArgumentParser()
+    parser.add_argument('--final', action='store_true', help='Build only the annotated IHS-Final.pptx')
+    if parser.parse_args().final:
+        build(final=True)
+    else:
+        build()
+        build(True)

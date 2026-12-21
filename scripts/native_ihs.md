@@ -18,3 +18,15 @@ python scripts/reference_marks.py "$d/packet.json" "$b" "$d/marks.json" "$d/logo
 python scripts/native_ihs.py
 soffice --headless --convert-to pdf --outdir "$d" "$d/IHS.pptx" "$d/IHS-Alt.pptx"
 ```
+
+## Annotated board option
+
+The initial range could read as an exposure estimate. The third version uses the Rubik treatment and labels the 21% and 59% endpoints as bounds from the displayed shares. The exhibit omits the actual overlap. Both bars now name their scenarios, and the main panel identifies MTN’s separate 26% ownership stake. The second render narrowed the disclosure claim to this exhibit and clarified whose revenue the chart measures. A 1440-pixel review against page 2 checked the 18 shares, the 3% callout, the source and the transaction interpretation. This is an open-reference design judgment.
+
+Run these commands with the same prepared inputs to leave both earlier variants untouched.
+
+```sh
+d=corpus/research/studio/ihs
+python scripts/native_ihs.py --final
+soffice --headless --convert-to pdf --outdir "$d" "$d/IHS-Final.pptx"
+```
