@@ -47,7 +47,7 @@ def build():
             p.line_spacing = Pt(step)
             p.space_before = p.space_after = 0
             p.text = part
-            p.font.name = 'Georgia' if serif else 'Arial'
+            p.font.name = 'Noto Serif' if serif else 'Liberation Sans'
             p.font.size = Pt(size)
             p.font.bold = bold
             p.font.color.rgb = RGBColor.from_string(color)
@@ -62,9 +62,9 @@ def build():
     label(503,115,52,'Total',11,navy,True,align=PP_ALIGN.RIGHT)
     label(554,115,72,'Change',11,grey,True,align=PP_ALIGN.RIGHT)
     rect(40,132,586,0.8,pale)
-    for i,stage in enumerate(['Initial interest','Under NDA','Active diligence','Lead bidders']):
+    for i,stage in enumerate(['Initial interest','Under NDA','Highly active post-NDA|diligence','Lead bidders submitting|an indication of interest']):
         y = 166 + i*61
-        label(40,y,170,stage,15,navy,i==3)
+        label(40,y,170,stage,14,navy,i==3)
         a,b = pairs[i]
         rect(224,y-13,15*a,26,navy)
         label(224,y,15*a,str(a),12,'FFFFFF',True,align=PP_ALIGN.CENTER)
@@ -79,17 +79,17 @@ def build():
     label(683,115,235,'Final proposal',12,navy,True)
     label(680,170,240,'$10.00',44,green,serif=True)
     label(683,210,235,'per share',14,green)
-    for mark,x,w in [('tpg',683,66),('corpay',767,85.5)]:
-        pic = slide.shapes.add_picture(str(marks/(mark+'.png')),Pt(x),Pt(248),Pt(w),Pt(33))
+    for mark,x,w in [('tpg',683,52),('corpay',752,67.36)]:
+        pic = slide.shapes.add_picture(str(marks/(mark+'.png')),Pt(x),Pt(248),Pt(w),Pt(26))
         pic.name = mark.upper() if mark=='tpg' else 'Corpay'
         pic._element.nvPicPr.cNvPr.set('descr',pic.name)
-    label(683,326,235,'TPG led the sole active bid.|Corpay participated as a|minority investor.',14)
-    label(683,419,235,'TPG submitted four nonbinding|indications. The other two lead|bidders withdrew.',13,grey)
-    label(40,414,574,'Eight fewer parties signed NDAs than showed initial interest.',17,green,serif=True)
+    label(683,326,235,'TPG led the bid with Corpay|as a minority investor.',14)
+    label(683,419,235,'TPG submitted four nonbinding|indications of interest. The other|two lead bidders withdrew.',13,grey)
+    label(40,414,574,'Only one of three private equity bidders remained.',17,green,serif=True)
     label(40,446,580,'Of the ten under NDA, nine showed enough interest for data room access.',13,grey)
     rect(40,478,880,0.85,navy)
     label(40,504,880,'Source   AvidXchange, Process Overview, May 5, 2025, pp. 3, 8–9. Party counts span all rounds. Changes compare stage totals and do not track individual exits.|The final proposal combines one sponsor and one strategic investor. The minority role follows note (a) and the process timeline.',9.5,grey)
-    deck.save(OUT/'Modern.pptx')
+    deck.save(OUT/'Modern2.pptx')
 
 
 if __name__ == '__main__':

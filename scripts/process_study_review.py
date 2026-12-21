@@ -42,9 +42,9 @@ def compare(name='Process'):
     sheet.merge_transformed_page(candidate,Transformation().scale(700/float(candidate.mediabox.width)).translate(748,80))
     writer = PdfWriter()
     writer.add_page(sheet)
-    writer.write(OUT/('Comparison.pdf' if name=='Process' else 'Modern comparison.pdf'))
+    writer.write(OUT/('Comparison.pdf' if name=='Process' else name+' comparison.pdf'))
 
 
 if __name__ == '__main__':
     compare()
-    compare("Modern")
+    compare("Modern2")
