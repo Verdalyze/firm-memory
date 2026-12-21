@@ -233,6 +233,7 @@ def main(argv: list[str] | None = None) -> None:
     for field in ("title","target","period","units","source"):
         pipe.add_argument("--"+field,required=True)
     pipe.add_argument("--note",default="")
+    pipe.add_argument("--full-from",help="assume this stage and all following stages convert in full")
     visual = sub.add_parser("check-visuals", help="inventory native chart types, pictures, tables and likely funnel steps")
     visual.add_argument("pptx", type=Path)
     visual.add_argument("--slide", type=int, help="one-based slide number")
@@ -259,7 +260,7 @@ def main(argv: list[str] | None = None) -> None:
         import csv
         from .pipeline import build
         try:
-            build(a.csv,a.out,a.title,a.period,a.units,a.source,a.target,a.note)
+            build(a.csv,a.out,a.title,a.period,a.units,a.source,a.target,a.note,a.full_from)
         except FileExistsError:
             p.error("choose a new output file")
         except (OSError,UnicodeError,csv.Error):

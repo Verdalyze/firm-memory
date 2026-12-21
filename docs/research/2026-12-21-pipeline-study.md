@@ -26,3 +26,9 @@ Use three to six unique stage names, in process order. Each opportunity belongs 
 The main scale compares weighted revenue, remaining gap and gross revenue with a target marker. The funnel follows stage order even if amounts rise at a later stage. The annual revenue pairs use a common scale. Regenerate the slide when data changes. These are native shapes without a linked workbook. Use a generic or approved title, source and optional note because command arguments can remain in shell history.
 
 The Forian replay reproduced the reported 59% coverage, 67% required conversion and 39% implied conversion. The first draft attached the rounding warning to the wrong metric. The corrected output names weighted revenue. Regression cases include surplus, exactly on target, insufficient gross pipeline and inconsistent counts. This workflow has been exercised on one real pipeline and synthetic cases. It still needs a second independent transaction before adopting it as a general benchmark.
+
+### How much must the early pipeline deliver?
+
+Add `--full-from Proposal` to the example command to assume that Proposal and Final terms convert in full. The slide shows how much earlier stages must supply, their required share of gross revenue and their weighted baseline. Use a stage name from the CSV after the first row. The calculation uses stage revenue rows, independent of any aggregate rounding difference. This scenario holds opportunities and timing fixed. It is a condition for reaching the target under the stated assumptions, not a forecast.
+
+In the Forian replay, `--full-from Proposed` leaves $3.6 million of the $8.5 million target to come from Active and Qualify. That is 46% of $7.8 million of gross revenue, twice the $1.8 million weighted amount. This differs from the $3.5 million gap to the reported weighted total. Those measures answer different questions.

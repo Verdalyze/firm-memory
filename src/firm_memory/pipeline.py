@@ -63,7 +63,23 @@ def _step(s,x,y,w,h,trim,color):
           f'{ppt._fill(color)}{ppt._ln()}</p:spPr></p:sp>')
 
 
-def build(path,out,title,period,units,source,target,note=''):
+def _scenario(rows,goal,stage):
+    split=next((i for i,(name,_) in enumerate(rows) if name.casefold()==stage.strip().casefold()),None)
+    if not split:
+        raise ValueError('Select a stage after the first using its CSV name')
+    late=sum(v[4] for _,v in rows[split:])
+    needed=goal-late
+    early=sum(v[4] for _,v in rows[:split])
+    baseline=sum(v[3] for _,v in rows[:split])
+    lead=f'Assume full conversion from {rows[split][0]} onward ({late} gross). '
+    if needed<=0:
+        return lead+'Later stages alone cover the target.'
+    if needed>early:
+        return lead+f'Even full conversion leaves {needed-early} uncovered using stage rows.'
+    return lead+f'Earlier stages must supply {needed} of {early} gross ({needed/early:.0%}) versus {baseline} weighted.'
+
+
+def build(path,out,title,period,units,source,target,note='',full_from=None):
     goal=_amount(target)
     if not goal or not all(landscape._clean(v) for v in [title,period,units,source]) or out.suffix.lower()!='.pptx':
         raise ValueError('Provide a positive target, period, units, title, source and a new .pptx destination')
@@ -137,7 +153,10 @@ def build(path,out,title,period,units,source,target,note=''):
         line(36,y+h,888)
     text(36,424,888,18,'Funnel width shows stage order only. Contract values span all periods. Revenue bars show weighted above gross. The vertical tick marks the target.',10,MUTED)
     extra=('Reported totals used. '+'. '.join(n[0].upper()+n[1:] for n in notes)+'. ' if notes else '')+landscape._clean(note)
+    if full_from is not None:
+        text(36,443,888,24,_scenario(rows,goal,full_from),12,INK)
     if extra:
-        text(36,445,888,44,extra,10,MUTED)
+        top=468 if full_from is not None else 445
+        text(36,top,888,489-top,extra,10,MUTED)
     text(36,494,888,30,'Source   '+source,10,MUTED)
     landscape.write_slide(out,s,title,[])

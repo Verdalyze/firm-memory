@@ -7,12 +7,12 @@ ROWS = 'Open,7,4.0,8.0,2.3,4.0\nDiligence,2,1.0,1.5,0.8,1.0\nFinal,1,1.0,1.0,0.8
 TOTAL = 'Total,10,6.0,10.5,4.0,5.8\n'
 
 
-def render(tmp_path,body,target='5.0'):
+def render(tmp_path,body,target='5.0',full_from=None):
     CSV = tmp_path/'book.csv'
     CSV.write_text(HEADER+body)
     out=tmp_path/'book.pptx'
     cli.main(['pipeline',str(CSV),'--target',target,'--title','New business','--period','2026E',
-              '--units','EUR millions','--source','Sales ledger 30 June','--out',str(out)])
+              '--units','EUR millions','--source','Sales ledger 30 June','--out',str(out)]+(['--full-from',full_from] if full_from else []))
     return out
 
 
@@ -42,3 +42,21 @@ def test_invalid_fails_without_file(tmp_path,body,target):
 def test_target_cases(tmp_path,target,term):
     page=office.read_pptx(render(tmp_path,ROWS,target))['slides'][0]
     assert term in page['text']
+
+
+@pytest.mark.parametrize('target,expected',[
+    ('5.0','Earlier stages must supply 3.2 of 4.0 gross (80%)'),
+    ('1.5','Later stages alone cover the target'),
+    ('7.0','Even full conversion leaves 1.2 uncovered'),
+])
+def test_stage_scenario(tmp_path,target,expected):
+    page=office.read_pptx(render(tmp_path,ROWS+TOTAL,target,'Diligence'))['slides'][0]
+    assert expected in page['text']
+    assert 'Weighted revenue sums to 3.9' in page['text']
+
+
+@pytest.mark.parametrize('stage',['Open','Missing','Total'])
+def test_unknown_or_empty_group(tmp_path,stage):
+    with pytest.raises(SystemExit):
+        render(tmp_path,ROWS,full_from=stage)
+    assert not (tmp_path/'book.pptx').exists()
