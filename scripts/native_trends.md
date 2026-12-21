@@ -18,3 +18,24 @@ python scripts/native_trends_check.py "$d/Penske.pptx"
 - The original 11.0% and 8.5% margin bars measure approximately 124 and 87 pixels. Their relative heights imply a nonzero baseline. The new chart uses zero and retains each actual value and forecast label. This slightly reduces the apparent decline. The lower chart keeps all four periods per company. The half-year observation stays outside the two-year growth calculation.
 - The viewer can edit both chart datasets in embedded workbooks. The company names in column C identify repeated periods. The six CAGR ovals are independent PowerPoint shapes checked against 2023 and 2025 data during generation. Recalculate them and review the assumption banner after source edits. Fixed axis maxima are specific to this trial. Retest before changing scale or reusing on a second deal.
 - Both chart caches, numeric workbook cells, logo names and 35 visible amounts, rates and margins passed the scripted check. The final LibreOffice rendering was compared with the original image and showed no visible collisions. Microsoft PowerPoint rendering and its Edit Data interface remain untested.
+
+## Can an edited file still be trusted?
+
+On local, trusted inputs run the following diagnostics. The stress script saves simulated mistakes under the native research directory. Never circulate those diagnostic files.
+
+```sh
+python scripts/native_stress.py
+python scripts/native_consistency.py "$d/Penske.pptx" --penske
+mkdir -p "$d/roundtrip"
+soffice --headless --convert-to pptx --outdir "$d/roundtrip" "$d/Penske.pptx"
+soffice --headless --convert-to pdf --outdir "$d/roundtrip" "$d/roundtrip/Penske.pptx" "$d/perturbed.pptx" "$d/workbook-only.pptx"
+python scripts/native_consistency.py "$d/roundtrip/Penske.pptx"
+```
+
+The final command **should fail** with two missing workbooks on LibreOffice 26.8.1.1 for macOS. The repeated save replaced spreadsheet references with internal chart data. The rendered slide still displayed the expected amounts. Preserve the original PPTX for distribution and render a PDF directly from it.
+
+The edit trial used python-pptx and openpyxl, followed by save, reload and LibreOffice PDF export. Increasing only the Penske 2025 workbook cell by 100 left the old 4,920 label in the PDF. Updating both cache and workbook through replace_data showed 5,020 but retained the original 8.3% decline annotation. That update also dropped the extra company column. A chart can agree with its embedded workbook while still giving the reader an incorrect conclusion. The Penske profile checks those two extra failure modes. Use the reviewed CSV to regenerate rather than patching one layer.
+
+We repeated cache-only edits and workbook swaps of amounts, category labels and series names on both the operating chart and an in-memory two-series fixture from [Personalis printed page 20](https://www.sec.gov/Archives/edgar/data/1527753/000119312526377066/d81410dex99c6.htm). The second fixture used six visually reviewed company rows of estimated 2026 and 2028 revenue and the existing full packet. It tests data integrity only. All eight cases were caught. Swapping both full columns of revenue in the workbook also produced a failure for both series. Both unaltered files passed.
+
+The generic gate compares top-level chart references, cache points and embedded columns. It flags missing workbooks and declines grouped content, formulas, blanks and unsupported layouts. It cannot identify a coordinated swap across both layers, assess custom label overrides, or certify the source facts. Use on trusted local research data only.
