@@ -1,9 +1,9 @@
 """firm-memory command line."""
 import argparse
+import hashlib
 import json
 import re
 import os
-import shutil
 import sys
 import tempfile
 from pathlib import Path
@@ -11,6 +11,7 @@ from pathlib import Path
 from . import anonymise as anon_mod, demo, export, generate, graph as graph_mod, ingest as ingest_mod, sync as sync_mod, judge, library, mcp, pack, page, proxy, report, serve, standard, tasks
 from .harvest import RateLimitedFetcher, atomic_write, default_user_agent, harvest
 from .reader import read_slides
+from .firm_store import check_firm, permission_counts, validate_firm
 
 ASK = None  # tests inject a fake model here; default is headless Claude, imported lazily
 
@@ -22,6 +23,11 @@ def _rows(store: Path, name: str) -> list[dict]:
 
 def _lines(p: Path | None) -> list[str]:
     return [l.strip() for l in p.read_text(encoding="utf-8").splitlines() if l.strip()] if p else []
+
+
+def _names_digest(names: list[str], salt: str) -> str:
+    # Keep the client list out of draft metadata while detecting accidental list changes.
+    return hashlib.sha256(json.dumps([salt, sorted(set(names))]).encode()).hexdigest()
 
 
 def _people(store: Path) -> list[str]:
@@ -40,6 +46,7 @@ def _default_ask(model: str):
 
 
 def standard_draft(firm: str, store: Path, names_file=None, allow_file=None, model: str | None = None):
+    check_firm(store, firm)
     names, allow, people = _lines(names_file), set(_lines(allow_file)), _people(store)
     salt = anon_mod.load_salt(store)
     spans: list[dict] = []
@@ -52,7 +59,7 @@ def standard_draft(firm: str, store: Path, names_file=None, allow_file=None, mod
     edits, comments = _rows(store, "edits.jsonl"), _rows(store, "comments.jsonl")
     rules = standard.rules_from(edits, comments)
     exemplars = standard.exemplars_for(rules, edits, anon)
-    model = model or ("sonnet" if shutil.which("claude") else "none")
+    model = model or "none"
     if model != "none" and not names:
         raise ValueError("a model run needs --names")
     hashes = {s["hash"] for s in spans if s["hash"]}
@@ -61,9 +68,13 @@ def standard_draft(firm: str, store: Path, names_file=None, allow_file=None, mod
         raise ValueError("draft failed the leak check; nothing written")
     model_text = None
     if model != "none":
+        prompt = standard.model_prompt(rules, exemplars, [anon(c["text"]) for c in comments])
+        hashes = {s["hash"] for s in spans if s["hash"]}
+        if anon_mod.leak_check(prompt, names, people, hashes, salt):
+            raise ValueError("model prompt failed the leak check; nothing sent")
         ask = ASK or _default_ask(model)
-        reply = ask(standard.model_prompt(rules, exemplars, [anon(c["text"]) for c in comments]))
-        if anon_mod.leak_check(reply, names, people, {s["hash"] for s in spans if s["hash"]}, salt):
+        reply = ask(prompt)
+        if anon_mod.leak_check(reply, names, people, hashes, salt):
             raise ValueError("model reply failed the leak check; nothing written")
         model_text, sp = anon_mod.anonymise(reply, names, people, allow, salt, uncertain=False)
         spans.extend(sp)
@@ -73,18 +84,22 @@ def standard_draft(firm: str, store: Path, names_file=None, allow_file=None, mod
              "redactions.jsonl": jl({"kind": s["kind"], "placeholder": s["placeholder"]} for s in spans if not s["hash"]),
              "uncertain.jsonl": jl({"placeholder": s["placeholder"], "hash": s["hash"]} for s in spans if s["hash"])}
     did, h = export.write_draft(store, files, {"firm": firm, "rules": len(rules), "exemplars": len(exemplars),
-                                               "model": model, "names": len(names), "allow": len(allow)})
+                                               "model": model, "names": len(names), "allow": len(allow),
+                                               "names_digest": _names_digest(names, salt) if names else None})
     d = store / "drafts" / did
     atomic_write(d / "review.html", export.review_html(d, export.last_export(store)).encode())
     return d / "review.html", h
 
 
 def standard_approve(firm: str, store: Path, draft_id: str, hash: str, by: str, names_file=None) -> Path:
+    check_firm(store, firm, bind=False)
     names, people, salt = _lines(names_file), _people(store), anon_mod.load_salt(store)
     d = export.draft_dir(store, draft_id)
     meta = json.loads((d / "draft.json").read_text()) if (d / "draft.json").is_file() else {}
     if meta.get("names") and not names:  # the names are client text, so they are never stored in the draft
         raise ValueError("this draft was built with --names; pass the same names file to approve")
+    if meta.get("names_digest") and _names_digest(names, salt) != meta["names_digest"]:
+        raise ValueError("the names list differs from the draft; restore it or create a new draft")
     unc = d / "uncertain.jsonl"
     hashes = {json.loads(l)["hash"] for l in unc.read_text().splitlines() if l.strip()} if unc.is_file() else set()
     # The firm's own name and the tool's heading are tool text, not client text: mask them before checking.
@@ -158,6 +173,9 @@ def main(argv: list[str] | None = None) -> None:
     jp.add_argument("--port", type=int, default=8765)
     for s in (px, tn, ta, br, bj, bc, bpt, rp, jp, pb):
         s.add_argument("--root", type=Path, default=Path("corpus"))
+    check = sub.add_parser("check-store", help="check local store identity, ownership and POSIX permissions without changes")
+    check.add_argument("--firm", required=True)
+    check.add_argument("--store", type=Path)
     ig = sub.add_parser("ingest", help="learn from a local folder of .pptx deliverables (local only)")
     ig.add_argument("folder", type=Path)
     ig.add_argument("--firm", required=True)
@@ -168,7 +186,8 @@ def main(argv: list[str] | None = None) -> None:
     sd = st.add_parser("draft", help="write an anonymised draft and its review page")
     sd.add_argument("--names", type=Path, default=None, help="file of client names and codenames, one per line")
     sd.add_argument("--allow", type=Path, default=None, help="file of capitalised words that are safe to keep")
-    sd.add_argument("--model", choices=["sonnet", "none"], default=None)
+    sd.add_argument("--model", choices=["sonnet", "none"], default="none",
+                    help="default: local rules only. Selecting sonnet sends redacted examples and comments to an external model.")
     sa = st.add_parser("approve", help="approve a reviewed draft (hash-bound) and export it")
     sa.add_argument("draft_id")
     sa.add_argument("--hash", required=True)
@@ -233,9 +252,27 @@ def main(argv: list[str] | None = None) -> None:
         print(f"serve it:    firm-memory serve --firm \"{demo.FIRM}\" --store {r['store']}")
         print("The demo approves its own draft; with real decks a partner reads review.html first.")
         return
+    if a.cmd in {"serve", "standard", "ingest", "graph"}:
+        try:
+            validate_firm(a.firm)
+        except ValueError as e:
+            raise SystemExit(f"error: {e}") from None
+    if a.cmd == "check-store":
+        store = (a.store or Path.home() / ".firm-memory" / a.firm).expanduser()
+        try:
+            counts = permission_counts(store, a.firm)
+        except ValueError as e:
+            raise SystemExit(f"error: {e}") from None
+        except OSError:
+            raise SystemExit("error: store check could not read all file metadata") from None
+        print(" ".join(f"{key}={value}" for key, value in counts.items()))
+        if any(counts.values()):
+            raise SystemExit(1)
+        print("Store identity and POSIX mode checks passed.")
+        return
     if a.cmd == "serve":
         store = (a.store or Path.home() / ".firm-memory" / a.firm).expanduser()
-        mcp.Server("firm-memory", "0.6", serve.tools_for(store, a.library)).run(sys.stdin, sys.stdout)
+        mcp.Server("firm-memory", "0.6", serve.tools_for(store, a.library, firm=a.firm)).run(sys.stdin, sys.stdout)
         return
     if a.cmd == "library":
         try:
@@ -257,6 +294,7 @@ def main(argv: list[str] | None = None) -> None:
                 if note:
                     print(note)
             else:
+                check_firm(store, a.firm, bind=False)
                 print("\n".join(export.listing(store)) or "nothing yet")
         except ValueError as e:
             raise SystemExit(f"error: {e}")
@@ -266,6 +304,7 @@ def main(argv: list[str] | None = None) -> None:
             if not (a.tenant and a.client_id):
                 raise ValueError("--tenant and --client-id are required (or env FIRM_MEMORY_TENANT / FIRM_MEMORY_CLIENT_ID)")
             store = ingest_mod._check_store(a.store or Path.home() / ".firm-memory" / a.firm)  # before any login
+            check_firm(store, a.firm)
             token = graph_mod.device_login(a.tenant, a.client_id, "Files.Read.All Sites.Read.All")
             s = sync_mod.sync(graph_mod.Graph(token), a.site, a.folder, store)
             print(", ".join(f"{s[k]} {k}" for k in ("matters", "files", "versions", "downloaded", "skipped")))

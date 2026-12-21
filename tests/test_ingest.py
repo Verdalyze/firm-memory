@@ -1,4 +1,5 @@
 import json
+import os
 import socket
 from pathlib import Path
 
@@ -74,3 +75,38 @@ def test_cli_ingest(tmp_path, capsys):
     out = capsys.readouterr().out
     assert "4 versions" in out and SECRET not in out and "Overview" not in out
     assert (tmp_path / "store" / "summary.json").exists()
+
+
+@pytest.mark.skipif(os.name != "posix", reason="POSIX file modes")
+def test_ingest_creates_private_store_files(tmp_path):
+    store = tmp_path / "store"
+    _tree(tmp_path / "in")
+    ing.ingest(tmp_path / "in", "acme", store)
+    assert store.stat().st_mode & 0o777 == 0o700
+    assert all(p.stat().st_mode & 0o777 == 0o600 for p in store.iterdir() if p.is_file())
+
+
+def test_ingest_rejects_firm_change_before_overwriting_summary(tmp_path):
+    store = tmp_path / "store"
+    ing.ingest(tmp_path / "in", "acme", store)
+    before = (store / "summary.json").read_bytes()
+    with pytest.raises(ValueError):
+        ing.ingest(tmp_path / "in", "other", store)
+    assert (store / "summary.json").read_bytes() == before
+
+
+def test_ingest_rejects_invalid_firm_even_with_explicit_store(tmp_path):
+    store = tmp_path / "store"
+    with pytest.raises(ValueError, match="firm"):
+        ing.ingest(tmp_path / "in", "invalid/name", store)
+    assert not store.exists()
+
+
+def test_ingest_preserves_store_link_check(tmp_path):
+    target = tmp_path / "target"
+    target.mkdir()
+    link = tmp_path / "store"
+    link.symlink_to(target, target_is_directory=True)
+    with pytest.raises(ValueError, match="link"):
+        ing.ingest(tmp_path / "in", "acme", link)
+    assert not list(target.iterdir())

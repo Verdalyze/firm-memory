@@ -1,4 +1,7 @@
 import json
+import os
+
+import pytest
 
 from firm_memory.anonymise import FINANCE_WORDS, anonymise, leak_check, load_salt
 
@@ -146,3 +149,12 @@ def test_capitalised_name_after_lowercase_elision_redacted():
     assert "Zorblax" not in out and "Quenta" not in out, out
     assert "don't stop, it's fine" in out
     assert leak_check("back in d'Zorblax", [], [], {s["hash"] for s in spans if s["hash"]}, "s") == ["uncertain"]
+
+
+@pytest.mark.skipif(os.name != "posix", reason="POSIX file modes")
+def test_new_salt_is_private_and_stable(tmp_path):
+    store = tmp_path / "store"
+    salt = load_salt(store)
+    assert (store / ".salt").stat().st_mode & 0o777 == 0o600
+    assert store.stat().st_mode & 0o777 == 0o700
+    assert load_salt(store) == salt

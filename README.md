@@ -2,7 +2,7 @@
 
 Open-source tool for M&A consulting firms. It learns a firm's standard and taste from its past deliverables (Word, Excel, PowerPoint), including their version history and review comments, and makes that standard available inside the AI tools the team already uses (Claude, ChatGPT, Copilot, or a self-hosted open model).
 
-Built to run inside the firm's own environment: client deliverables never leave it.
+Local ingestion and default standard drafting run without a model or network connection. Optional model drafting, SharePoint sync and connected AI clients have different data flows. Read [Security and deployment](SECURITY.md) before using confidential material.
 
 Status: design stage. See [docs/DESIGN.md](docs/DESIGN.md) and [GLOSSARY.md](GLOSSARY.md).
 
@@ -78,8 +78,14 @@ Point it at a folder of your firm's PowerPoint, Word and Excel deliverables:
 - `roles.json` maps a person's name to a role (partner, md, director, vp, associate, analyst).
 - The printed summary shows counts and generalised patterns only, never slide text.
 
+Use a dedicated directory per firm and a single printable name without path separators. Before relying on a local store, run the read-only check below. Review any findings with the system owner.
+
+    uv run firm-memory check-store --firm NAME [--store DIR]
+
+The command checks identity metadata and POSIX permissions, reports counts without paths, and returns a nonzero status on findings or incomplete checks. It leaves existing files and permissions unchanged.
+
 ## Step 5: draft, approve and export the house standard
-Turn the store into an anonymised standard that you review before anything leaves the machine:
+Draft the standard locally, review it, then approve an export. Optional external drafting sends redacted text before review.
 
     uv run firm-memory standard draft --firm NAME --names names.txt [--allow allow.txt] [--model sonnet|none]
     uv run firm-memory standard approve --firm NAME DRAFT_ID --hash HASH --by YOU --names names.txt
@@ -87,7 +93,8 @@ Turn the store into an anonymised standard that you review before anything leave
 
 - `names.txt` lists client names and codenames, one per line; `allow.txt` lists capitalised words that are safe to keep. The names file must list every client name and codename, in any case: a lowercase codename that is not listed cannot be detected.
 - `draft` writes `drafts/<id>/` in the store: `standard.md`, `exemplars.jsonl`, `redactions.jsonl`, `uncertain.jsonl` (placeholders and salted hashes, never originals) and `review.html`. It prints the review path and the draft hash.
-- `--model sonnet` (default when `claude` is on PATH) needs `--names` and sends the model anonymised material only; a reply containing a listed name is refused, and the reply is anonymised before use.
+- Drafting defaults to local rules (`--model none`) regardless of installed providers. An explicit `--model sonnet` requires `--names` and sends redacted examples, comments and support counts to an external provider. The assembled prompt and reply are checked for recognized names. Redaction can miss sensitive details. Only enable external drafting if the firm permits it.
+- For new drafts created with a names list, approval requires the same names. Line order and duplicate lines do not matter.
 - `approve` refuses if the draft changed since the hash was printed, or if the leak check hits any exported file. It refuses a draft folder holding any symlink or unexpected file. It writes `exports/<n>/` with `standard.md`, `exemplars.jsonl`, `SKILL.md` (Claude skill) and `instructions.md` (8,000-character text for ChatGPT or Copilot), and logs to `exports.jsonl`. If the standard is longer than 8,000 characters, `approve` says so: paste `instructions.md` as the agent's instructions and upload `standard.md` as a knowledge file.
 
 ## Step 6: serve the standard to your AI tools

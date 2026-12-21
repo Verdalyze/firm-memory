@@ -4,6 +4,7 @@ from collections import defaultdict
 from datetime import date
 from pathlib import Path, PurePath
 
+from .firm_store import check_firm, validate_firm
 from .grade import grade_edits
 from .harvest import atomic_write
 from .office import SUFFIXES, read_office
@@ -11,7 +12,10 @@ from .versions import deliverable_key, edits_for, version_order
 
 
 def _check_store(store: Path) -> Path:
-    store = store.expanduser().resolve()
+    store = store.expanduser()
+    if store.is_symlink():
+        raise ValueError("firm store must not be a link")
+    store = store.resolve()
     for d in (store, *store.parents):
         py = d / "pyproject.toml"
         if py.is_file() and 'name = "firm-memory"' in py.read_text(errors="ignore"):
@@ -26,7 +30,9 @@ def _jsonl(rows) -> bytes:
 def ingest(folder: Path, firm: str, store: Path | None = None, roles: dict | None = None,
            now: date | None = None, manifest: Path | None = None) -> dict:
     folder = Path(folder)
+    validate_firm(firm)
     store = _check_store(store or Path.home() / ".firm-memory" / firm)
+    check_firm(store, firm)
     by_matter: dict[str, list] = defaultdict(list)
     errors, files = [], 0
     mf = Path(manifest) if manifest else None  # written by `graph sync`: SharePoint authors/dates beat file core properties
@@ -71,7 +77,6 @@ def ingest(folder: Path, firm: str, store: Path | None = None, roles: dict | Non
     top = sorted(([p, len(g), sum(g) / len(g)] for p, g in stats.items()), key=lambda r: (-r[1], -r[2], r[0]))
     summary = {"firm": firm, "files": files, "deliverables": len({(d["matter"], d["deliverable"]) for d in deliverables}),
                "versions": len(versions), "edits": len(graded), "comments": len(comments), "top_patterns": top[:15]}
-    store.mkdir(parents=True, exist_ok=True)
     for name, data in (("deliverables.jsonl", _jsonl(deliverables)), ("edits.jsonl", _jsonl(graded)),
                        ("comments.jsonl", _jsonl(comments)), ("errors.jsonl", _jsonl(errors)),
                        ("summary.json", json.dumps(summary, indent=2).encode())):

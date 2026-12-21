@@ -1,4 +1,5 @@
 import json
+import os
 import urllib.error
 
 import pytest
@@ -158,3 +159,28 @@ def test_interrupted_write_leaves_no_partial_file(monkeypatch, tmp_path):
     with pytest.raises(KeyboardInterrupt):
         h.atomic_write(tmp_path / "img.jpg", b"data")
     assert not (tmp_path / "img.jpg").exists()
+
+
+@pytest.mark.skipif(os.name != "posix", reason="POSIX file modes")
+def test_atomic_write_uses_private_unique_files(tmp_path):
+    from firm_memory.harvest import atomic_write
+
+    path = tmp_path / "records.json"
+    prior = tmp_path / "records.json.tmp"
+    prior.write_bytes(b"other writer")
+    atomic_write(path, b"first")
+    atomic_write(path, b"second")
+    assert path.read_bytes() == b"second"
+    assert path.stat().st_mode & 0o777 == 0o600
+    assert prior.read_bytes() == b"other writer"
+
+
+def test_atomic_write_cleans_up_failed_writes(tmp_path):
+    from firm_memory.harvest import atomic_write
+
+    path = tmp_path / "records.json"
+    path.write_bytes(b"original")
+    with pytest.raises(TypeError):
+        atomic_write(path, "invalid")
+    assert list(tmp_path.iterdir()) == [path]
+    assert path.read_bytes() == b"original"

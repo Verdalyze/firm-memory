@@ -71,7 +71,8 @@ def _remove(base: Path, rel: str) -> None:
 
 def sync(graph, site: str, folder: str, store: Path) -> dict:
     base = Path(store) / "graph"
-    base.mkdir(parents=True, exist_ok=True)
+    base.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
+    base.mkdir(mode=0o700, exist_ok=True)
     mpath = Path(store) / "graph-manifest.jsonl"
     old = [json.loads(l) for l in mpath.read_text().splitlines()] if mpath.exists() else []
     known = {(r["item_id"], r["version_id"]): r for r in old}
@@ -128,7 +129,7 @@ def sync(graph, site: str, folder: str, store: Path) -> dict:
             s.replace(t)
         tmp.append((t, base / dst))
     for t, dst in tmp:
-        dst.parent.mkdir(parents=True, exist_ok=True)
+        dst.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
         t.replace(dst)
     new_paths = {r["path"] for r in rows}
     for r in old:  # versions or items gone from SharePoint
@@ -138,7 +139,7 @@ def sync(graph, site: str, folder: str, store: Path) -> dict:
     done = [r for r in rows if id(r) not in pending]
     _write_manifest(mpath, done)  # manifest always matches the disk, so a crash below is resumable
     for url, dest, row in fetch:  # after the renames, so a new v1 never clobbers a file still waiting to become v2
-        dest.parent.mkdir(parents=True, exist_ok=True)
+        dest.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
         graph.download(url, dest)
         done.append(row)
         _write_manifest(mpath, [r for r in rows if r in done])  # shortcut: O(n^2) rewrites, fine at deck scale

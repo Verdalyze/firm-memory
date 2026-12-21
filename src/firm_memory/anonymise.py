@@ -1,5 +1,6 @@
 """Local, stdlib-only anonymiser. Fails closed: whatever is not known to be safe is redacted."""
 import hashlib
+import os
 import re
 import secrets
 import unicodedata
@@ -228,6 +229,12 @@ def leak_check(text, names, people, uncertain_hashes, salt):
 def load_salt(store: Path) -> str:
     p = Path(store) / ".salt"
     if not p.exists():
-        p.parent.mkdir(parents=True, exist_ok=True)
-        p.write_text(secrets.token_hex(16))
+        p.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
+        try:
+            fd = os.open(p, os.O_CREAT | os.O_EXCL | os.O_WRONLY, 0o600)
+        except FileExistsError:
+            pass
+        else:
+            with os.fdopen(fd, "w") as f:
+                f.write(secrets.token_hex(16))
     return p.read_text().strip()

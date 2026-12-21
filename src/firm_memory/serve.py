@@ -4,6 +4,7 @@ import re
 from pathlib import Path
 
 from . import export
+from .firm_store import check_firm
 
 NONE = "No approved house standard exists yet."
 NO_LIB = "No visual library is configured (start the server with --library FILE)."
@@ -36,11 +37,28 @@ def _rules(md: str) -> list[str]:
     return out
 
 
-def tools_for(store: Path, library: Path | None) -> list[dict]:
+def tools_for(store: Path, library: Path | None, *, firm: str | None = None) -> list[dict]:
     store = Path(store)
 
     def verified():  # re-read on every call so a new approval is served without a restart
-        return export.approved_export(store) or (FAILED if export.rows(store) else NONE)
+        if any(path.is_symlink() for path in (store, store / "exports", store / "exports.jsonl")):
+            return FAILED
+        if firm is not None:
+            try:
+                check_firm(store, firm, bind=False)
+            except ValueError:
+                return FAILED
+        got = export.approved_export(store)
+        if not got:
+            return FAILED if export.rows(store) else NONE
+        if firm is not None:
+            directory, row = got
+            # Earlier ledgers omit the firm. The approved hash also covers the heading.
+            with (directory / "standard.md").open(encoding="utf-8") as standard:
+                heading = standard.readline().rstrip("\r\n")
+            if row.get("firm", firm) != firm or heading != f"# House standard: {firm}":
+                return FAILED
+        return got
 
     def house(_):
         got = verified()

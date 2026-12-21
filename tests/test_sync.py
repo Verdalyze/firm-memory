@@ -1,4 +1,5 @@
 import json
+import os
 
 import pytest
 from pathlib import Path, PurePath
@@ -267,3 +268,12 @@ def test_sync_mirrors_word_and_excel_with_their_extension(tmp_path):
     assert (tmp_path / "graph" / "Elm" / "Memo v1.docx").read_bytes() == b"W-1"
     assert (tmp_path / "graph" / "Elm" / "Model v1.xlsx").read_bytes() == b"XL-1"
     assert not list((tmp_path / "graph").rglob("notes*"))  # other file types are still ignored
+
+
+@pytest.mark.skipif(os.name != "posix", reason="POSIX file modes")
+def test_sync_creates_private_store_and_manifest(tmp_path):
+    store = tmp_path / "store"
+    sync(_graph(), "host.sharepoint.com:/sites/Firm", "Path/Matters", store)
+    for directory in (store, store / "graph", store / "graph/Oak/sub"):
+        assert directory.stat().st_mode & 0o777 == 0o700
+    assert (store / "graph-manifest.jsonl").stat().st_mode & 0o777 == 0o600

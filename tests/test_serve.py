@@ -142,3 +142,56 @@ def test_cli_serve_stdio(tmp_path, monkeypatch, capsys):
     cli.main(["serve", "--firm", "f", "--store", str(tmp_path)])
     lines = out.getvalue().splitlines()
     assert len(lines) == 1 and "action titles" in json.loads(lines[0])["result"]["content"][0]["text"]
+
+
+@pytest.mark.parametrize("link", [".", "exports", "exports.jsonl"])
+def test_refuses_linked_store_or_approval_path(tmp_path, link):
+    first, second = tmp_path / "first", tmp_path / "second"
+    _export(second, 1, STD, [{"pattern": "SECOND"}])
+    if link != ".":
+        first.mkdir()
+        if link == "exports":
+            (first / "exports.jsonl").write_bytes((second / "exports.jsonl").read_bytes())
+        else:
+            _export(first, 1, STD, [{"pattern": "SECOND"}])
+            (first / "exports.jsonl").rename(first / "old.jsonl")
+    (first / link).symlink_to(second / link)
+    _all_refused(first, "SECOND")
+
+
+def test_firm_checked_on_each_approval(tmp_path):
+    _export(tmp_path, 1, STD, [{"pattern": "FIRST"}])
+    tools = serve.tools_for(tmp_path, None, firm="f")
+    assert "FIRST" in _call(tools, "exemplars")
+    _export(tmp_path, 2, STD.replace("standard: f", "standard: firm2"), [{"pattern": "SECOND"}])
+    for name in ("house_standard", "rules", "exemplars"):
+        assert _call(tools, name) == serve.FAILED
+    assert "SECOND" in _call(serve.tools_for(tmp_path, None, firm="firm2"), "exemplars")
+
+
+def test_rejects_conflicting_approval_identity(tmp_path):
+    _export(tmp_path, 1, STD)
+    ledger = tmp_path / "exports.jsonl"
+    ledger.write_text(json.dumps(dict(json.loads(ledger.read_text()), firm="firm2")) + "\n")
+    assert _call(serve.tools_for(tmp_path, None, firm="f"), "rules") == serve.FAILED
+
+
+def test_cli_refuses_another_firms_explicit_store(tmp_path, monkeypatch):
+    _export(tmp_path, 1, STD)
+    message = {"jsonrpc": "2.0", "id": 1, "method": "tools/call",
+               "params": {"name": "house_standard", "arguments": {}}}
+    out = io.StringIO()
+    monkeypatch.setattr("sys.stdin", io.StringIO(json.dumps(message) + "\n"))
+    monkeypatch.setattr("sys.stdout", out)
+    cli.main(["serve", "--firm", "other", "--store", str(tmp_path)])
+    assert json.loads(out.getvalue())["result"]["content"][0]["text"] == serve.FAILED
+
+
+@pytest.mark.parametrize("metadata", ["summary.json", ".firm.json"])
+def test_checks_store_identity_per_request_without_binding(tmp_path, metadata):
+    _export(tmp_path, 1, STD)
+    tools = serve.tools_for(tmp_path, None, firm="f")
+    assert "action titles" in _call(tools, "rules")
+    assert not (tmp_path / ".firm.json").exists()
+    (tmp_path / metadata).write_text(json.dumps({"firm": "Other"}))
+    assert _call(tools, "rules") == serve.FAILED

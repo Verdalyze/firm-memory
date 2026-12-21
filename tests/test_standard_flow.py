@@ -104,3 +104,48 @@ def test_model_reply_is_anonymised(tmp_path, capsys, monkeypatch):
     review, _ = _draft(store, names, capsys, "--model", "sonnet")
     std = (store / "drafts" / review.split("/")[-2] / "standard.md").read_text()
     assert "1.2" not in std and "x@y.com" not in std and "$[X.X]bn" in std and "[EMAIL]" in std
+
+
+def test_standard_draft_is_local_even_with_provider_installed(tmp_path, capsys, monkeypatch):
+    store, names = _store(tmp_path)
+    monkeypatch.setattr("shutil.which", lambda _: "/mock/provider")
+    monkeypatch.setattr(cli, "ASK", lambda _: pytest.fail("implicit provider call"))
+    review, _ = _draft(store, names, capsys)
+    meta = json.loads((store / "drafts" / review.split("/")[-2] / "draft.json").read_text())
+    assert meta["model"] == "none"
+
+
+def test_final_outbound_prompt_checked_before_dispatch(tmp_path, monkeypatch):
+    store, names = _store(tmp_path)
+    monkeypatch.setattr(cli.standard, "model_prompt", lambda *args: "Acme")
+    monkeypatch.setattr(cli, "ASK", lambda _: pytest.fail("sent blocked prompt"))
+    with pytest.raises(ValueError, match="prompt failed"):
+        cli.standard_draft("firm", store, names, model="sonnet")
+    assert not (store / "drafts").exists()
+
+
+def test_approval_verifies_names_set_not_only_count(tmp_path):
+    store, names = _store(tmp_path)
+    names.write_text("Acme\nAlpha\n")
+    review, digest = cli.standard_draft("firm", store, names)
+    names.write_text("Acme\nBeta\n")
+    with pytest.raises(ValueError, match="names"):
+        cli.standard_approve("firm", store, review.parent.name, digest, "owner", names)
+    assert not (store / "exports.jsonl").exists()
+    names.write_text("Alpha\nAcme\n")
+    assert cli.standard_approve("firm", store, review.parent.name, digest, "owner", names).is_dir()
+
+
+def test_review_command_identifies_custom_store(tmp_path):
+    import html
+    import re
+    import shlex
+
+    firm = "Fictional & Partners"
+    store, names = _store(tmp_path, firm=firm)
+    review, _ = cli.standard_draft(firm, store, names)
+    cmd = html.unescape(re.search(r"<h2>Approve</h2><pre>(.*?)</pre>", review.read_text()).group(1))
+    args = shlex.split(cmd)
+    assert args[args.index("--firm")+1] == firm
+    assert args[args.index("--store")+1] == str(store.resolve())
+    assert "--names" in args

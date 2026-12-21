@@ -2,6 +2,7 @@
 import json
 import os
 import sys
+import tempfile
 import threading
 import time
 import urllib.error
@@ -51,12 +52,13 @@ class RateLimitedFetcher:
 
 def atomic_write(path: Path, data: bytes) -> None:
     """Write via a temp file so a killed run never leaves a truncated file that later runs would skip."""
-    tmp = path.with_name(path.name + ".tmp")
-    tmp.write_bytes(data)
+    fd, tmp = tempfile.mkstemp(dir=path.parent)
     try:
+        with os.fdopen(fd, "wb") as f:
+            f.write(data)
         os.replace(tmp, path)
     finally:
-        tmp.unlink(missing_ok=True)
+        Path(tmp).unlink(missing_ok=True)
 
 
 def resolve(base_url: str, src: str) -> str:

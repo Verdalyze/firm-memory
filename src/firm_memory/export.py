@@ -7,6 +7,7 @@ import html
 import json
 import os
 import re
+import shlex
 import shutil
 from datetime import datetime, timezone
 from pathlib import Path
@@ -29,11 +30,12 @@ def _hash(files: dict[str, bytes]) -> str:
 def write_draft(store: Path, files: dict[str, str], meta: dict) -> tuple[str, str]:
     base = datetime.now(timezone.utc).strftime("%Y%m%d%H%M%S")
     drafts = store / "drafts"
-    drafts.mkdir(parents=True, exist_ok=True)
+    store.mkdir(mode=0o700, parents=True, exist_ok=True)
+    drafts.mkdir(mode=0o700, exist_ok=True)
     draft_id, n = base, 1
     while True:
         try:
-            (drafts / draft_id).mkdir()
+            (drafts / draft_id).mkdir(mode=0o700)
             break
         except FileExistsError:
             n += 1
@@ -112,7 +114,11 @@ def review_html(draft_dir: Path, previous: Path | None) -> str:
             ph = json.loads(l).get("placeholder", "")
             unc[ph] = unc.get(ph, 0) + 1
     unc_html = "".join(f"<li>{e(k)} x{v}</li>" for k, v in unc.items()) or "<li>none</li>"
-    cmd = f"firm-memory standard approve --firm {meta.get('firm', 'FIRM')} {did} --hash {h} --by NAME"
+    args = ["firm-memory", "standard", "approve", "--firm", meta.get("firm", "FIRM"),
+            "--store", str(draft_dir.parent.parent.resolve()), did, "--hash", h, "--by", "NAME"]
+    if meta.get("names"):
+        args.extend(["--names", "NAMES_FILE"])
+    cmd = shlex.join(args)
     return f"""<!DOCTYPE html>
 <html lang="en"><head><meta charset="utf-8"><title>Review {e(did)}</title>
 <style>body{{font:15px system-ui,sans-serif;max-width:60rem;margin:2rem auto;padding:0 1rem}}
@@ -160,25 +166,29 @@ def approve(store: Path, draft_id: str, hash: str, by: str,
     if _hash(raw) != hash:
         raise ValueError("draft changed since review")
     text = raw["standard.md"].decode("utf-8")
+    meta = json.loads(_read(d / "draft.json") or "{}")
+    heading = text.partition("\n")[0].rstrip("\r")
+    house_standard = heading.startswith("# House standard:")
+    if house_standard and (heading != f"# House standard: {firm}" or meta.get("firm", firm) != firm):
+        raise ValueError("draft belongs to a different firm")
     out = {**raw, "SKILL.md": skill_md(firm, text).encode(), "instructions.md": instructions_md(text).encode()}
     kinds = sorted({k for b in out.values() for k in leak(b.decode("utf-8"))})
     if kinds:
         raise ValueError(f"leak check failed: {', '.join(kinds)}")
-    meta = json.loads(_read(d / "draft.json") or "{}")
     lock = store / ".approve.lock"
     try:
-        fd = os.open(lock, os.O_CREAT | os.O_EXCL | os.O_WRONLY)
+        fd = os.open(lock, os.O_CREAT | os.O_EXCL | os.O_WRONLY, 0o600)
     except FileExistsError:
         raise ValueError(f"another approval is running (if none is, delete {lock})") from None
     try:
         os.close(fd)
         exports = store / "exports"
-        exports.mkdir(parents=True, exist_ok=True)
+        exports.mkdir(mode=0o700, parents=True, exist_ok=True)
         n = 1 + len(_exports(store))
         tmp, final = exports / f".tmp-{n}", exports / str(n)
         shutil.rmtree(tmp, ignore_errors=True)
         try:
-            tmp.mkdir()
+            tmp.mkdir(mode=0o700)
             for name, b in out.items():
                 atomic_write(tmp / name, b)
             tmp.rename(final)
@@ -188,7 +198,10 @@ def approve(store: Path, draft_id: str, hash: str, by: str,
         row = {"n": n, "draft_id": draft_id, "hash": hash, "by": by,
                "at": datetime.now(timezone.utc).isoformat(timespec="seconds"),
                "rules": meta.get("rules"), "exemplars": meta.get("exemplars")}
-        with (store / "exports.jsonl").open("a", encoding="utf-8") as f:
+        if house_standard:
+            row["firm"] = firm
+        fd = os.open(store / "exports.jsonl", os.O_CREAT | os.O_APPEND | os.O_WRONLY, 0o600)
+        with os.fdopen(fd, "a", encoding="utf-8") as f:
             f.write(json.dumps(row) + "\n")
     finally:
         lock.unlink(missing_ok=True)

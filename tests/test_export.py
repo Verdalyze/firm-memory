@@ -1,4 +1,5 @@
 import json
+import os
 
 import pytest
 
@@ -140,3 +141,29 @@ def test_truncation_note_says_what_chat_tools_will_miss(tmp_path):
     assert "instructions.md" in note and "standard.md" in note and "knowledge" in note
     (tmp_path / "instructions.md").write_text((tmp_path / "standard.md").read_text())
     assert truncation_note(tmp_path) is None
+
+
+@pytest.mark.skipif(os.name != "posix", reason="POSIX file modes")
+def test_approval_creates_private_drafts_exports_and_ledger(tmp_path):
+    store = tmp_path / "store"
+    did, h = mk(store)
+    out = approve(store, did, h, "me", ok, "Acme & Co")
+    for directory in (store, store / "drafts", store / "drafts" / did, store / "exports", out):
+        assert directory.stat().st_mode & 0o777 == 0o700
+    for file in [store / "exports.jsonl", *out.iterdir(), *(store / "drafts" / did).iterdir()]:
+        assert file.stat().st_mode & 0o777 == 0o600
+
+
+def test_approval_records_firm_from_reviewed_heading(tmp_path):
+    did, h = mk(tmp_path, "# House standard: Acme & Co\n\nText")
+    approve(tmp_path, did, h, "me", ok, "Acme & Co")
+    assert json.loads((tmp_path / "exports.jsonl").read_text())["firm"] == "Acme & Co"
+
+
+@pytest.mark.parametrize("heading,firm", [("Acme & Co", "Different"), ("Different", "Different")])
+def test_approval_rejects_conflicting_firm_before_export(tmp_path, heading, firm):
+    did, h = mk(tmp_path, f"# House standard: {heading}\n")
+    with pytest.raises(ValueError, match="firm"):
+        approve(tmp_path, did, h, "me", ok, firm)
+    assert not (tmp_path / "exports.jsonl").exists()
+    assert last_export(tmp_path) is None
