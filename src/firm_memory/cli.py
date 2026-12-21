@@ -283,12 +283,18 @@ def main(argv: list[str] | None = None) -> None:
             if not m or m[1] in expected:
                 p.error("specify each visual once as TYPE=COUNT")
             expected[m[1]] = int(m[2])
+        review_needed = False
         for i,actual in enumerate(slides,1):
             if a.slide is None or i==a.slide:
                 gap = missing(actual,expected)
                 print(json.dumps(dict(slide=i, observed=actual, shortfall=gap)))
+                if actual.get("negative_points_at_risk"):
+                    print(f"Slide {i} requires a signed bar check before LibreOffice PDF export.",file=sys.stderr)
+                    review_needed = True
                 if gap:
-                    raise SystemExit(1)
+                    review_needed = True
+        if review_needed:
+            raise SystemExit(1)
         return
     if a.cmd == "check-landscape":
         from .screen_check import check

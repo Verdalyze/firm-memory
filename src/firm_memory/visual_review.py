@@ -39,6 +39,24 @@ def missing(actual,expected):
     return dict(Counter(expected)-Counter(actual))
 
 
+def losses_at_risk(layer):
+    """Cached negative points at risk during clustered bar export in LibreOffice 26.8.1.1."""
+    grouping=layer.find(C+"grouping")
+    if layer.tag!=C+"barChart" or grouping is None or grouping.get("val")!="clustered":
+        return 0
+    losses=0
+    for series in layer.findall(C+"ser"):
+        flag=series.find(C+"invertIfNegative")
+        if flag is not None and flag.get("val") in ("false","0"):
+            continue
+        for v in series.findall(f"{C}val//{C}pt/{C}v"):
+            try:
+                losses+=int(float(v.text or "0")<0)
+            except ValueError:
+                continue
+    return losses
+
+
 def _page(package,path):
     slide=package.xml(path)
     counts=Counter()
@@ -51,6 +69,9 @@ def _page(package,path):
         for layer in plot:
             if layer.tag.startswith(C) and layer.tag.endswith("Chart"):
                 counts[layer.tag[len(C):]]+=1
+                risk=losses_at_risk(layer)
+                if risk:
+                    counts["negative_points_at_risk"]+=risk
     for tag,name in [(P+"pic","pictures"),(A+"tbl","tables")]:
         total=sum(1 for _ in slide.iter(tag))
         if total:

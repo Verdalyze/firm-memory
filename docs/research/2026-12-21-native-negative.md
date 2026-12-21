@@ -31,3 +31,7 @@ pdftoppm -r 72 -png "$d/Stress.pdf" "$d/p"
 python scripts/native_negative.py inspect
 python scripts/native_consistency.py "$d/Stress.pptx"
 ```
+
+## Offline warning
+
+Run `firm-memory check-visuals exhibit.pptx` before export. A nonzero `negative_points_at_risk` count triggers exit 1 for human inspection. The command reads cached numerical points in clustered bar and column series without an explicit false inversion setting. In the 176-slide test the count matched the number of sign or bar failures on each slide, 384 points overall. This is an in-sample check on this renderer. It cannot infer sign errors from a missing cache or from unrecognized chart types. It does not rewrite the source deck.

@@ -53,3 +53,19 @@ def test_diamond_counts_are_geometry_only():
         def xml(self,path):
             return ET.fromstring(f'<p:sld xmlns:p="{P[1:-1]}" xmlns:a="{A[1:-1]}"><p:sp><p:spPr><a:prstGeom prst="diamond"/></p:spPr></p:sp></p:sld>')
     assert review._page(MockPackage(),"slide")["diamonds"]==1
+
+
+@pytest.mark.parametrize("setting,expected", [("",2),('<c:invertIfNegative val="0"/>',1),
+                                              ('<c:invertIfNegative val="false"/>',1),
+                                              ('<c:invertIfNegative val="1"/>',2)])
+def test_clustered_loss_warning(setting,expected):
+    from firm_memory.office import C
+    plot=ET.fromstring(f'''<c:barChart xmlns:c="{C[1:-1]}">
+      <c:grouping val="clustered"/>
+      <c:ser>{setting}<c:val><c:numRef><c:numCache>
+        <c:pt idx="0"><c:v>-0.4</c:v></c:pt><c:pt idx="1"><c:v>0.2</c:v></c:pt>
+      </c:numCache></c:numRef></c:val></c:ser>
+      <c:ser><c:val><c:numLit><c:pt idx="0"><c:v>-0.1</c:v></c:pt></c:numLit></c:val></c:ser>
+      <c:ser><c:val><c:numLit><c:pt idx="0"><c:v>0.3</c:v></c:pt></c:numLit></c:val></c:ser>
+    </c:barChart>''')
+    assert review.losses_at_risk(plot)==expected
