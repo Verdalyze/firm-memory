@@ -206,3 +206,23 @@ uv run python scripts/render_stress.py run 400
 uv run python scripts/render_stress.py real corpus
 uv run python -m pytest -q -p no:cacheprovider tests/test_render_pptx.py
 ```
+
+## Retry, 22 December (product deck route; H25 is unaffected because its block runs from the frozen worktree)
+
+Two changes to the deck route:
+- **Layout fallback.** A layout that does not fit is now redrawn and never regenerated. The order is 16:9 default, then 16:9 with `horizontal_bands` and `column_fallback`, then letter landscape (1056×816) with both. `timing.json` records which one was used.
+- **Deal terms.** The facts now start with the proxy's consideration sentences (`deal_terms`).
+
+Offline, the failed native-2 spec fails both 16:9 attempts and renders on letter.
+
+**Fresh regeneration** with pinned `claude-sonnet-5-5`:
+- all 5 specs passed their checks on the first attempt, in 42.1 s;
+- the deck rendered on the letter step;
+- the 16-row precedent table, the quartile table and the implied-value table all fit on one page.
+
+**Offer.** "$9.00" appears 8 times and "8.99" no times, against a back-solved 8.99 in native-2. The football field's reference lines now match Morgan Stanley's: $4.91 unaffected and $9.00 offer.
+
+**Remaining problems:**
+- **Inferred anchor.** The $4.91 unaffected price is still inferred. Its footnote says it was derived from $6.38 at a 30% premium and is "not separately stated". It happens to be correct, but under H26-strip's anchor rule it would be dropped.
+- **Empty half-page.** The key-terms slide leaves the lower half of the page empty. The whitespace gap from the first study remains.
+- **Missing analyses.** The two-case bridge and the implied-metrics strip are still absent; H26-strip addresses them.
