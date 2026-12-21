@@ -1,0 +1,3 @@
+# R03 exploratory follow-up
+
+The original response to Bumble from both models challenged the Ithaca price linkage. Both also challenged some document metadata. Reuse the same public slides and compare with a brief factual note derived from the corresponding book. No additional files, reviewer responses or private data are supplied. This was proposed after seeing initial outputs. It is a diagnostic on the same cases. The control pair now has direct numerical evidence of the expected growth rates, so keep the original challenge as the primary screen. Compare review actions and ungrounded changes separately from total severity. There is no clean causal comparison with one run per condition.

@@ -37,17 +37,17 @@ def manifest():
     return sha256(json.dumps(hashes).encode()).hexdigest()
 
 
-def run(model,i):
+def run(model,i,*,context=None):
     if model not in ('opus','sonnet') or not 1<=i<=6:
         raise ValueError('Outside R03')
     if manifest() not in (ROOT/'docs/research/protocols/R03.md').read_text():
         raise ValueError('Frozen input changed')
     OUT.mkdir(exist_ok=True)
-    dest=OUT/f'{model}-{i}.json'
+    dest=OUT/(('context-' if context else '')+f'{model}-{i}.json')
     if dest.exists():
         raise ValueError('Already reviewed')
     env={k:os.environ[k] for k in ('HOME','PATH','USER','LANG','TMPDIR') if k in os.environ}
-    content=[dict(type='text',text=PROMPT)]
+    content=[dict(type='text',text=PROMPT+('\n'+context if context else ''))]
     for data,kind in zip(pair(i),['jpeg','png']):
         content.append(dict(type='image',source=dict(type='base64',media_type='image/'+kind,data=base64.b64encode(data).decode())))
     msg=dict(type='user',message=dict(role='user',content=content))
