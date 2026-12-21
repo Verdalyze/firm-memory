@@ -147,3 +147,18 @@ def test_independent_votes_allow_abstention():
     assert vote(['A','B','X'])=='split'
     assert vote(['A','B','A'])=='A'
     assert vote(['T','X','X'])=='X'
+
+
+def test_followup_blinding_keeps_initial_key_separate(tmp_path,monkeypatch):
+    from scripts import atlas_evidence_test as study
+    monkeypatch.setattr(study,'FOLDER',tmp_path)
+    monkeypatch.setattr(study,'index',lambda _:[])
+    monkeypatch.setattr(study,'comparisons',lambda _:[{'question':'q','answer':'anchor'}])
+    arms=('repeat','footnotes','check')
+    for arm in arms:
+        (tmp_path/(arm+'.out')).write_text('1 '+arm+' answer')
+    study.blind(arms,'followup-')
+    key=json.loads((tmp_path/'followup-decode.json').read_text())
+    data=json.loads((tmp_path/'followup-blind.json').read_text())
+    assert data[0][3:]==[arm+' answer' for arm in key[0]]
+    assert not (tmp_path/'decode.json').exists()

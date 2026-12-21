@@ -18,7 +18,7 @@ PAIRS = [
      "At closing prices of $27.09 and $26.52, enterprise value is $1,463m and $1,431m. The $32m spread matches the equity value difference, with the same displayed debt, cash and minority interests."),
     ("g847314g64g04.jpg", "g847314g83g23.jpg",
      "Does the 2025 revenue comparison change sign?",
-     "The left page reports actual revenue of $1,052m against $1,053m consensus. The right shows an estimate of $1,057m against the same consensus. The $1m miss and $4m projected beat refer to different reporting bases."),
+     "Actual revenue of $1,052m misses the $1,053m median by $1m. Estimated revenue of $1,057m beats the $1,053m mean by $4m. Both the reporting basis and the consensus definition differ, even though the displayed benchmarks match."),
     ("g51338excvp48g1.jpg", "g51338excvip17g1.jpg",
      "Does 50% plan achievement halve the earnings forecast?",
      "The 100% and 50% cases show FY30 adjusted EBITDA of $107m and $96m at the same 38.7% margin. The $11m difference reflects revenue of $276m versus $247m. Applying a 50% haircut to earnings would overstate the downside."),

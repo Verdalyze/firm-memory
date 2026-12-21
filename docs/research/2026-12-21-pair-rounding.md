@@ -12,7 +12,7 @@ Each number represents the interval extending half a printed unit in either dire
 | TELUS International, 2027E management growth less consensus | −1.1 to −0.9 pp | +0.4 to +0.6 pp | The same 5.6% plan trails one benchmark and leads the other. |
 | Mister Car Wash, 2025 revenue less consensus | −$2m to $0m | +$3m to +$5m | The first comparison admits a tie at the boundary. The left column is actual and the right is estimated. |
 
-Mister Car Wash supplies another constraint. Intersecting with its directly printed differences narrows the intervals to −$1.5m through −$0.5m and +$3.5m through +$4.5m. This restores a strict sign change. The common reporting year still does not authorize treating the two exhibits as successive forecasts.
+Mister Car Wash supplies another constraint. Intersecting with its directly printed differences narrows the intervals to −$1.5m through −$0.5m and +$3.5m through +$4.5m. This restores a strict sign change. The left benchmark uses the median and the right uses the mean. Both print $1,053m. The definitions and reporting bases differ, so the two comparisons cannot establish a forecast revision.
 
 ## Five other checks
 
