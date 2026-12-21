@@ -227,6 +227,10 @@ def main(argv: list[str] | None = None) -> None:
     dk.add_argument("--out", type=Path, required=True)
     dk.add_argument("--model", default="sonnet")
     dk.add_argument("--root", type=Path, default=Path("corpus"))
+    cl = sub.add_parser("check-landscape", help="verify the editable comparison against the reviewed CSV and marks")
+    cl.add_argument("csv", type=Path)
+    cl.add_argument("pptx", type=Path)
+    cl.add_argument("--logos", type=Path, help="same approved local PNG directory used for generation")
     cg = sub.add_parser("check-growth", help="check CAGR in native PowerPoint tables using printed precision")
     cg.add_argument("pptx", type=Path)
     for field in ("start", "end", "rate"):
@@ -239,6 +243,17 @@ def main(argv: list[str] | None = None) -> None:
     ls.add_argument("--logos", type=Path, help="approved local PNG directory")
     ls.add_argument("--style-from", type=Path, help="read only title or theme color from a local PowerPoint")
     a = p.parse_args(argv)
+    if a.cmd == "check-landscape":
+        from .screen_check import check
+        try:
+            differences = check(a.csv, a.pptx, a.logos)
+        except (ValueError, OSError):
+            p.error("check the source, single-slide landscape and logo directory")
+        if differences:
+            print("\n".join(differences))
+            raise SystemExit(1)
+        print("Table, company order, groups and source prefix match.")
+        return
     if a.cmd == "check-growth":
         from .growth import check
         try:
