@@ -1,0 +1,9 @@
+# Non-valuation visual asset intake
+
+The local pilot holds 38 company marks and nine exhibit details from 11 public SEC page images. The marks come from a strategic landscape, an entry timeline and two operating comparisons. The exhibit details include a property footprint, customer and shareholder concentration rings, customer mix panels, a bidder funnel, a sales pipeline and two decision or milestone diagrams. I inspected the contact sheet and revised the boundaries of five panels, including one where the original crop lost the bidder column heading and one where it dropped a series key.
+
+The most important distinction is role. A strategic counterparty in a banker screen may never have made an offer. A buyer logo in an outreach table does not document a commitment. A firm watermark could falsely attribute an analysis to the bank. No adviser marks were selected. A company mark taken from a historical page can be small, stale or unsuitable for printing. Use these details to study positioning and scale. Source an approved original for delivery. The index supplies provenance and grants no reuse permission.
+
+## Local replay
+
+Follow the [region review guide](../reference-book.md). The reviewed mappings, source images and output remain local. The ignored file `corpus/research/studio/reviewed.json` contains a list of pages. Each page has a repository-relative source, SEC exhibit URL, source sha256 and marks. Each mark has an id, name, kind, check and box with exclusive right and bottom coordinates. Run `python -m scripts.studio_assets` with Pillow from the project root. The script verifies the manifest URL and page membership, checks the approved image hash and region bounds, and exports native-resolution PNGs and assets.json in the studio folder. Review the output alongside the source page, including the notes outside the selected region. A fresh checkout needs its own reviewed mapping.
