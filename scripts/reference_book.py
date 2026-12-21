@@ -21,7 +21,7 @@ class Exhibit(HTMLParser):
     def handle_starttag(self, tag, attrs):
         attrs = dict(attrs)
         if tag == 'img':
-            name = attrs['src']
+            name = attrs.get('src', '')
             source = self.folder / name
             if name != Path(name).name or source.is_symlink() or not source.is_file():
                 raise ValueError('Expected a local page image')
@@ -46,9 +46,71 @@ class Exhibit(HTMLParser):
             self.pages[-1]['text'] += data
 
 
+class PrintExhibit(Exhibit):
+    """Bind white transcription text to a single image within each printed page."""
+
+    def __init__(self, folder):
+        super().__init__(folder)
+        self.parts = []
+        self.white = []
+        self.after = []
+        self.seen = set()
+
+    def boundary(self):
+        text = ''.join(self.parts).strip()
+        if not text and len(self.pages) == len(self.seen):
+            return
+        if not text or len(self.pages) != len(self.seen) + 1 or self.white:
+            raise ValueError('Incomplete or ambiguous print page')
+        page = self.pages[-1]
+        if page['image'] in self.seen:
+            raise ValueError('Repeated page image')
+        page['text'] = text
+        self.seen.add(page['image'])
+        self.parts.clear()
+
+    def handle_starttag(self, tag, attrs):
+        fields = dict(attrs)
+        style = (fields.get('style') or '').lower()
+        css = dict((k.strip(), v.strip()) for k, v in
+                   (pair.split(':', 1) for pair in style.split(';') if ':' in pair))
+        if css.get('page-break-before') == 'always' or css.get('break-before') == 'page':
+            self.boundary()
+        if self.after or css.get('page-break-after') == 'always' or css.get('break-after') == 'page':
+            if tag not in {'img', 'br', 'hr'}:
+                self.after.append(tag)
+        if tag == 'img':
+            super().handle_starttag(tag, attrs)
+        if tag == 'br' and self.white:
+            self.parts.append('\n')
+        if tag in {'p', 'span', 'div', 'font'}:
+            color = css.get('color', fields.get('color') or '').lower()
+            if self.white or color in {'white', '#fff', '#ffffff'}:
+                if not self.white and self.parts:
+                    self.parts.append(' ')
+                self.white.append(tag)
+
+    def handle_endtag(self, tag):
+        if self.white and self.white[-1] == tag:
+            self.white.pop()
+        if self.after and self.after[-1] == tag:
+            self.after.pop()
+            if not self.after:
+                self.boundary()
+
+    def handle_data(self, data):
+        if self.white:
+            self.parts.append(data)
+
+    def close(self):
+        super().close()
+        self.boundary()
+
+
 def filing(path):
-    parser = Exhibit(path.parent)
-    parser.feed(path.read_text(encoding='utf-8'))
+    source = path.read_text(encoding='utf-8')
+    parser = (Exhibit if 'slideTextFrame' in source else PrintExhibit)(path.parent)
+    parser.feed(source)
     parser.close()
     if parser.depth or not parser.pages or any(not p.get('text', '').strip() for p in parser.pages):
         raise ValueError('Incomplete text layer. Reconcile page images and text before generation.')
@@ -70,6 +132,12 @@ def prepare(path, targets):
         raise ValueError('Map each requested page to one distinct bank page')
     if any(not p['text'].strip() for p in pages):
         raise ValueError('Image-only page requires verified transcription')
+    # SEC text layers sometimes include drafting comments absent from the visible exhibit.
+    marker = re.compile(r"^\s*(?:TBU\b|TODO\b|o\s*(?:Run |Add |The current |PV of )|.*\bshould be\b)")
+    for page in pages:
+        flagged = [i for i, line in enumerate(page['text'].splitlines(), 1) if marker.search(line)]
+        if flagged:
+            page['review_lines'] = flagged
     return dict(source=path.name, sha256=digest(path), targets=targets,
                 pages=[dict(number=i, **p) for i,p in enumerate(pages,1)])
 

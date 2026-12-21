@@ -41,3 +41,37 @@ def test_review_blocks_changed_reference(tmp_path):
     from scripts.reference_book import review
     with pytest.raises(ValueError, match="differs"):
         review(book, prepare(p, [1]), tmp_path)
+
+
+@pytest.mark.parametrize('separator', ['page-break-before:always', 'break-before: page', 'page-break-after: always'])
+def test_print_boundaries_keep_adjacent_white_text_on_its_page(tmp_path, separator):
+    path = tmp_path/'exhibit.htm'
+    for name in ['a.jpg', 'b.jpg']:
+        (tmp_path / name).write_bytes(b'jpg')
+    path.write_text(f'''<p>Exhibit</p><font color="#FFFFFF">First &amp; <b>Co</b></font><img src="a.jpg">
+        <div style="{separator}"></div><img src="b.jpg">
+        <p style="font-size:1pt;color:White">Second<br>case</p>''')
+    assert [p['text'].strip() for p in filing(path)] == ['First & Co', 'Second\ncase']
+
+
+def test_missing_or_ambiguous_pages_block_generation(tmp_path):
+    path = tmp_path/'exhibit.htm'
+    (tmp_path/'a.jpg').write_bytes(b'jpg')
+    image = '<img src="a.jpg">'
+    white = '<p style="color:white">Reference</p>'
+    split = '<div style="break-before:page"></div>'
+    for markup in [image+image+white, image+white+split+image, image+white+split+white,
+                   image+'<p style="background-color:white">Decoration</p>', image+white+split+image+white]:
+        path.write_text(markup)
+        with pytest.raises(ValueError):
+            filing(path)
+
+
+def test_private_draft_notes_are_flagged_but_archived_unchanged(tmp_path):
+    p = tmp_path/'exhibit.htm'
+    (tmp_path/'x.jpg').write_bytes(b'jpg')
+    raw = 'Offer $16.50\noPV of FSP should be 15.20 – 22.28\nTBU – update source'
+    p.write_text(f'<img src="x.jpg"><p style="color:white">{raw}</p>')
+    page = prepare(p, [1])['pages'][0]
+    assert page['text'] == raw
+    assert page['review_lines'] == [2, 3]
