@@ -227,7 +227,25 @@ def main(argv: list[str] | None = None) -> None:
     dk.add_argument("--out", type=Path, required=True)
     dk.add_argument("--model", default="sonnet")
     dk.add_argument("--root", type=Path, default=Path("corpus"))
+    ls = sub.add_parser("landscape", help="build an editable counterparty exhibit locally from CSV")
+    ls.add_argument("csv", type=Path)
+    ls.add_argument("--out", type=Path, required=True)
+    ls.add_argument("--title", default="Potential strategic counterparties")
+    ls.add_argument("--note", default="")
+    ls.add_argument("--logos", type=Path, help="approved local PNG directory")
+    ls.add_argument("--style-from", type=Path, help="read only title or theme color from a local PowerPoint")
     a = p.parse_args(argv)
+    if a.cmd == "landscape":
+        from .landscape import build
+        try:
+            build(a.csv, a.out, a.title, a.note, a.logos, a.style_from)
+        except FileExistsError:
+            p.error("choose a new output file")
+        except (OSError, UnicodeError):
+            p.error("check the local CSV, logo and output paths")
+        except ValueError as exc:
+            p.error(str(exc))
+        return
     if a.cmd == "deck":
         from .deck import build_deck
         r = build_deck(a.root, a.accession, a.start, a.end, a.pack.read_text() if a.pack else None, a.out, a.model,

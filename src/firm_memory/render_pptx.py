@@ -159,19 +159,20 @@ def _xfrm(x, y, w, h):
     return f'<a:xfrm><a:off x="{round(x)}" y="{round(y)}"/><a:ext cx="{round(w)}" cy="{round(h)}"/></a:xfrm>'
 
 
-def shape(s, name, x, y, w, h, fill=None, line=None, prst="rect", paras=None, anchor="t", vert=None):
+def shape(s, name, x, y, w, h, fill=None, line=None, prst="rect", paras=None, anchor="t", vert=None, title=False):
+    nv = '<p:nvPr><p:ph type="title"/></p:nvPr>' if title else '<p:nvPr/>'
     body = "".join(paras) if paras else "<a:p><a:endParaRPr lang=\"en-US\"/></a:p>"
     v = f' vert="{vert}"' if vert else ""
-    s.add(f'<p:sp><p:nvSpPr><p:cNvPr id="{s._id()}" name="{esc(name)}"/><p:cNvSpPr/><p:nvPr/></p:nvSpPr>'
+    s.add(f'<p:sp><p:nvSpPr><p:cNvPr id="{s._id()}" name="{esc(name)}"/><p:cNvSpPr/>{nv}</p:nvSpPr>'
           f'<p:spPr>{_xfrm(x, y, w, h)}<a:prstGeom prst="{prst}"><a:avLst/></a:prstGeom>{_fill(fill)}'
           f'{line or _ln()}</p:spPr><p:txBody><a:bodyPr wrap="square" lIns="0" tIns="0" rIns="0" bIns="0" '
           f'anchor="{anchor}"{v}><a:noAutofit/></a:bodyPr><a:lstStyle/>{body}</p:txBody></p:sp>')
 
 
-def text(s, name, x, y, w, h, lines, pt, color=None, bold=False, algn="l", anchor="t", italic=False, fill=None):
+def text(s, name, x, y, w, h, lines, pt, color=None, bold=False, algn="l", anchor="t", italic=False, fill=None, title=False):
     """A frameless text box; `lines` are already wrapped to fit."""
     shape(s, name, x, y, w, h, paras=[_p([_run(t, pt, color, bold, italic)], algn, pt) for t in lines],
-          anchor=anchor, fill=fill)
+          anchor=anchor, fill=fill, title=title)
 
 
 def line(s, name, x1, y1, x2, y2, color, pt=0.75, dash=None):
@@ -594,6 +595,10 @@ def _slide_xml(sl, deck, page, h, horizontal_bands=False):
     else:
         raise ValueError(f"unknown layout {sl['layout']!r}")
     _footer(s, deck, page)
+    return slide_xml(s)
+
+
+def slide_xml(s):
     return (f'<?xml version="1.0" encoding="UTF-8" standalone="yes"?><p:sld {NS}><p:cSld><p:spTree><p:nvGrpSpPr>'
             '<p:cNvPr id="1" name=""/><p:cNvGrpSpPr/><p:nvPr/></p:nvGrpSpPr><p:grpSpPr><a:xfrm><a:off x="0" y="0"/>'
             '<a:ext cx="0" cy="0"/><a:chOff x="0" y="0"/><a:chExt cx="0" cy="0"/></a:xfrm></p:grpSpPr>'
@@ -635,6 +640,11 @@ def render(spec: dict, out: Path, size=(1600, 900), *, horizontal_bands=False) -
         raise ValueError("expected slide spec v1")
     deck = spec.get("deck") or {}
     slides = [_slide_xml(sl, deck, i, h, horizontal_bands) for i, sl in enumerate(spec["slides"], 1)]
+    write_package(slides, deck, h, out)
+
+
+def write_package(slides, deck, h, out, pictures=()):
+    """Package slide XML, with optional sequences of PNGs indexed by slide."""
     files = {
         "ppt/theme/theme1.xml": _theme_xml(),
         "ppt/slideMasters/slideMaster1.xml": (
@@ -679,8 +689,12 @@ def render(spec: dict, out: Path, size=(1600, 900), *, horizontal_bands=False) -
     ids = ""
     for n, xml in enumerate(slides, 1):
         files[f"ppt/slides/slide{n}.xml"] = xml
-        files[f"ppt/slides/_rels/slide{n}.xml.rels"] = _rels([("rId1", RT + "slideLayout",
-                                                               "../slideLayouts/slideLayout1.xml")])
+        rels = [("rId1", RT + "slideLayout", "../slideLayouts/slideLayout1.xml")]
+        for m, data in enumerate(pictures[n-1] if pictures else (), 1):
+            filename = f"mark{m}.png" if n == 1 else f"mark{n}_{m}.png"
+            files["ppt/media/" + filename] = data
+            rels.append((f"rId{m+1}", RT + "image", "../media/" + filename))
+        files[f"ppt/slides/_rels/slide{n}.xml.rels"] = _rels(rels)
         prels.append((f"rId{n + 10}", RT + "slide", f"slides/slide{n}.xml"))
         ids += f'<p:sldId id="{255 + n}" r:id="rId{n + 10}"/>'
     files["ppt/presentation.xml"] = (
@@ -703,10 +717,10 @@ def render(spec: dict, out: Path, size=(1600, 900), *, horizontal_bands=False) -
         '<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types">'
         '<Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/>'
         '<Default Extension="xml" ContentType="application/xml"/>'
+        + ('<Default Extension="png" ContentType="image/png"/>' if pictures else '')
         + "".join(f'<Override PartName="{p}" ContentType="{_CT}{c}"/>' for p, c in over)
         + '<Override PartName="/docProps/core.xml" ContentType="application/vnd.openxmlformats-package.core-properties+xml"/>'
         '</Types>')
-    out = Path(out)
     with zipfile.ZipFile(out, "w", zipfile.ZIP_DEFLATED) as z:
         z.writestr("[Content_Types].xml", files.pop("[Content_Types].xml"))
         for name in sorted(files):
