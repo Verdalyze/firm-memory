@@ -39,3 +39,29 @@ def test_reject_bad_png(tmp_path):
         (tmp_path/'a.png').write_bytes(data)
         with pytest.raises(ValueError):
             resolve(tmp_path,'a')
+
+
+def chunk(name, payload):
+    return struct.pack('>I',len(payload))+name+payload+struct.pack('>I',zlib.crc32(name+payload))
+
+
+def test_strip_source_metadata_but_preserve_color_and_transparency(tmp_path):
+    srgb=chunk(b'sRGB',b'\x00')
+    text=chunk(b'tEXt',b'Comment\x00Internal draft')
+    extra=b''.join(chunk(k,b'private') for k in (b'iTXt',b'zTXt',b'eXIf',b'iCCP',b'vpAg'))
+    (tmp_path/'m.png').write_bytes(PNG[:33]+srgb+text+extra+PNG[33:-12]+text+PNG[-12:])
+    assert resolve(tmp_path,'m')==PNG[:33]+srgb+PNG[33:]
+
+
+def test_preserve_indexed_png(tmp_path):
+    header=chunk(b'IHDR',struct.pack('>IIBBBBB',1,1,8,3,0,0,0))
+    data=PNG[:8]+header+chunk(b'PLTE',bytes([0,128,255]))+chunk(b'tRNS',b'\x80')
+    expected=data+chunk(b'IDAT',zlib.compress(b'\x00\x00'))+PNG[-12:]
+    (tmp_path/'m.png').write_bytes(expected)
+    assert resolve(tmp_path,'m')==expected
+
+
+def test_reject_unknown_critical_chunk(tmp_path):
+    (tmp_path/'m.png').write_bytes(PNG[:33]+chunk(b'BAAD',b'x')+PNG[33:])
+    with pytest.raises(ValueError):
+        resolve(tmp_path,'m')

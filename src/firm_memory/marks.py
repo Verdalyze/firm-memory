@@ -10,11 +10,13 @@ import stat
 import struct
 import zlib
 
+# ICC profiles can carry free-form author and copyright fields.
+_RENDER_CHUNKS = {b'PLTE', b'IDAT', b'tRNS', b'gAMA', b'sRGB', b'cHRM', b'sBIT'}
 _MAX_BYTES = 5 * 1024 * 1024
 
 
 def resolve(folder: Path, asset_id: str) -> bytes:
-    """Read a bounded regular file and check PNG framing without decoding pixels."""
+    """Validate framing and drop ancillary metadata without decoding pixels."""
     if not isinstance(asset_id, str) or not re.fullmatch(r'[A-Za-z0-9_-]{1,128}', asset_id):
         raise ValueError('Expected a local mark identifier')
     source = folder / (asset_id + '.png')
@@ -35,6 +37,7 @@ def resolve(folder: Path, asset_id: str) -> bytes:
     if not (1 <= width <= 4096 and 1 <= height <= 4096):
         raise ValueError('Mark dimensions must be 1 to 4096 pixels per side')
     offset = 33
+    clean = bytearray(data[:33])
     pixels = False
     while offset < len(data) - 12:
         length = int.from_bytes(data[offset:offset+4], 'big')
@@ -42,10 +45,13 @@ def resolve(folder: Path, asset_id: str) -> bytes:
         if end > len(data) - 12 or zlib.crc32(data[offset+4:end-4]) != int.from_bytes(data[end-4:end], 'big'):
             raise ValueError('Invalid mark PNG chunk')
         kind = data[offset+4:offset+8]
-        if kind in (b'IHDR', b'IEND'):
-            raise ValueError('Unexpected mark PNG chunk')
+        if kind in _RENDER_CHUNKS:
+            clean.extend(data[offset:end])
+        elif not 97 <= kind[0] <= 122:
+            raise ValueError('Unexpected critical mark PNG chunk')
         pixels |= kind == b'IDAT' and length > 0
         offset = end
     if not pixels:
         raise ValueError('Missing mark PNG data')
-    return data
+    clean.extend(data[-12:])
+    return bytes(clean)
