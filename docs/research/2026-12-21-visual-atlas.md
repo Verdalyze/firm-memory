@@ -1,5 +1,7 @@
 # Visual selection for deal exhibits
 
+The figures below describe the first build. See the [expanded atlas and retrieval experiments](2026-12-21-atlas-expansion.md) for the current library and replay steps.
+
 The offline atlas links a reader's question to visual forms, minimum inputs and review checks. Build it from the existing public archive in the repository root.
 
 ```sh
