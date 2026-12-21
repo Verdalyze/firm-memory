@@ -1,0 +1,7 @@
+# Forian pipeline and 2026 revenue
+
+Open-reference variation on [Houlihan Lokey, Project Feather, December 18, 2025](https://www.sec.gov/Archives/edgar/data/1829280/000114036126018703/ny20069883x4_exc2.htm), page 9. The generator had the 48-image OCR packet, the manually reviewed transcript, the original page image and the earlier coverage script. Run `python scripts/pipeline_rich.py` with the same prepared local inputs as process_pipeline.py. Export with `soffice --headless --convert-to pdf --outdir corpus/research/studio/pipeline corpus/research/studio/pipeline/Rich.pptx`.
+
+The editable funnel retains the source stage order. Width cannot encode contract value because Proposed exceeds Qualify. Use the numbers inside the funnel for magnitude. The first render placed revenue column headings between columns. The revision aligns them with the numbers and separates the two bars to avoid implying an additive relationship. A second visual review at 1440 pixels checked all four stages, totals, the scale and the source notes against the filing image. The speaker notes retain the reviewed page text.
+
+The target comparison uses the reported $5.0m weighted total. Stage values add to $4.9m. Rounding could explain the difference. Coverage of 59% and the $3.5m gap use the $8.5m target. The implied 39% and required 67% use $12.7m of unweighted 2026 revenue. This assumes a fixed pipeline and timing.
