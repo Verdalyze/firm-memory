@@ -81,10 +81,15 @@ def _pptx_png(pptx: Path, png: Path) -> None:
 
 def run_bench(root: Path, model: str, pack: Path | None, limit: int | None = None, workers: int = 3,
               gen=None, render_fn=render, match_fn=match_real, load=None, size_fn=real_size,
-              task_ids: Path | None = None, route: str = "html", native_fn=None, png_fn=None) -> str:
+              task_ids: Path | None = None, route: str = "html", native_fn=None, png_fn=None,
+              resume: str | None = None) -> str:
     if load is None:
         from .tasks import load_tasks as load  # built in parallel (Task 3)
     root = Path(root)
+    if resume:  # continue a stopped run under its own recorded conditions
+        meta = json.loads((root / "bench" / "runs" / resume / "run.json").read_text())
+        model, route = meta["model"], meta.get("route", "html")
+        pack = Path(meta["pack"]) if meta.get("pack") else None
     pack_text = Path(pack).read_text() if pack else None  # before mkdir: a bad path leaves no empty run
     tasks = load(root)
     if task_ids:  # a frozen task set (one id per line), e.g. the held-out set R
@@ -94,15 +99,23 @@ def run_bench(root: Path, model: str, pack: Path | None, limit: int | None = Non
             raise ValueError(f"task set lists unknown tasks: {sorted(missing)}")
         tasks = [t for t in tasks if t["id"] in set(want)]
     tasks = tasks[:limit]
-    now = datetime.now()
-    tag = "-native" if route == "native" else ""
-    run = f"{model}-{pack.stem if pack else 'nopack'}{tag}-{now:%Y%m%d%H%M%S}"
-    run_dir = root / "bench" / "runs" / run
-    run_dir.mkdir(parents=True)
+    if resume:
+        run, run_dir = resume, root / "bench" / "runs" / resume
+        by_id = {t["id"]: t for t in load(root)}
+        failed = {json.loads(l)["task"] for l in (run_dir / "failures.jsonl").read_text().splitlines()
+                  if l.strip()} if (run_dir / "failures.jsonl").exists() else set()
+        # candidate failures stay final; only tasks never attempted to completion are tried again
+        tasks = [by_id[t] for t in meta["tasks"] if not (run_dir / f"{t}.jpg").exists() and t not in failed]
+    else:
+        now = datetime.now()
+        tag = "-native" if route == "native" else ""
+        run = f"{model}-{pack.stem if pack else 'nopack'}{tag}-{now:%Y%m%d%H%M%S}"
+        run_dir = root / "bench" / "runs" / run
+        run_dir.mkdir(parents=True)
+        atomic_write(run_dir / "run.json", json.dumps(
+            {"run": run, "model": model, "pack": str(pack) if pack else None, "date": now.isoformat(),
+             "route": route, "tasks": [t["id"] for t in tasks]}, indent=2).encode())
     gen = gen or partial(llm.ask, model=model, tools="")
-    atomic_write(run_dir / "run.json", json.dumps(
-        {"run": run, "model": model, "pack": str(pack) if pack else None, "date": now.isoformat(),
-         "route": route, "tasks": [t["id"] for t in tasks]}, indent=2).encode())
 
     def _native(task, size):  # H25: the model writes a spec; our renderer draws native PowerPoint
         from . import spec as spec_mod

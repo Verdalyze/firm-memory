@@ -33,6 +33,9 @@ def ask(prompt: str, cwd: Path, model: str, timeout: int = 300, tools: str = "Re
     data = json.loads(r.stdout) if r.stdout.strip().startswith("{") else None
     if data and (data.get("is_error") or str(data.get("subtype", "")).startswith("error")):
         raise ModelCallError("Claude reported an error; check login, service availability and usage limits")
+    used = list((data or {}).get("modelUsage") or {})
+    if model.startswith("claude-") and model not in used:  # a pinned id must be the model that answered
+        raise ModelCallError(f"asked for {model} but {used or 'no model'} answered; aliases may have moved")
     result = data.get("result", "") if data is not None else r.stdout + r.stderr
     if result.strip().lower().startswith(("you've hit your", "you have hit your")):
         raise ModelCallError("Claude usage limit reached; resume after the limit resets")

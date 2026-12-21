@@ -135,3 +135,27 @@ def test_native_route_logs_a_spec_that_fails_its_checks(tmp_path):
     d = tmp_path / "bench" / "runs" / run
     fail = json.loads((d / "failures.jsonl").read_text())
     assert fail["task"] == "a-1" and "77.77" in fail["error"] and not (d / "a-1.jpg").exists()
+
+
+def test_resume_attempts_only_tasks_without_an_image_or_a_recorded_failure(tmp_path):
+    (tmp_path / "bench" / "tasks").mkdir(parents=True)
+    tasks = [dict(TASK, id=i) for i in ("done", "failed", "todo")]
+    run = "m-nopack-20260101000000"
+    d = tmp_path / "bench" / "runs" / run
+    d.mkdir(parents=True)
+    (d / "run.json").write_text(json.dumps({"run": run, "model": "m", "pack": None, "route": "html",
+                                            "tasks": ["done", "failed", "todo"]}))
+    (d / "done.jpg").write_bytes(b"j")
+    (d / "failures.jsonl").write_text(json.dumps({"task": "failed", "error": "ValueError: bad reply"}) + "\n")
+    asked = []
+    out = run_bench(tmp_path, "ignored", None, resume=run, gen=lambda p, cwd=None: asked.append(p) or HTML,
+                    render_fn=lambda *a: a[1].write_bytes(b"x"), match_fn=lambda p, r, o: o.write_bytes(b"j"),
+                    load=lambda root: tasks, size_fn=lambda real: (1280, 960))
+    assert out == run and len(asked) == 1 and (d / "todo.jpg").exists()
+    assert json.loads((d / "run.json").read_text())["tasks"] == ["done", "failed", "todo"]  # the block's task list is kept
+
+
+def test_resume_refuses_a_run_that_does_not_exist(tmp_path):
+    import pytest
+    with pytest.raises(FileNotFoundError):
+        run_bench(tmp_path, "m", None, resume="nope", load=lambda root: [TASK])

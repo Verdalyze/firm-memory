@@ -10,7 +10,7 @@ def test_cli_parses_all_subcommands(monkeypatch, tmp_path, capsys):
     monkeypatch.setattr(proxy, "fetch_proxy", lambda root, deals, fetch: calls.append(("proxy", root, deals)) or 2)
     monkeypatch.setattr(tasks, "new_task", lambda root, slide, start, end: calls.append(("new", root, slide, start, end)) or {"id": "t1", "facts": "\nHEAD line\nmiddle\nTAIL line\n\n"})
     monkeypatch.setattr(tasks, "approve", lambda root, tid: calls.append(("approve", root, tid)))
-    monkeypatch.setattr(generate, "run_bench", lambda root, model, pack, limit=None, task_ids=None, route="html": calls.append(("run", root, model, pack, limit)) or "r9")
+    monkeypatch.setattr(generate, "run_bench", lambda root, model, pack, limit=None, task_ids=None, route="html", resume=None: calls.append(("run", root, model, pack, limit)) or "r9")
     monkeypatch.setattr(judge, "judge_run", lambda root, run, judge="sonnet": calls.append(("judge", root, run, judge)) or 4)
     monkeypatch.setattr(report, "summarise", lambda root: [])
     monkeypatch.setattr(report, "format_table", lambda rows: "TABLE")

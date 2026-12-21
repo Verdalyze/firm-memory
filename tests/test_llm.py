@@ -110,3 +110,20 @@ def test_judging_aborts_on_model_error(tmp_path):
                         tasks=[{'id': 't', 'slide': 'real.jpg', 'approved': False}])
     assert len(calls) == 1
     assert not (run / 'judgements.jsonl').exists()
+
+
+def _fake_cli(monkeypatch, used):
+    import json, subprocess, types
+    out = json.dumps({"result": "ok", "modelUsage": {m: {} for m in used}})
+    monkeypatch.setattr(subprocess, "run", lambda *a, **k: types.SimpleNamespace(stdout=out, stderr="", returncode=0))
+
+
+def test_a_pinned_model_must_be_the_model_that_answered(monkeypatch, tmp_path):
+    from firm_memory import llm
+    _fake_cli(monkeypatch, ["claude-sonnet-5-6"])
+    with pytest.raises(llm.ModelCallError, match="claude-sonnet-5-5"):
+        llm.ask("hi", tmp_path, "claude-sonnet-5-5")
+    _fake_cli(monkeypatch, ["claude-sonnet-5-5"])
+    assert llm.ask("hi", tmp_path, "claude-sonnet-5-5") == "ok"
+    _fake_cli(monkeypatch, ["claude-sonnet-5-6"])  # an alias pins nothing
+    assert llm.ask("hi", tmp_path, "sonnet") == "ok"

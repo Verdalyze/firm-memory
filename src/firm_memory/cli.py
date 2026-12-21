@@ -147,6 +147,7 @@ def main(argv: list[str] | None = None) -> None:
     br.add_argument("--pack", type=Path, default=None)
     br.add_argument("--limit", type=int, default=None)
     br.add_argument("--tasks", type=Path, default=None, help="file of task ids, one per line (a frozen task set)")
+    br.add_argument("--resume", default=None, help="continue a stopped run under its recorded model, pack and route")
     br.add_argument("--route", choices=["html", "native"], default="html",
                     help="html: the model writes the page; native: the model writes a spec, our renderer draws PowerPoint")
     bj = b.add_parser("judge", help="score a run with the automatic judge")
@@ -450,7 +451,7 @@ def main(argv: list[str] | None = None) -> None:
             print(f"approved {a.id}")
     elif a.cmd == "bench":
         if a.bench_cmd == "run":
-            print(generate.run_bench(a.root, a.model, a.pack, a.limit, task_ids=a.tasks, route=a.route))
+            print(generate.run_bench(a.root, a.model, a.pack, a.limit, task_ids=a.tasks, route=a.route, resume=a.resume))
         elif a.bench_cmd == "compare":
             from . import analysis
             real = analysis.real_met(a.root) if "content_cal" in a.metrics else {}  # docs/research H8
