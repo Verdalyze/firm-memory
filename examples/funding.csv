@@ -1,0 +1,8 @@
+kind,line,2025-02-10,2025-03-05
+use,Purchase price,95,105
+use,Fees,5,6
+source,Term loan,60,72
+source,Existing cash,0,8
+equity,New cash equity,40,31
+total_sources,Reported sources,100,111
+total_uses,Reported uses,100,111
