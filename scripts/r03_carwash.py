@@ -1,4 +1,4 @@
-"""Exploratory rendering after human review of the R03 comments."""
+"""Exploratory rendering after verification of the R03 model reviews."""
 from hashlib import sha256
 import json
 import os
