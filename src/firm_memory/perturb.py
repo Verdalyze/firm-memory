@@ -105,23 +105,25 @@ def perturb_run(root: Path, source: str, kind: str = "figures", seed: int = 0,
         return next(order[(i + k) % len(order)] for k in range(1, len(order) + 1)
                     if tasks[order[(i + k) % len(order)]].get("accession") != deal or k == len(order))
     for i, tid in enumerate(order):
+        if kind == "rejudge":
+            # Failed native exports can leave a word list without a judged image.
+            if (src / f"{tid}.jpg").exists():
+                for suffix in ("html", "jpg"):
+                    shutil.copyfile(src / f"{tid}.{suffix}", dst / f"{tid}.{suffix}")
+            continue
         if not (src / f"{tid}.html").exists():
             continue
         real = root / tasks[tid]["slide"]
         w, h = size_fn(real)
         size = (1600, round(1600 * h / w))
         text = (src / f"{tid}.html").read_text()
-        if kind == "rejudge" and (src / f"{tid}.jpg").exists():  # the very image judged before (also native slides)
-            atomic_write(dst / f"{tid}.html", text.encode())
-            shutil.copyfile(src / f"{tid}.jpg", dst / f"{tid}.jpg")
-            continue
         if kind == "office-css":
             text = office_style(text)
         elif kind in ("palette-real", "palette-other"):  # H19: same slide, colours from a real banker slide
             from .palette import palette_of, recolour
             pid = tid if kind == "palette-real" else donor(i)
             text = recolour(text, (palette_fn or palette_of)(root / tasks[pid]["slide"]))
-        elif kind not in ("rejudge", "degrade"):  # rejudge: identical slides, so a second judging pass measures judge noise alone
+        elif kind != "degrade":
             text = corrupt_figures(text, seed, kind == "figures-consistent")
         atomic_write(dst / f"{tid}.html", text.encode())
         render_fn(dst / f"{tid}.html", dst / f"{tid}.png", size)

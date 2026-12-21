@@ -44,6 +44,7 @@ def test_rejudge_kind_keeps_html_identical(tmp_path):
     src.mkdir(parents=True)
     (src / "run.json").write_text(json.dumps({"run": "r", "model": "m", "pack": None, "date": "d", "tasks": ["t1"]}))
     (src / "t1.html").write_text("<p>$25.00</p>")
+    (src / "t1.jpg").write_bytes(b"HTMLJPG")
     (tmp_path / "bench/tasks").mkdir(parents=True)
     (tmp_path / "bench/tasks/t1.json").write_text(json.dumps({"id": "t1", "slide": "s.jpg"}))
     run = perturb_run(tmp_path, "r", kind="rejudge", size_fn=lambda p: (16, 9),
@@ -93,12 +94,16 @@ def test_rejudge_copies_the_judged_image_so_native_slides_stay_identical(tmp_pat
     from firm_memory.perturb import perturb_run
     src = tmp_path / "bench/runs/r"
     src.mkdir(parents=True)
-    (src / "run.json").write_text(json.dumps({"run": "r", "model": "m", "route": "native", "tasks": ["t1"]}))
+    (src / "run.json").write_text(json.dumps({"run": "r", "model": "m", "route": "native", "tasks": ["t1", "failed"]}))
     (src / "t1.html").write_text("<p>words only</p>")
     (src / "t1.jpg").write_bytes(b"NATIVEJPG")
+    (src / "failed.html").write_text("words from failed export")
     (tmp_path / "bench/tasks").mkdir(parents=True)
+    (tmp_path / "bench/tasks/failed.json").write_text(json.dumps({"id": "failed", "slide": "s.jpg"}))
     (tmp_path / "bench/tasks/t1.json").write_text(json.dumps({"id": "t1", "slide": "s.jpg"}))
     def no_render(*a):
         raise AssertionError("rejudge must not re-render")
     perturb_run(tmp_path, "r", kind="rejudge", size_fn=lambda p: (16, 9), render_fn=no_render, match_fn=no_render)
     assert (tmp_path / "bench/runs/r-rejudge/t1.jpg").read_bytes() == b"NATIVEJPG"
+    assert not (tmp_path / "bench/runs/r-rejudge/failed.jpg").exists()
+    assert not (tmp_path / "bench/runs/r-rejudge/failed.html").exists()
