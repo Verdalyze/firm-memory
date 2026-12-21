@@ -62,3 +62,7 @@ The Select Medical revision uses 18 historical placements under nine transaction
 Use the [local visual atlas](research/2026-12-21-visual-atlas.md) to identify the question, check the required inputs and inspect candidate combinations. Preserve the selected book's design. Add a second visual only when it answers a distinct question, such as how drivers reconcile to a total alongside a table of exact annual amounts. Verify tags against the source image.
 
 For explicitly requested independent authoring pilots, isolate a generator with only a factual brief, units and provenance. Record any editorial changes. Verify the arithmetic, claims and rendered layout independently. Keep these unscored pilots separate from reference benchmarks.
+
+## Check the basis of every comparison
+
+Read both source notes before calculating. Record the market date, valuation date, reporting period, actual or forecast status, units, denominator and benchmark definition. Check the corresponding chart and row labels visually. Reconcile the result to any printed difference and allow for rounding. When the source cases use different methods, say which changed. Keep reference-only indications separate from the primary analysis. See the [paired exhibit experiment](research/2026-12-21-atlas-evidence.md) for examples and limitations.

@@ -53,3 +53,25 @@ Among 16 business and investor pages, the challenger led on composition 10 to 0 
 * The challenger occasionally retrieved non-content pages. It returned a legal notice for `us-consumer-cards-12.jpg` and a divider for `ny20049415x7_ex-c5slide9.jpg`. Both approaches selected a divider for `platform-solutions-11.jpg`. Detecting low-information pages before ranking remains a priority.
 
 Repeat the previous commands with a fresh output folder and add `--challenger` on generation. This requires both related and challenger keys in the neighbor index. The sample digest was `f777f3174e2800d67a5da248dad0ef87583cce9b7b8a16af51f3947f5de80630`.
+
+## Independent 32-query follow-up
+
+The next 32 queries excluded all original 32 source images. Each of three fresh OpenAI agents saw the same eight contact sheets in the same masked order and recorded choices before decoding. Each row was judged independently for composition and analytical reuse. A majority chose the outcome. All three agreed on 31 composition judgments and 29 analysis judgments. The agents share a model family, so correlated errors remain possible. The split isolates query images, while companies and retrieved examples can recur.
+
+| Axis | Visual structure preferred | Wording and layout preferred | Useful tie | Neither |
+|---|---:|---:|---:|---:|
+| Composition | 15 | 7 | 4 | 6 |
+| Analysis | 10 | 9 | 5 | 8 |
+
+Six queries had identical candidates. On row 30, the map and sidebar were the better layout reference, but the other page showed the relevant relationship between branch expansion and deposit share. The two tests should stay separate. The atlas defaults to visual structure for design discovery and retains wording and layout as a separate choice. The near tie on analysis does not justify claiming improved analytical retrieval.
+
+The challenger combines word and layout similarity with matching visual types, subject, table presence and a bonus when both pages are investor-day material. It uses labels directly. We excluded it from the label-overlap benchmark because that comparison would reward using the answer. The existing 82.1% score refers to finding a shared label among five results within an annotated subset.
+
+After the blind review, the browser began suppressing likely covers, dividers, notices and very short untagged candidates for substantive queries. Reviewed examples, tagged graphics and detected tables are protected. Across 113 reviewed queries this affected 5 first choices in visual structure and 10 in wording and layout. All 15 had a replacement. In layout-only mode 8 queries lost all suggestions. The original pages remain searchable. An unusually sparse chart can be missed and the replacements have yet to be independently rated.
+
+Generate the holdout sheets with a fresh output directory using the command below. Record three independent rating files named votes.txt, second.txt and third.txt under the local holdout32 directory before decoding. Both ordering and the scoring rules are in the scripts.
+
+```sh
+python -m scripts.atlas_pair_review --holdout --out corpus/research/atlas/holdout32
+python -m scripts.atlas_consensus
+```

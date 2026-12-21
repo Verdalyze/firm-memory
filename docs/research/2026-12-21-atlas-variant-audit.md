@@ -21,3 +21,15 @@ In sample 0 both text layers came from HTML. Whitespace between numbers and perc
 ## Replay
 
 Use the original combined candidate list from `scripts/atlas_variants.py` before normalization of unit spacing. With the same archive and index order, run `random.Random(7301).sample(study['both'], 30)` on the local `variant-study.json`. For each pair use the first two fields as zero-based indices into `scripts.visual_atlas.index(Path('corpus'))`. Read the source images side by side, keeping candidate scores hidden from the reviewer. If the candidate count or ordering changes, draw a fresh review sample.
+
+## Rerun after unit normalization
+
+Run `python -m scripts.atlas_variants` after the [neighbor build](2026-12-21-atlas-expansion.md). The command saves the original spacing results in variant-study.json and the adjusted results in variant-clean.json under the local atlas folder. Only the latter supplies browser suggestions. Each candidate has the same issuer, different exhibit URLs, six or more distinct numeric tokens per side and three or more tokens unique to each side. Score both words and layout separately and require cosine similarity above 0.82 for each.
+
+| Candidate rule after normalization | Pairs | Both have prior slide types | Same slide type |
+|---|---:|---:|---:|
+| Layout alone | 10,969 | 1,403 | 417 |
+| Wording alone | 3,002 | 534 | 365 |
+| Both | 2,298 | 444 | 307 |
+
+The combined test favors specificity over breadth. It proposes pairs across 1,948 images and 34 filing-company identifiers. Unit normalization removed the spurious comparison at sample position 0 and kept the other 29 sampled pairs. It also recovered enough previously fragmented values to increase total pair count. The prior review does not measure accuracy on newly admitted pairs. A matching type does not prove that two estimates have a common basis. The browser shows up to six alternatives per image. Its separate What changed? section uses 19 deliberately reviewed comparisons.
