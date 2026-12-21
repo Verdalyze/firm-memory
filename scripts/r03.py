@@ -64,7 +64,13 @@ def run(model,i,*,context=None):
     if response.returncode or result.get('is_error') or not result.get('result'):
         raise RuntimeError((result.get('result') or response.stderr or 'No model response')[:350])
     text=result['result'].strip().removeprefix('```json').removesuffix('```').strip()
-    answer=dict(model=list(result.get('modelUsage',{})),review=json.loads(text))
+    try:
+        review=json.loads(text)
+    except json.JSONDecodeError:
+        with dest.with_suffix('.txt').open('x') as out:
+            out.write(text)
+        raise
+    answer=dict(model=list(result.get('modelUsage',{})),review=review)
     with dest.open('x') as out:
         json.dump(answer,out,indent=2)
     print(model,i,answer['model'],answer['review']['verdict'])
