@@ -22,7 +22,7 @@ def prepare():
     parser.close()
     pages = [dict(number=i, **p) for i,p in enumerate(parser.pages,1)]
     pages[-1]['manual'] = True
-    packet = dict(source=url,sha256=digest(source),targets=[5],pages=pages)
+    packet = dict(source=url,sha256=digest(source),targets=[5,6],pages=pages)
     (out/'packet.json').write_text(json.dumps(packet, indent=2))
 
 
@@ -38,11 +38,12 @@ def workbooks():
             if f.endswith('.xlsx'):
                 book=openpyxl.load_workbook(BytesIO(data))
                 ws=book.active
-                assert ws.max_row==11
+                assert ws.max_row in (6,11)
                 ws['A1']='Fiscal year'
-                if ws.max_column==4:
-                    ws['C1']='Fiscal year'
-                ws['A13']='Source: Centerview Partners, Project Boson, January 16, 2026, p. 4.'
+                for col in range(3,ws.max_column+1,2):
+                    ws.cell(1,col,'Fiscal year')
+                number=5 if ws.max_row==6 else 4
+                ws['A13']=f'Source: Centerview Partners, Project Boson, January 16, 2026, p. {number}.'
                 for row in ws.rows:
                     for cell in row:
                         cell.font=Font(name='Arial',size=11)
@@ -56,16 +57,22 @@ def workbooks():
             dst.writestr(f,data)
 
 
-def compare():
+def compare(projections=False):
     packet=json.loads((out/'packet.json').read_text())
-    page=packet['pages'][4]
+    page=packet['pages'][5 if projections else 4]
     src=folder/page['image']
-    assert page['number']==5 and digest(src)==page['sha256']
+    assert page['number']==(6 if projections else 5) and digest(src)==page['sha256']
     assert packet['sha256']==digest(folder/'exhibit.htm')
-    result=out/'final/History.pdf'
+    result=out/'final'/('Plan.pdf' if projections else 'History.pdf')
     text,=pdf_text(result)
     print(changes(page['text'],text))
     writer=PdfWriter()
+    if projections:
+        writer.add_page(sheet('Mister Car Wash','Centerview Partners, January 16, 2026, p. 5',
+                              'Operating plan study',src,result,
+                              'The 2026E site plan implies 544 starting sites, four fewer than the preliminary 2025 figure. The 2026E and 2027E revenue splits reconcile to page 6.'))
+        writer.write(out/'Plan comparison.pdf')
+        return
     writer.add_page(sheet('Mister Car Wash','Centerview Partners, January 16, 2026, p. 4',
                           'Operating history study',src,result,
                           'The same store sales chart uses a continuous scale. Greenfields contributed 103 of 112 net site additions between 2022 and 2025E.'))

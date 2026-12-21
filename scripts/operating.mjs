@@ -20,6 +20,11 @@ function label(name,left,top,width,height,value,size=12,bold=false,alignment='ce
 function rule(x,y,width,h=2,fill='#4786cf'){
   s.shapes.add({name:'Rule',geometry:'rect',position:{left:x,top:y,width,height:h},fill,line:none})
 }
+const plan=process.env.PLAN==='1'
+if(plan){
+  const {projections}=await import('./operating_plan.mjs')
+  projections({packet,s,label,rule,line,none,font})
+}else{
 label('Title',87,58,1140,56,'Mister Car Wash Historical Performance',29,false,'left')
 rule(87,119,1148)
 for (const [i,v] of ['Car Wash Sites','Same Store Sales Growth¹','Net Revenue','Adj. EBITDA'].entries()){
@@ -84,9 +89,10 @@ const added=sites[9]-sites[6],newGreen=green[9]-green[6]
 label('Site mix',674,482,562,25,`Greenfields made up ${newGreen} of the ${added} net site additions from 2022 to 2025E.`,11.5,false,'left','none','#1d4785')
 label('Comparison',674,508,562,25,`Their share of sites rose from ${Math.round(100*green[6]/sites[6])}% to ${Math.round(100*green[9]/sites[9])}% over the same period.`,11.5,false,'left')
 label('Source',88,904,886,60,'Source: Management, Centerview Partners, January 16, 2026. Management provided preliminary, unaudited 2025 estimates.\n¹ Same store sales include greenfields after 12 calendar months of operation and acquired sites 12 calendar months after acquisition.\nCenterview reports revenue CAGR of 6.2%. Rounded revenue figures imply 6.3%.',10,false,'left')
+}
 s.images.add({blob:await fs.readFile('logo.jpg'),contentType:'image/jpeg',alt:'Centerview Partners',position:{left:990,top:918,width:205,height:36}})
-label('Page',1220,918,50,36,'4',10)
-s.speakerNotes.text='Sources\n'+packet.source+' Project Boson, image 5, p. 4. Research reconstruction.'
+label('Page',1220,918,50,36,plan?'5':'4',10)
+s.speakerNotes.text='Sources\n'+packet.source+(plan?' Project Boson, pp. 4–6 and 16.':' Project Boson, image 5, p. 4.')+' Research reconstruction.'
 await (await PresentationFile.exportPptx(pres)).save('raw.pptx')
 const {execFileSync}=await import('node:child_process')
 execFileSync(process.env.RUNTIME_PYTHON,['-c','from scripts.operating import workbooks; workbooks()'],{cwd:'../../../../..'})
