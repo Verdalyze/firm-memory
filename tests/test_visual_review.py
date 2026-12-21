@@ -69,3 +69,58 @@ def test_clustered_loss_warning(setting,expected):
       <c:ser><c:val><c:numLit><c:pt idx="0"><c:v>0.3</c:v></c:pt></c:numLit></c:val></c:ser>
     </c:barChart>''')
     assert review.losses_at_risk(plot)==expected
+
+
+def test_local_mark_resolution(tmp_path):
+    from tests.test_landscape import make, HEADER, ROW, PNG
+    (tmp_path/'aa.png').write_bytes(PNG)
+    path=make(tmp_path,HEADER+ROW,'--logos',str(tmp_path))
+    assert review.mark_resolution(path)==[
+        dict(slide=1,picture=1,native_width=1,native_height=1,display_width=46,upscaled=True)]
+    assert review.mark_resolution(path,960)[0]['display_width']==23
+    assert review.mark_resolution(path,40)[0]['upscaled'] is False
+    assert review.inspect(path)==[Counter(pictures=1,tables=1)]
+
+
+@pytest.mark.parametrize('width',[0,-1,True,1920.5,65537])
+def test_bad_mark_resolution_width(width):
+    with pytest.raises(ValueError,match='positive'):
+        review.mark_resolution('unopened',width)
+
+
+@pytest.mark.parametrize('target', ['../media/mark1.png','https://example.org/private.png'])
+def test_invalid_mark_does_not_leak_names(tmp_path,target):
+    from zipfile import ZipFile
+    from tests.test_landscape import make, HEADER, ROW, PNG
+    (tmp_path/'aa.png').write_bytes(PNG)
+    path=make(tmp_path,HEADER+ROW,'--logos',str(tmp_path))
+    broken=tmp_path/'private.pptx'
+    with ZipFile(path) as src, ZipFile(broken,'w') as dest:
+        for name in src.namelist():
+            data=src.read(name)
+            if name.endswith('slide1.xml.rels'):
+                data=data.replace(b'../media/mark1.png',target.encode())
+            if name.endswith('mark1.png'):
+                data=b'private'
+            dest.writestr(name,data)
+    with pytest.raises(ValueError,match='^Cannot inspect the local presentation$'):
+        review.mark_resolution(broken)
+
+
+def test_equal_width_and_fractional_upscaling(tmp_path):
+    import struct
+    import zlib
+    from tests.test_landscape import make, HEADER, ROW, PNG
+    from tests.test_marks import chunk
+    header=chunk(b'IHDR',struct.pack('>IIBBBBB',92,46,8,0,0,0,0))
+    body=chunk(b'IDAT',zlib.compress(bytes(93*46)))
+    (tmp_path/'aa.png').write_bytes(PNG[:8]+header+body+PNG[-12:])
+    path=make(tmp_path,HEADER+ROW,'--logos',str(tmp_path))
+    assert review.mark_resolution(path)==[
+        dict(slide=1,picture=1,native_width=92,native_height=46,display_width=92,upscaled=False)]
+    assert review.mark_resolution(path,1921)[0]['upscaled'] is True
+
+
+def test_no_mark_resolution_without_marks(tmp_path):
+    from tests.test_landscape import make, HEADER, ROW
+    assert review.mark_resolution(make(tmp_path,HEADER+ROW))==[]
