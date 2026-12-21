@@ -1,0 +1,134 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src file:; style-src 'unsafe-inline'; script-src 'unsafe-inline'">
+<title>Business &amp; deal process | Exhibit studies</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;color:#1b3336;font:15px/1.47 -apple-system,BlinkMacSystemFont,Arial,sans-serif;background:#f9f9f5}
+header,nav,.row,section,.tools{display:flex;align-items:center;gap:18px;flex-wrap:wrap}
+header{padding:18px 3%;gap:6vw;background:#102f33;color:white}
+h1,h2,h3{font:normal 31px/1.1 Georgia,serif;margin:0}
+h2{font-size:clamp(23px,2.25vw,34px);margin:10px 0 16px;max-width:46ch}
+h3{font-size:23px}
+button,input,select{font:inherit;color:inherit;background:white;border:1px solid #cbd3ca;border-radius:2px;padding:7px 12px;cursor:pointer}
+button:hover{background:#e5eee8}
+nav button{background:none;border:none;color:#deebe5;padding:5px 0;border-bottom:2px solid transparent}
+nav button:hover,nav button[aria-pressed=true]{background:none;border-color:#e1b580;color:white}
+input{flex:1;min-width:200px;cursor:text}
+.row{justify-content:space-between;gap:9px}
+.tools{padding:12px 3%;border-bottom:1px solid #cbd3ca;gap:10px}
+#count,small{color:#4a6562;font-size:13px;font-variant-numeric:tabular-nums}
+body{height:100dvh;display:flex;flex-direction:column}
+main{display:grid;grid-template-columns:minmax(245px,22%) 1fr;min-height:0;flex:1}
+aside,article{overflow:auto}
+aside{border-right:1px solid #cbd3ca}
+aside button{padding:13px 9%;display:block;text-align:left;width:100%;background:none;border:none;border-bottom:1px solid #dbe2dc}
+aside [aria-current=true]{background:#deebe5;box-shadow:inset 4px 0 #176456}
+small{display:block}
+article{padding:18px 4% 42px}
+a{color:#106457;text-underline-offset:3px}
+p{margin:7px 0 12px;max-width:88ch}
+img{display:block;max-width:100%;margin:auto}
+.exhibit{max-height:48vh;cursor:zoom-in;box-shadow:0 1px 7px #1d453621;margin:0 auto 18px}
+section{align-items:flex-start;border-top:1px solid #bccfc7;padding-top:12px;gap:4%}
+section div{flex:1;min-width:220px}
+section b{color:#165d51}
+.summary{font:20px/1.33 Georgia,serif;max-width:85ch}
+main.gallery{display:block;overflow:auto}
+.gallery aside{display:none}
+.gallery article{overflow:visible;padding:18px 3%}
+.tiles{display:grid;grid-template-columns:repeat(auto-fill,minmax(195px,1fr));gap:14px;margin:14px 0 32px}
+.tiles.detail{grid-template-columns:repeat(auto-fill,minmax(310px,1fr))}
+.tiles button{text-align:left;padding:14px;background:white}
+.tiles button:hover{border-color:#176456}
+.tiles img{height:82px;object-fit:scale-down;width:100%;margin-bottom:10px}
+.detail img{height:190px}
+dialog{width:min(97vw,1560px);max-width:97vw;height:94vh;max-height:94vh;border:0;padding:20px;color:inherit;background:#f9f9f5}
+dialog::backdrop{background:#0c2223c9}
+dialog .row{position:sticky;top:-20px;background:#f9f9f5;padding:12px 0;border-bottom:1px solid #cbd3ca;z-index:1}
+#source img{margin:14px auto}
+#source .full{width:100%;max-height:70vh;object-fit:contain;cursor:zoom-in}
+#source .zoom{max-height:none;cursor:zoom-out}
+#source .crop{max-height:25vh;object-fit:contain}
+@media(max-width:780px){body{height:auto}main{display:block}aside{max-height:154px}aside button{padding:9px 4%}header{gap:12px}.tools{gap:7px}section{display:block}.tiles.detail{display:block}.detail button{width:100%;margin-bottom:10px}}
+</style>
+<header><h1>Business &amp; deal process</h1><nav><button>Exhibit studies</button><button>Visual assets</button></nav></header>
+<div class="tools"><input type="search" aria-label="Search"><select aria-label="Filter"></select><span id="count"></span><button id="prev" aria-label="Previous exhibit">←</button><button id="next" aria-label="Next exhibit">→</button></div>
+<main><aside></aside><article></article></main>
+<dialog><div class="row"><h3></h3><button id="close">Close</button></div><div id="source"></div></dialog>
+<script>
+const {cases,assets}=__DATA__
+const $=q=>document.querySelector(q),side=$('aside'),page=$('article'),search=$('input'),filter=$('select'),modal=$('dialog')
+let gallery=false,items=[],pos=0
+function add(parent,tag,value=''){const el=document.createElement(tag);el.textContent=value;parent.append(el);return el}
+function picture(parent,path,label,type){let img=add(parent,'img');img.className=type;img.alt=label;img.src=path;return img}
+function provenance(parent,x){
+ const bar=add(parent,'div');bar.className='row'
+ add(bar,'small',[x.company,'Filed '+x.date,'Image '+x.number].join('   ·   '))
+ const link=add(bar,'a',x.exhibit+' ↗');link.href=x.url;link.target='_blank';link.rel='noopener noreferrer'
+}
+function inspect(x){
+ const src=$('#source');src.replaceChildren();$('dialog h3').textContent=x.name||x.company
+ if(x.kind){
+  picture(src,x.image,x.name,'crop')
+  add(src,'small',x.kind+'  ·  '+x.size.join(' × ')+' px  ·  '+x.id)
+  add(src,'p',x.check)
+ }
+ provenance(src,x)
+ let img=picture(src,x.source,x.company,'full');img.onclick=()=>img.classList.toggle('zoom')
+ modal.showModal();modal.scrollTop=0
+}
+function read(i){
+ if(!items.length||gallery)return
+ pos=(i+items.length)%items.length
+ $('#count').textContent=(pos+1)+' / '+items.length
+ side.querySelector('[aria-current]')?.removeAttribute('aria-current')
+ side.children[pos].setAttribute('aria-current','true');side.children[pos].scrollIntoView({block:'nearest'})
+ page.replaceChildren();page.scrollTop=0
+ const x=items[pos]
+ provenance(page,x);add(page,'h2',x.question)
+ const img=picture(page,x.image,x.question,'exhibit');img.onclick=()=>inspect(x)
+ add(page,'p',x.answer).className='summary'
+ const notes=add(page,'section')
+ for(const [label,copy] of [['Evidence',x.evidence],['Interpretation limit',x.caveat]]){
+  const area=add(notes,'div');add(area,'b',label);add(area,'p',copy)
+ }
+}
+function draw(){
+ const words=search.value.trim().toLowerCase().split(/\s+/)
+ items=(gallery?assets:cases).filter(x=>(!filter.value||filter.value===(x.kind||x.topic))&&words.every(w=>Object.values(x).join(' ').toLowerCase().includes(w)))
+ side.replaceChildren();page.replaceChildren();$('main').scrollTop=0;page.scrollTop=0
+ $('#count').textContent=items.length+' results'
+ if(!items.length){add(page,'h2','No matching exhibits');add(page,'p','Try another search or clear the filter.');return}
+ if(!gallery){
+  items.forEach((x,i)=>{const b=add(side,'button',x.question);add(b,'small',x.topic+' · '+x.company);b.onclick=()=>read(i)})
+  read(0);return
+ }
+ add(page,'p','Select a crop to inspect its original filing and context. A public filing does not establish permission to reuse an asset.')
+ for(const kind of ['Exhibit detail','Company logo']){
+  const group=items.filter(x=>x.kind===kind);if(!group.length)continue
+  add(page,'h3',(kind==='Company logo'?'Company logos':'Exhibit details')+'  ·  '+group.length)
+  const grid=add(page,'div');grid.className='tiles'+(kind==='Exhibit detail'?' detail':'')
+  for(const x of group){
+   const b=add(grid,'button');picture(b,x.image,x.name,'');add(b,'b',x.name);add(b,'small',x.company);b.onclick=()=>inspect(x)
+  }
+ }
+}
+function mode(g){
+ gallery=g;search.value='';search.placeholder=g?'Search by name or filing company':'Search company, question or evidence'
+ $('#prev').hidden=$('#next').hidden=g
+ $('main').classList.toggle('gallery',g)
+ document.querySelectorAll('nav button').forEach((b,i)=>b.setAttribute('aria-pressed',Boolean(i)===g))
+ filter.replaceChildren(new Option(g?'All assets':'All topics',''),...[...new Set((g?assets:cases).map(x=>x.kind||x.topic))].sort().map(s=>new Option(s,s)))
+ draw()
+}
+document.querySelectorAll('nav button').forEach((b,i)=>b.onclick=()=>mode(!!i))
+$('#prev').onclick=()=>read(pos-1);$('#next').onclick=()=>read(pos+1)
+$('#close').onclick=()=>modal.close()
+search.oninput=filter.onchange=draw
+document.onkeydown=e=>{if(!modal.open&&!['INPUT','SELECT'].includes(e.target.tagName)&&['ArrowLeft','ArrowRight'].includes(e.key))read(pos+(e.key==='ArrowLeft'?-1:1))}
+mode(location.hash==='#assets')
+</script>
+</html>
