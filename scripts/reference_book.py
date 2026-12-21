@@ -145,7 +145,8 @@ def prepare(path, targets):
 def changes(reference, candidate):
     """Triage only. Swapped labels, equivalent formats and unsupported context need review."""
     def tokens(text):
-        return set(re.findall(r'\$\d[\d,]*(?:\.\d+)?|\d+(?:\.\d+)?[%x]', text.replace('×','x')))
+        unit = r'\$[^\S\r\n]*\d+(?:,\d{3})*(?:\.\d+)?|\d+(?:\.\d+)?[^\S\r\n]*(?:%|x\b)'
+        return {''.join(v.split()) for v in re.findall(unit, text.replace('×', 'x'))}
     a, b = tokens(reference), tokens(candidate)
     return dict(check_omissions=sorted(a-b), check_additions=sorted(b-a))
 

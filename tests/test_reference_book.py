@@ -75,3 +75,14 @@ def test_private_draft_notes_are_flagged_but_archived_unchanged(tmp_path):
     page = prepare(p, [1])['pages'][0]
     assert page['text'] == raw
     assert page['review_lines'] == [2, 3]
+
+
+def test_reference_tokens_ignore_unit_spacing_without_changing_values():
+    assert changes('$ 9.00 10.5 x 12\u00a0% $ 1,001', '$9.00 10.5x 12% $1,001') == {
+        'check_omissions': [], 'check_additions': []}
+    assert changes('$9.01', '$9.10')['check_additions'] == ['$9.10']
+    assert changes('Revenue 12 years', 'Revenue 12 xylophones')['check_additions'] == []
+
+
+def test_unit_matching_does_not_join_rows():
+    assert changes('footnote 1\n% of revenue', '')['check_omissions'] == []
