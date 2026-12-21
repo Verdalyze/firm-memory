@@ -34,3 +34,22 @@ python -m scripts.atlas_pair_review --out "$out" --ratings "$out/votes.txt"
 ```
 
 The original sample key SHA-256 was `2deb745a8317fae3e82ee50404c04ae01280015de8fb721590482e6749858d38`. A changed neighbor index can change the candidates. Retain previous results separately.
+
+## Repeat after correcting attribution
+
+The corrected combined search faced a challenger on the same 32 source pages, with fresh candidate order and query order from seed 20261223. Marking preceded decoding. The same reviewer had seen some pages in the previous round and could have recognized a prior candidate. This is a paired follow-up, not an independent validation set. Four pairs showed identical candidates.
+
+| Axis and scope | Challenger preferred | Combined preferred | Equally useful | Neither useful |
+|---|---:|---:|---:|---:|
+| Composition, all 32 | 12 | 7 | 4 | 9 |
+| Composition, 28 changed | 12 | 7 | 2 | 7 |
+| Analysis, all 32 | 7 | 10 | 3 | 12 |
+| Analysis, 28 changed | 7 | 10 | 0 | 11 |
+
+Among 16 business and investor pages, the challenger led on composition 10 to 0 and on analytical use 6 to 3. On 16 valuation and discovery pages the combined approach led on composition 7 to 2 and analytical use 7 to 1. These small groups suggest offering alternative reference types. They provide weak evidence for automatic routing because the discovery group was assembled by source coverage and includes a mixture of questions.
+
+* For `tm2611054d2_ex99-c3img003.jpg`, the challenger found the aligned composition rings on `BofAInvestorDay_FullPresentation_ADA-185.jpg`. For `tm2611660d2_ex99-cxivimg008.jpg`, it found a consensus comparison on `ny20083135x2_exc9img090.jpg` where the combined approach had returned an appendix divider.
+* For `g136127dsp153.jpg`, corrected combined retrieval recovered the analyst target register on `ny20082659x2_ex99-c15img16.jpg`. The challenger returned a forward stock valuation schedule. Both use equity prices, but only the former attributes targets to brokers.
+* The challenger occasionally retrieved non-content pages. It returned a legal notice for `us-consumer-cards-12.jpg` and a divider for `ny20049415x7_ex-c5slide9.jpg`. Both approaches selected a divider for `platform-solutions-11.jpg`. Detecting low-information pages before ranking remains a priority.
+
+Repeat the previous commands with a fresh output folder and add `--challenger` on generation. This requires both related and challenger keys in the neighbor index. The sample digest was `f777f3174e2800d67a5da248dad0ef87583cce9b7b8a16af51f3947f5de80630`.
