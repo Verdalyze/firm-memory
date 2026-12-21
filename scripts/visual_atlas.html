@@ -1,0 +1,126 @@
+<!doctype html>
+<html lang="en"><meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src file: data:; style-src 'unsafe-inline'; script-src 'unsafe-inline'">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Visual Atlas</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;color:#172d30;background:#f9f9f5;font:15px/1.45 -apple-system,BlinkMacSystemFont,Arial,sans-serif}
+header,nav,.controls,.row{display:flex;align-items:center;gap:14px;flex-wrap:wrap}
+header{background:#102f33;color:white;padding:16px 3%;gap:5vw}
+h1,h2,h3{font:normal 31px/1.1 Georgia;margin:0}
+h2{font-size:clamp(22px,2vw,32px);margin:8px 0}
+button,input,select{font:inherit;color:inherit;cursor:pointer;border:1px solid #c8ceca;padding:7px 11px;background:white;border-radius:2px;max-width:100%}
+input{cursor:text;flex:1;min-width:160px}
+nav button{color:#d4e0da;border:0;background:none;padding:7px 2px;border-bottom:2px solid transparent}
+nav [aria-pressed=true],nav button:hover{border-color:#e4ba85;color:white}
+button:hover{background:#e2ebe6}nav button:hover{background:none}
+.controls{padding:14px 3%;border-bottom:1px solid #cad4d1}
+main{display:grid;grid-template-columns:minmax(245px,23%) 1fr;height:calc(100dvh - 140px)}
+aside,article{overflow:auto}
+aside{border-right:1px solid #cad4d1}
+aside button{display:block;border:0;border-bottom:1px solid #dde3df;text-align:left;width:100%;padding:13px 10%;background:none}
+aside [aria-current=true]{background:#dce8e2;box-shadow:inset 4px 0 #116157}
+small{display:block;color:#506763;font-size:13px;margin-top:4px}
+article{padding:18px 4% 45px}
+.row{justify-content:space-between}
+a{color:#0a655c}
+img{display:block;width:auto;max-width:100%;max-height:56vh;margin:15px auto;box-shadow:0 2px 9px #15332a25;cursor:zoom-in}
+img.large{max-height:none;width:100%;cursor:zoom-out}
+p{margin:6px 0;max-width:90ch}
+b{font-weight:600}
+table{border-collapse:collapse;width:100%;margin:18px 0;font-variant-numeric:tabular-nums}
+td,th{text-align:right;padding:9px;border-bottom:1px solid #cfd7d4}
+th:first-child,td:first-child{text-align:left}
+td:nth-child(2){background:linear-gradient(to right,#cee4dd var(--pct),transparent var(--pct))}
+@media(max-width:760px){main{display:flex;flex-direction:column;height:auto}aside{max-height:155px}aside button{padding:8px 4%}article{overflow:visible}nav{gap:10px}.controls{gap:6px}}
+</style>
+<header><h1>Visual Atlas</h1><nav><button>Reviewed examples</button><button>Exhibit library</button><button>Visual guide</button><button>Usage by question</button></nav></header>
+<div class="controls"><input type="search" aria-label="Search" placeholder="Search company, bank, topic or visual"><select id="topic" aria-label="Subject"></select><select id="form" aria-label="Visual"></select><select id="pair" aria-label="Paired with"></select><span id="count"></span><button id="prev" aria-label="Previous">←</button><button id="next" aria-label="Next">→</button></div>
+<main><aside></aside><article></article></main>
+<script>
+const {rows,rules,questions}=__DATA__
+const $=s=>document.querySelector(s), side=$('aside'), page=$('article'), search=$('input'), topic=$('#topic'), form=$('#form'), pair=$('#pair')
+const names=Object.keys(rules).sort(), reviewed=rows.filter(r=>r.note).sort((a,b)=>a.rank-b.rank)
+let mode=0, items=[], pos=0
+function add(parent,tag,text){let el=document.createElement(tag);el.textContent=text;parent.append(el);return el}
+function options(el,label,list){el.replaceChildren(new Option(label,''),...list.map(x=>new Option(x,x)))}
+function switchTo(m,name=''){
+ mode=m;search.value=''
+ document.querySelectorAll('nav button').forEach((b,i)=>b.setAttribute('aria-pressed',i===m))
+ options(topic,'Any subject',Object.keys(questions).sort());topic.hidden=m!==1
+ options(form,m===2?'All purposes':'Any visual',m===2?[...new Set(names.map(n=>rules[n].purpose))].sort():names)
+ form.value=name;options(pair,'Paired with…',['Ordinary table',...names])
+ form.hidden=m===0||m===3;pair.hidden=m!==1;search.hidden=m===3
+ search.placeholder=m===2?'Search questions or inputs':'Search company, bank, topic or visual'
+ filter()
+}
+function filter(){
+ let words=search.value.toLowerCase().trim().split(/\s+/)
+ items=[reviewed,rows,names,Object.keys(questions)][mode].filter(x=>{
+  if(mode===3)return true
+  if(mode===1){
+   if(topic.value&&x.subject!==topic.value)return false
+   if(form.value&&!x.forms.includes(form.value))return false
+   if(pair.value==='Ordinary table'?!x.table:pair.value&&!x.forms.includes(pair.value))return false
+  }
+  if(mode===2&&form.value&&rules[x].purpose!==form.value)return false
+  let text=JSON.stringify(mode===2?[x,rules[x]]:[x.company,x.bank,x.title,x.kind,x.forms,x.tags,x.note]).toLowerCase()
+  return words.every(w=>text.includes(w))
+ })
+ side.replaceChildren()
+ items.forEach((x,i)=>{
+  let b=add(side,'button',mode===0?x.note.form:mode===1?x.title:x)
+  add(b,'small',[x.company,x.company+' · '+x.date,rules[x]?.purpose,questions[x]?.issuers+' issuers'][mode])
+  b.onclick=()=>show(i)
+ })
+ show(0)
+}
+function show(i){
+ let n=items.length
+ pos=n?(i+n)%n:0
+ $('#count').textContent=n?(pos+1)+' / '+n:'0 results'
+ page.replaceChildren();page.scrollTop=0
+ if(!n){add(page,'h2','No matching examples');add(page,'p','Try fewer filters. A missing label can also mean that the annotation missed a visual.');return}
+ side.querySelector('[aria-current]')?.removeAttribute('aria-current')
+ let active=side.children[pos];active.setAttribute('aria-current','true');active.scrollIntoView({block:'nearest'})
+ let x=items[pos]
+ if(mode===3)return stats(x)
+ if(mode===2)return guide(x)
+ let top=add(page,'div','');top.className='row'
+ add(top,'small',[x.company,x.bank,x.date,'Image '+x.page].join('  ·  '))
+ if(x.url){let a=add(top,'a','SEC exhibit ↗');a.href=x.url;a.target='_blank';a.rel='noopener noreferrer'}
+ add(page,'h2',mode===0?x.note.question:x.title)
+ let img=add(page,'img','');img.alt=x.title;img.src=x.image;img.onclick=()=>img.classList.toggle('large')
+ if(x.note){add(page,'p',x.note.reason);add(page,'b','What to check');add(page,'p',x.note.caution)}
+ if(mode===1){add(page,'small','Original tags · '+(x.tags.join(', ')||'None'));add(page,'small','Inferred visuals · '+(x.forms.join(', ')||'Unclassified'))}
+}
+function guide(x){
+ let r=rules[x], found=rows.filter(y=>y.forms.includes(x))
+ add(page,'small',r.purpose+'  /  '+x);add(page,'h2',r.question)
+ add(page,'p','Required inputs · '+r.needs.join(', '));add(page,'p',r.check)
+ if(!found.length)return add(page,'p','Proposed form. No matching tag in this archive.')
+ let b=add(page,'button','Inspect '+found.length+' matching pages →');b.onclick=()=>switchTo(1,x)
+ let img=add(page,'img','');img.alt=found[0].title;img.src=found[0].image;img.onclick=()=>switchTo(1,x)
+ add(page,'small','Candidate from automated tags · '+found[0].company)
+}
+function stats(x){
+ let q=questions[x],pct=v=>(100*v).toFixed(1)+'%'
+ add(page,'h2',x);add(page,'p',q.pages+' pages across '+q.issuers+' issuers. Each issuer has equal weight in the shaded column and the pairing column.')
+ let b=add(page,'button','Find related exhibits →');b.onclick=()=>{switchTo(1);topic.value=x;filter()}
+ let t=add(page,'table',''),head=add(t,'tr','')
+ for(let h of ['Visual','By issuer','By page','With table'])add(head,'th',h)
+ for(let [k,v] of Object.entries(q.issuer).sort((a,b)=>b[1]-a[1])){
+  if(!v)continue
+  let tr=add(t,'tr','');add(tr,'td',k);add(tr,'td',pct(v)).style.setProperty('--pct',pct(v));add(tr,'td',pct(q.page[k]));add(tr,'td',k==='table'?'':pct(q.with_table[k]))
+ }
+ add(page,'p','“With table” counts pages containing both the visual and an ordinary table. A page can contain several visuals.')
+ add(page,'small','Separate census of 834 pages with subject labels. Labels that explicitly name a chart were excluded from subject selection. These frequencies describe existing annotations. They cannot establish design quality.')
+}
+document.querySelectorAll('nav button').forEach((b,i)=>b.onclick=()=>switchTo(i))
+search.oninput=topic.onchange=form.onchange=pair.onchange=filter
+$('#prev').onclick=()=>show(pos-1);$('#next').onclick=()=>show(pos+1)
+document.onkeydown=e=>{if(!['INPUT','SELECT'].includes(e.target.tagName)&&['ArrowLeft','ArrowRight'].includes(e.key))show(pos+(e.key==='ArrowLeft'?-1:1))}
+switchTo(reviewed.length?0:1)
+</script>
+</html>

@@ -56,3 +56,9 @@ python scripts/reference_marks.py "$packet" "$image_folder" "$mapping" "$new_out
 The tool verifies the recorded page hash, checks region bounds, exports individual PNGs with macOS sips and writes index.json. Only use reviewed regions and inspect the output for stray rules, clipped letters or footnote digits. Keep both the mapping and the assets local. The tool does not infer company identities or detect logo positions automatically.
 
 The Select Medical revision uses 18 historical placements under nine transactions. The group labels moved directly to the 8.9x, 7.7x and 6.7x lines. A second extraction check recovered the Morgan Stanley wordmark from Soho House page 19. Both are local research examples. The previous blind benchmark remains unchanged.
+
+## Selecting complementary visuals
+
+Use the [local visual atlas](research/2026-12-21-visual-atlas.md) to identify the question, check the required inputs and inspect candidate combinations. Preserve the selected book's design. Add a second visual only when it answers a distinct question, such as how drivers reconcile to a total alongside a table of exact annual amounts. Verify tags against the source image.
+
+For explicitly requested independent authoring pilots, isolate a generator with only a factual brief, units and provenance. Record any editorial changes. Verify the arithmetic, claims and rendered layout independently. Keep these unscored pilots separate from reference benchmarks.
