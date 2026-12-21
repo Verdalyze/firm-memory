@@ -124,3 +124,32 @@ def test_equal_width_and_fractional_upscaling(tmp_path):
 def test_no_mark_resolution_without_marks(tmp_path):
     from tests.test_landscape import make, HEADER, ROW
     assert review.mark_resolution(make(tmp_path,HEADER+ROW))==[]
+
+
+def test_funnel_shorter_tapers_on_evenly_spaced_rows():
+    boxes=[(-w/2,97*i-h/2,w,h)
+           for i,(w,h) in enumerate([(164,70),(145,65),(125,60),(99,55),(72,50)])]
+    assert review.stages(boxes)==5
+    assert review.stages(boxes[2:])==0  # No established run
+    assert review.stages(boxes[:3]+[(-49.5,281,99,55)])==3  # Detached graphic
+    assert review.stages(boxes[:3]+[(100,263.5,99,55)])==3  # Separate column
+    assert review.stages(boxes[:3]+[(-49.5,261,99,62)])==3  # Height increases
+
+
+def test_unrelated_groups_do_not_share_local_coordinates():
+    from firm_memory.office import P
+    # Three unrelated groups happen to position individual wedges along one local axis.
+    def wedge(x,y,w):
+        return (f'<p:sp><p:spPr><a:xfrm><a:off x="{x}" y="{y}"/><a:ext cx="{w}" cy="30"/></a:xfrm>'
+                '<a:custGeom><a:pathLst><a:path><a:pt x="0" y="0"/><a:pt x="200" y="0"/>'
+                '<a:pt x="180" y="30"/><a:pt x="20" y="30"/></a:path></a:pathLst></a:custGeom>'
+                '</p:spPr></p:sp>')
+    class Package:
+        def rels(self,path):
+            return {}
+        def xml(self,path):
+            wedges=[wedge(20*i,34*i,200-40*i) for i in range(3)]
+            groups=('</p:grpSp><p:grpSp>' if path=='separate' else '').join(wedges)
+            return ET.fromstring(f'<p:sld xmlns:p="{P[1:-1]}" xmlns:a="{A[1:-1]}"><p:spTree><p:grpSp>{groups}</p:grpSp></p:spTree></p:sld>')
+    assert review._page(Package(),'separate')['funnel_steps']==0
+    assert review._page(Package(),'same')['funnel_steps']==3

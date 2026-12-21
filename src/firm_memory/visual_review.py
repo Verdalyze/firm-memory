@@ -27,12 +27,18 @@ def stages(boxes):
         if h<=0 or w<=h:
             continue
         center=x+w/2
-        run=1
-        for (left,top,width,height),length in runs.items():
-            if (0<y-top<=height*1.6 and y-top>=height*.8 and width>w
-                    and abs(center-left-width/2)<=width*.03):
-                run=max(run, length+1)
-        runs[x,y,w,h]=run
+        run,pitch=1,0
+        for (left,top,width,height),(length,prior_pitch) in runs.items():
+            if width<=w or abs(center-left-width/2)>width*.03:
+                continue
+            distance=y+h/2-top-height/2
+            adjacent=height*.8<=y-top<=height*1.6
+            # Shrinking segments on fixed-height rows leave larger gaps near the tip.
+            continuation=(length>=3 and h<height and height*1.6<y-top<=height*1.9
+                          and abs(distance-prior_pitch)<=prior_pitch*.02)
+            if (adjacent or continuation) and length+1>run:
+                run,pitch=length+1,distance
+        runs[x,y,w,h]=run,pitch
         longest=max(run,longest)
     return longest if longest>=3 else 0
 
@@ -78,15 +84,17 @@ def _page(package,path):
         total=sum(1 for _ in slide.iter(tag))
         if total:
             counts[name]=total
-    boxes=[]
+    # Coordinates in different PowerPoint groups have independent origins.
+    containers={shape:group for group in slide.iter(P+"grpSp") for shape in group.findall(P+"sp")}
+    boxes={}
     for shape in slide.iter(P+"sp"):
         geometry=shape.find(f"{P}spPr/{A}prstGeom")
         if geometry is not None and geometry.get("prst")=="diamond":
             counts["diamonds"]+=1
         if any(taper(p) for p in shape.findall(f"{P}spPr/{A}custGeom/{A}pathLst/{A}path")):
             g=_geom(shape)
-            boxes.append((g['x'],g['y'],g['w'],g['h']))
-    size=stages(boxes)
+            boxes.setdefault(containers.get(shape),[]).append((g['x'],g['y'],g['w'],g['h']))
+    size=max(map(stages,boxes.values()),default=0)
     if size:
         counts['funnel_steps']=size
     return counts
