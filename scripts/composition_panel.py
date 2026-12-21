@@ -1,14 +1,9 @@
 """Reusable native PowerPoint doughnut with compact or externally routed annotations."""
 from math import cos, radians, sin
 
-from pptx.chart.data import CategoryChartData
-from pptx.enum.chart import XL_CHART_TYPE
-from pptx.enum.shapes import MSO_CONNECTOR
-
-from native_trends import label, paint, px, rgb
-
 
 def text(slide,x,y,w,h,value,size,color='142E43',bold=True):
+    from native_trends import label
     s = label(slide,(x-w/2,y-h/2,w,h),value,size,color,bold,center=True)
     for p in s.text_frame.paragraphs:
         p.font.name = 'Liberation Sans'
@@ -16,6 +11,8 @@ def text(slide,x,y,w,h,value,size,color='142E43',bold=True):
 
 
 def rule(slide,x,y,u,v,color='8193A1',width=1):
+    from pptx.enum.shapes import MSO_CONNECTOR
+    from native_trends import px, rgb
     line = slide.shapes.add_connector(MSO_CONNECTOR.STRAIGHT,*map(px,(x,y,u,v)))
     line._element.xpath('./p:style/a:effectRef')[0].set('idx','0')
     line.line.color.rgb = rgb(color)
@@ -69,6 +66,10 @@ def panel(slide,cx,cy,names,shares,colors,heading,center,*,compact=False,logos=N
     anchors = layout(shares,radius,angle)
     # Compensate for plot padding observed on LibreOffice 26.8.1.
     span = radius*2.2
+    from pptx.chart.data import CategoryChartData
+    from pptx.enum.chart import XL_CHART_TYPE
+    from native_trends import paint, px, rgb
+
     data = CategoryChartData()
     data.categories = names
     data.add_series(heading,[v/100 for v in shares],'0%')
