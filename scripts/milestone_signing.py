@@ -61,10 +61,7 @@ def pt(v):
     return Pt(v*0.63)
 
 
-def build():
-    groups,page = verify()
-    deck = Presentation()
-    deck.slide_width,deck.slide_height = pt(1258),pt(972)
+def canvas(deck,title):
     slide = deck.slides.add_slide(deck.slide_layouts[6])
 
     def fill(shape,color):
@@ -95,13 +92,21 @@ def build():
             p.font.color.rgb = RGBColor.from_string(color)
 
     block(0,0,1258,129,LIME)
-    text(57,88,980,page['text'].split('15-Jun')[0],35,WHITE,True)
+    text(57,88,980,title,35,WHITE,True)
     for m in json.loads((OUT/'marks/index.json').read_text())['marks']:
         x,y,r,b = m['box']
         pic = slide.shapes.add_picture(str(OUT/'marks'/m['image']),pt(x),pt(y),pt(r-x),pt(b-y))
         pic.name = m['name']
         pic._element.nvPicPr.cNvPr.set('descr',pic.name)
 
+    return slide,fill,block,text
+
+
+def build():
+    groups,page = verify()
+    deck = Presentation()
+    deck.slide_width,deck.slide_height = pt(1258),pt(972)
+    slide,fill,block,text = canvas(deck,page['text'].split('15-Jun')[0])
     for j,d in enumerate(DATES):
         x = 444+j*WIDTH
         if j%5==0:
@@ -139,8 +144,8 @@ def build():
     text(992,622,136,'Agreed at signing,|executed at closing',12,WHITE,True,True)
     text(28,929,20,'2',18)
     text(150,930,811,'Reference reconstruction     /     Utz Brands, Project Go West, June 15, 2026. Illustrative schedule. The closing analysis assumes a July 17 announcement.',11,'535353')
-    deck.save(OUT/'Signing.pptx')
+    return deck
 
 
 if __name__=='__main__':
-    build()
+    build().save(OUT/'Signing.pptx')
