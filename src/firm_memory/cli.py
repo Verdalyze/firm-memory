@@ -227,6 +227,10 @@ def main(argv: list[str] | None = None) -> None:
     dk.add_argument("--out", type=Path, required=True)
     dk.add_argument("--model", default="sonnet")
     dk.add_argument("--root", type=Path, default=Path("corpus"))
+    cg = sub.add_parser("check-growth", help="check CAGR in native PowerPoint tables using printed precision")
+    cg.add_argument("pptx", type=Path)
+    for field in ("start", "end", "rate"):
+        cg.add_argument("--"+field, required=True, help="exact table column heading")
     ls = sub.add_parser("landscape", help="build an editable counterparty exhibit locally from CSV")
     ls.add_argument("csv", type=Path)
     ls.add_argument("--out", type=Path, required=True)
@@ -235,6 +239,17 @@ def main(argv: list[str] | None = None) -> None:
     ls.add_argument("--logos", type=Path, help="approved local PNG directory")
     ls.add_argument("--style-from", type=Path, help="read only title or theme color from a local PowerPoint")
     a = p.parse_args(argv)
+    if a.cmd == "check-growth":
+        from .growth import check
+        try:
+            rows = check(a.pptx, a.start, a.end, a.rate)
+        except ValueError as exc:
+            p.error(str(exc))
+        for slide, table, row, result in rows:
+            print(f"slide {slide} table {table} row {row} {result}")
+        if any(result != "consistent" for *_, result in rows):
+            raise SystemExit(1)
+        return
     if a.cmd == "landscape":
         from .landscape import build
         try:
