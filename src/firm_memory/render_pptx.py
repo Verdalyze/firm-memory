@@ -266,6 +266,15 @@ def _num(v):
     return float(str(v).replace(",", "").replace("$", "").replace("%", "").replace("x", ""))
 
 
+def _known(v):
+    """False for "n.a." and other non-numbers the spec allows; such values used to crash float()."""
+    try:
+        _num(v)
+        return True
+    except (TypeError, ValueError):
+        return False
+
+
 def _fmt(fmt):
     m = re.fullmatch(r"(\D*)0(?:\.(0+))?(\D*)", fmt or "0.00")
     if not m:
@@ -293,7 +302,7 @@ def _football_field(s, sl, top, bottom, horizontal_bands=False):
     # reference-line labels at the top, in as many tiers as needed to avoid collisions
     lpt = 7.5
     tier_h = 2 * lpt * LINE * PT
-    lines = sorted(sl.get("lines") or [], key=lambda ln: _num(ln["value"]))
+    lines = sorted((ln for ln in sl.get("lines") or [] if _known(ln["value"])), key=lambda ln: _num(ln["value"]))
     gap = 0.05 * EMU_IN
     clamp = lambda bx, w: min(max(bx, x0 - pad), x1 + pad - w)
 
@@ -393,13 +402,17 @@ def _football_field(s, sl, top, bottom, horizontal_bands=False):
             shape(s, f"Label: {r['label']}", label_x, cy - bh / 2, label_w, bh, anchor="t",
                   paras=[_p([_run(ll[0], lpt_, txt_c, True)], "l", lpt_)]
                   + [_p([_run(b, bpt_, t["grey"])], "l", bpt_) for b in bl])
+            if not (_known(r["low"]) and _known(r["high"])):
+                _open_range(s, r, cy, bar_h, X, f, x0, bar_c, txt_c)
+                y += pitch
+                continue
             # bar and end labels
             bx0, bx1 = X(r["low"]), X(r["high"])
             if bx1 < bx0:
                 raise ValueError(f"{r['label']}: low above high")
             shape(s, f"Bar: {r['label']}", bx0, cy - bar_h / 2, bx1 - bx0, bar_h, fill=bar_c)
             # alternative case: dashed outline box with its own label below
-            if r.get("alt"):
+            if r.get("alt") and _known(r["alt"]["low"]) and _known(r["alt"]["high"]):
                 a = r["alt"]
                 ax0, ax1 = X(a["low"]), X(a["high"])
                 shape(s, f"Alt: {r['label']}", ax0, cy - bar_h / 2, ax1 - ax0, bar_h,
@@ -417,7 +430,7 @@ def _football_field(s, sl, top, bottom, horizontal_bands=False):
                 if horizontal_bands:
                     foreground.append(s.parts.pop())  # keep endpoint values above reference lines
             # markers: diamond on the bar, label above
-            for m in r.get("markers") or []:
+            for m in [m for m in r.get("markers") or [] if _known(m["value"])]:
                 d = min(0.16 * EMU_IN, bar_h * 0.8)
                 shape(s, f"Marker: {r['label']} {m['label']}", X(m["value"]) - d / 2, cy - d / 2, d, d,
                       fill=t["white"] if not ref else t["grey_dark"], prst="diamond",
@@ -434,6 +447,24 @@ def _football_field(s, sl, top, bottom, horizontal_bands=False):
         line(s, f"Line: {ln['label']}", X(ln["value"]), rows_top - tier * tier_h - 0.04 * EMU_IN, X(ln["value"]),
              axis_y, t["primary"] if emph else t["grey_dark"], 1.5 if emph else 0.75, "dash")
     s.parts.extend(foreground)
+
+
+def _open_range(s, r, cy, bar_h, X, f, x0, color, txt_c):
+    """A row with an n.a. endpoint: no bar (a zero would invent one); a tick at each known end, labelled, and
+    "Low: n.a." / "High: n.a." where the missing end would be."""
+    known = [X(r[k]) for k in ("low", "high") if _known(r[k])]
+    vpt, gap, h = 8, 0.04 * EMU_IN, 8 * LINE * PT
+    if not known:
+        text(s, f"Value: {r['label']} n.a.", x0, cy - h / 2, text_w("n.a.", vpt) + 0.02 * EMU_IN, h, ["n.a."], vpt,
+             txt_c, anchor="ctr")
+        return
+    for xx in known:
+        line(s, f"Tick: {r['label']}", xx, cy - bar_h / 2, xx, cy + bar_h / 2, color, 2)
+    for k, xx, al in (("low", min(known) - gap, "r"), ("high", max(known) + gap, "l")):
+        lab = f(r[k]) if _known(r[k]) else f"{k.capitalize()}: n.a."
+        vw = text_w(lab, vpt) + 0.02 * EMU_IN
+        text(s, f"Value: {r['label']} {lab}", xx - vw if al == "r" else xx, cy - h / 2, vw, h, [lab], vpt, txt_c,
+             algn=al, anchor="ctr")
 
 
 # --- tables --------------------------------------------------------------------------------------------------
@@ -467,6 +498,8 @@ def _table_layout(cols, rows, w, h):
         heads = [_wrap(c, pt, cw - 2 * CELL_MX, True) for c, cw in zip(cols, widths)]
         body = [[_wrap(c, pt, cw - 2 * CELL_MX, r.get("style") in ("subtotal", "highlight")) for c, cw in zip(r["cells"], widths)]
                 for r in rows]
+        if None in heads or any(None in r for r in body):
+            continue  # a word wider than its column (bold highlight cells are measured regular in _natural)
         lines = [max(len(c) for c in r) for r in body]
         if max(len(hh) for hh in heads) > 2 or (lines and max(lines) > 3):
             continue
@@ -550,8 +583,35 @@ def _draw_panel(s, p, x, y, w, h):
         raise ValueError(f"unknown panel kind {p['kind']!r}")
 
 
-def _tables(s, sl, top, bottom):
-    """Panels side by side, widths by content; if they do not fit, stacked, heights by row count."""
+def _stack(s, panels, x, w, top, bottom):
+    vgap = 0.2 * EMU_IN
+    weights = [len(p["rows"]) + 2 for p in panels]
+    total = bottom - top - vgap * (len(panels) - 1)
+    y = top
+    for p, wt in zip(panels, weights):
+        h = total * wt / sum(weights)
+        body_y = _panel_title(s, p, x, y, w)
+        _draw_panel(s, p, x, body_y, w, y + h - body_y)
+        y += h + vgap
+
+
+def _column(s, panels, top, bottom, gap):
+    """The longest panel in one column at full height, the others stacked beside it in spec order (the
+    Morgan Stanley precedent page: 16 deals in a tall column, smaller tables in the other)."""
+    main = max(range(len(panels)), key=lambda i: len(panels[i]["rows"]))
+    rest = [p for i, p in enumerate(panels) if i != main]
+    natural = lambda p, pt: sum(_natural(p["columns"], p["rows"], pt)) if p["kind"] == "table" else 0.35 * CW
+    side_w = min(max(natural(p, BODY_PT) for p in rest), CW - gap - natural(panels[main], BODY_FLOOR))
+    main_w = CW - gap - side_w
+    main_x, side_x = (MX, MX + main_w + gap) if main == 0 else (MX + side_w + gap, MX)
+    body_y = _panel_title(s, panels[main], main_x, top, main_w)
+    _draw_panel(s, panels[main], main_x, body_y, main_w, bottom - body_y)
+    _stack(s, rest, side_x, side_w, top, bottom)
+
+
+def _tables(s, sl, top, bottom, column_fallback=False):
+    """Panels side by side, widths by content; if they do not fit, stacked, heights by row count.
+    column_fallback tries one tall panel beside a stack of the others before stacking all."""
     panels = sl["panels"]
     if not 1 <= len(panels) <= 3:
         raise ValueError("a tables slide has 1 to 3 panels")
@@ -571,27 +631,27 @@ def _tables(s, sl, top, bottom):
     except ValueError:
         if len(panels) == 1:
             raise
-    vgap = 0.2 * EMU_IN
-    weights = [len(p["rows"]) + 2 for p in panels]
-    total = bottom - top - vgap * (len(panels) - 1)
-    y = top
-    for p, wt in zip(panels, weights):
-        h = total * wt / sum(weights)
-        body_y = _panel_title(s, p, MX, y, CW)
-        _draw_panel(s, p, MX, body_y, CW, y + h - body_y)
-        y += h + vgap
+    if column_fallback:
+        try:
+            trial = s.trial()
+            _column(trial, panels, top, bottom, gap)
+            s.absorb(trial)
+            return
+        except ValueError:
+            pass
+    _stack(s, panels, MX, CW, top, bottom)
 
 
 # --- package -------------------------------------------------------------------------------------------------
 
-def _slide_xml(sl, deck, page, h, horizontal_bands=False):
+def _slide_xml(sl, deck, page, h, horizontal_bands=False, column_fallback=False):
     s = _Slide(h)
     top = _header(s, sl)
     bottom = _notes(s, sl) - 0.12 * EMU_IN
     if sl["layout"] == "football_field":
         _football_field(s, sl, top, bottom, horizontal_bands)
     elif sl["layout"] == "tables":
-        _tables(s, sl, top, bottom)
+        _tables(s, sl, top, bottom, column_fallback)
     else:
         raise ValueError(f"unknown layout {sl['layout']!r}")
     _footer(s, deck, page)
@@ -631,15 +691,16 @@ _EMPTY_TREE = ('<p:cSld{name}><p:spTree><p:nvGrpSpPr><p:cNvPr id="1" name=""/><p
 _CT = "application/vnd.openxmlformats-officedocument."
 
 
-def render(spec: dict, out: Path, size=(1600, 900), *, horizontal_bands=False) -> None:
+def render(spec: dict, out: Path, size=(1600, 900), *, horizontal_bands=False, column_fallback=False) -> None:
     """Writes `spec` (slide spec v1) as a native .pptx at `out`, width 12192000 EMU and the aspect ratio of `size`
     (pixels; default 16:9). Raises ValueError if content cannot fit.
-    horizontal_bands opts into the experimental football-field layout for short groups."""
+    horizontal_bands opts into the experimental football-field layout for short groups; column_fallback into a
+    tall-panel-beside-a-stack layout for tables slides that fit neither side by side nor stacked."""
     h = round(W * size[1] / size[0])
     if spec.get("spec") != 1:
         raise ValueError("expected slide spec v1")
     deck = spec.get("deck") or {}
-    slides = [_slide_xml(sl, deck, i, h, horizontal_bands) for i, sl in enumerate(spec["slides"], 1)]
+    slides = [_slide_xml(sl, deck, i, h, horizontal_bands, column_fallback) for i, sl in enumerate(spec["slides"], 1)]
     write_package(slides, deck, h, out)
 
 

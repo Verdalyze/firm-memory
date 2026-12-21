@@ -238,3 +238,99 @@ def test_only_the_first_of_consecutive_summary_rows_gets_the_dark_rule(tmp_path)
     out = _render(tmp_path, _tables_spec([{"kind": "table", "title": "p", "columns": ["a", "b"], "rows": rows}]))
     drawn = re.findall(r"<a:lnT[^>]*>(?:(?!</a:lnT>).)*solidFill", _slide(out, 1), re.S)
     assert len(drawn) == 2  # one per cell of the first summary row
+
+
+# --- Soho House native study (docs/research/2026-12-22-soho-native.md) ---------------------------------------
+
+def _stress():
+    import importlib.util
+    from pathlib import Path
+    path = Path(__file__).parents[1] / "scripts" / "render_stress.py"
+    spec = importlib.util.spec_from_file_location("render_stress", path)
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    return mod
+
+
+def test_default_output_is_byte_identical_to_the_frozen_renderer_wherever_it_succeeded():
+    import json
+    from pathlib import Path
+    stress = _stress()
+    golden = json.loads((Path(__file__).parent / "fixtures" / "render_golden.json").read_text())
+    makers = {**stress.KINDS, "example": lambda s: (EXAMPLE, tuple(map(int, s.split("x"))))}
+    checked = 0
+    for key, want in golden.items():
+        if key.startswith("_") or want is None:
+            continue
+        kind, seed = key.split("/")
+        status, got = stress.attempt(*makers[kind](seed if kind == "example" else int(seed)))
+        assert (status, got) == ("ok", want), key
+        checked += 1
+    assert checked > 500
+
+
+def test_na_endpoints_render_instead_of_crashing(tmp_path):
+    spec = copy.deepcopy(EXAMPLE)
+    rows = spec["slides"][0]["groups"][0]["rows"]
+    rows[0]["low"] = "n.a."                       # one-sided range (KORE: nonmeaningful 2026E EBITDA low)
+    rows[1]["high"] = "n.a."
+    rows[2]["low"] = rows[2]["high"] = "n.a."
+    rows[3]["markers"] = [{"label": "Midpoint", "value": "n.a."}]
+    rows[1]["alt"]["low"] = "n.a."
+    spec["slides"][0]["lines"].append({"label": "52-week high", "value": "n.a."})
+    out = tmp_path / "na.pptx"
+    render(spec, out)
+    xml = _slide(out, 1)
+    assert "Low: n.a." in xml and "High: n.a." in xml and ">n.a.<" in xml
+    assert "Bar: Comparable companies" not in xml and "Tick: Comparable companies" in xml
+    assert "Line: 52-week high" not in xml and "Marker: Discounted cash flow" not in xml
+
+
+def test_a_long_highlighted_cell_beside_other_panels_is_not_a_crash(tmp_path):
+    # H25-GPT FONAR draft: _natural measures highlight rows in regular weight but they are wrapped in bold, so with
+    # side-by-side widths (no spare) the bold cell did not fit, _wrap returned None and len(None) raised TypeError
+    flows = {"kind": "table", "title": "Projected Unlevered Cash Flows",
+             "columns": ["($ in thousands)", "Years 1–10E", "Terminal: Year 11E"],
+             "rows": [{"cells": ["Unlevered, after-tax free cash flow", "n.a.", "n.a."], "style": "subtotal"}]}
+    method = {"kind": "labelled", "title": "Methodology and Key Assumptions", "rows": [
+        {"cells": ["Discount rate", "WACC: 14.5%; cost of equity: approximately 16.2%; after-tax cost of debt: approximately 4.6%"]},
+        {"cells": ["Terminal value", "Gordon Growth Model; perpetual growth: 2.0%; reported terminal multiple: 8.0x"]}]}
+    bridge = {"kind": "table", "title": "Reported Equity Value Bridge", "columns": ["($ in thousands)", "Value"],
+              "rows": [{"cells": ["Equity value before minority interest (1)", "$142,376"], "style": "subtotal"},
+                       {"cells": ["Less: Minority interest adjustment at 29.37%", "(41,816)"]},
+                       {"cells": ["Reported common equity value range", "$97,600–$104,000"], "style": "highlight"}]}
+    render(_tables_spec([flows, method, bridge]), tmp_path / "x.pptx")
+
+
+SOHO_PREMIUMS = [  # shape of the Soho native draft that failed: 16 x 5 deals, 4 x 5 statistics, 2 x 3 implied value
+    {"kind": "table", "title": "16 Selected Transactions – Premium Paid",
+     "columns": ["Announced", "Target", "Acquiror", "1-Day Prior", "Unaffected"],
+     "rows": [{"cells": ["Mar 2021", "Extended Stay America", "Blackstone / Starwood", "21%", "21%"]}] * 16},
+    {"kind": "table", "title": "Summary Premiums",
+     "columns": ["Statistic", "Selected (16): 1-Day", "Selected (16): Unaffected", "Take-Private (10): 1-Day",
+                 "Take-Private (10): Unaffected"],
+     "rows": [{"cells": ["Bottom Quartile", "7%", "30%", "6%", "17%"], "style": "highlight"}] * 4},
+    {"kind": "table", "title": "Implied Value per Share of Common Stock",
+     "columns": ["Benchmark", "Premium Applied", "Implied Value per Share"],
+     "rows": [{"cells": ["Adjusted Unaffected Stock Price (1)", "30% – 60%", "$6.71 – $8.26"]}] * 2}]
+
+
+def test_column_fallback_puts_the_long_table_beside_a_stack_of_the_others(tmp_path):
+    notes = ["Note: Screen: relevant industries since 2004; publicly traded target; controlling stake acquired; cash "
+             "consideration. Controlling shareholder take-privates are a separate set of 10.",
+             "Note: Applied range reflects professional judgment and experience.",
+             "(1) Unaffected Stock Price plus 5%, the calculated average increase in comparable companies' share "
+             "prices from the trading day after the Unaffected Date through August 8, 2025."]
+    spec = _tables_spec(SOHO_PREMIUMS, subtitle="Cash acquisitions of control of public targets since 2004",
+                        footnotes=notes, source="Morgan Stanley analysis, per Soho House proxy statement.")
+    with pytest.raises(ValueError, match="does not fit"):
+        render(spec, tmp_path / "default.pptx")
+    out = tmp_path / "column.pptx"
+    render(spec, out, column_fallback=True)
+    xml = _slide(out, 1)
+    deals = _shape(xml, "Table: 16 Selected Transactions – Premium Paid")
+    stats = _shape(xml, "Table: Summary Premiums")
+    implied = _shape(xml, "Table: Implied Value per Share of Common Stock")
+    assert deals[0] < stats[0] == implied[0]                     # long table left, the others stacked right
+    assert stats[1] + stats[3] < implied[1]                      # in spec order, without overlap
+    assert deals[0] + deals[2] < stats[0]
