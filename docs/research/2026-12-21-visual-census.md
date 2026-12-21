@@ -1,6 +1,6 @@
 # How often does a deal question predict the visual?
 
-The question helped predict existing visual labels on 23 of 26 held-out issuers. **Retrieve combinations of exhibits** when the reader needs both a trend and exact values. Share performance pages carried both a line and a table 81.9% of the time, with each issuer given equal weight. DCF pages paired a separate table with a sensitivity grid 57.9% of the time. Those are observed conventions. Whether the pairing improves comprehension requires a reader test.
+The question helped predict existing visual labels on 23 of 26 held-out issuers. **Retrieve combinations of exhibits** when the reader needs both a trend and exact values. Share performance pages carried both a line and a table 81.9% of the time, with each issuer given equal weight. DCF pages paired an ordinary table tag with a sensitivity tag 57.9% of the time. Those are observed conventions. Whether the pairing improves comprehension requires a reader test.
 
 ## Which pages should an analyst look up first?
 
@@ -38,7 +38,35 @@ For each holdout, remove every book with that issuer CIK, a proxy for a deal. Pr
 
 Both question estimates fell back to the first row when fewer than three other issuers had the question. This affected 19 market context pages. The issuer-weighted question estimate reduced loss by 16.9% versus the first row. Its advantage over pooling pages was small and held for 16 of 26 issuers.
 
-This exploratory analysis uses existing slide types and chart tags from the same annotations. The vocabulary was inspected across the archive before grouping. Empty tag lists (58 pages) and wholly unmatched lists (5) contribute zeros. The script maps each tag to its first matching family, also counting explicit line overlays and volume bars on line charts. Sensitivity grids have their own family. Unlabeled marks, mixed graphics and varying annotation practices can bias rates. Nearby drafts and house templates may persist across issuers. The exercise measures annotation predictability given a subject label. It does not evaluate generated slides, prove design quality or contribute to historical blind results.
+This exploratory analysis uses existing slide types and chart tags from the same annotations. The vocabulary was inspected across the archive before grouping. Empty tag lists (58 pages) and wholly unmatched lists (5) contribute zeros. The script maps each tag to its first matching family, also counting explicit line overlays and volume bars on line charts. Sensitivity tables and grids share a family. Unlabeled marks, mixed graphics and varying annotation practices can bias rates. Nearby drafts and house templates may persist across issuers. The exercise measures annotation predictability given a subject label. It does not evaluate generated slides, prove design quality or contribute to historical blind results.
+
+## Image audit of 20 source pages
+
+I inspected four groups of four tagged pages plus four controls without a table tag. Each JPEG was checked against all four families. The counts below describe the selected pages only. The sample oversamples ranges, repeats issuers and was reviewed with the tags visible.
+
+| Tag | Tagged pages | Visual check |
+|---|---:|---|
+| Ordinary table | 13 | 12 clear tables. One page used aligned percentage strips around a guidance chart. Count it only if a single row qualifies. |
+| Line | 5 | All five had plotted series. Event rules and growth arrows on their own did not qualify. |
+| Range | 4 | All four showed intervals. One was a small set of annotated spans under an offer price table. |
+| Sensitivity | 6 | Four had conventional two-input grids. One was a tornado table with downside and upside cases. One was a sparse stepped scenario display. |
+
+I saw no clear missing plotted series, interval graphic, two-input grid or separate ordinary table in the corresponding untagged pages. I excluded sensitivity-only tables from the ordinary table count. The four line or range examples drawn per group do not establish archive-wide recall.
+
+**Check the shape before reusing a match.** The sensitivity rate cannot tell an analyst how often to use a two-input matrix. A tornado isolates the effect of changing one input at a time. A matrix shows combinations. A range tag can point to a supporting strip. Also verify the subject itself. Sample page 2 compares guidance revisions with consensus, despite its public peers label. Sample page 18 has peer logos above the bars despite no logo tag. Logo prevalence from these annotations is especially uncertain.
+
+To replay on the same archive, use Python 3.13 and the census script's sorted JSON paths, first-image SHA-256 filter and question inclusion rule. Build `pool` as ordered pairs of path and `families(data["chart_types"])`. Draw without replacement across groups using one generator. Open each selected path with its extension changed to `.jpg`. Page numbers above are one-based draw positions.
+
+```python
+import random
+
+rng = random.Random(20261221)
+chosen = []
+for tag in ["range", "sensitivity", "line", "table", None]:
+    candidates = [path for path, tags in pool if path not in chosen
+                  and (tag in tags if tag else "table" not in tags)]
+    chosen.extend(rng.sample(candidates, 4))
+```
 
 ## Reproduce locally
 
