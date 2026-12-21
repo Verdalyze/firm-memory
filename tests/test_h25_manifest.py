@@ -38,3 +38,13 @@ def test_copy_verifies_bytes_and_never_writes_into_the_source(tmp_path):
     (src / "r" / "a-1.jpg").write_bytes(b"changed")
     with pytest.raises(ValueError, match="hash"):
         copy_verified(m, src, tmp_path / "dst2")
+
+
+def test_copy_refuses_an_existing_destination_so_no_stale_image_can_be_judged(tmp_path):
+    src, dst = tmp_path / "src", tmp_path / "dst"
+    _run(src, "r", "html", {"a-1.jpg": b"img", "a-1.html": b"h"})
+    m = build(src, ["r"], {})
+    (dst / "r").mkdir(parents=True)
+    (dst / "r" / "b-2.jpg").write_bytes(b"stale")  # b-2 has no image in the manifest
+    with pytest.raises(ValueError, match="exists"):
+        copy_verified(m, src, dst)

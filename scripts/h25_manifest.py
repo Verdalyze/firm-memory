@@ -37,6 +37,8 @@ def build(runs_dir: Path, runs: list[str], tasks: dict) -> list[dict]:
 def copy_verified(manifest: list[dict], src: Path, dst: Path) -> None:
     """Copy each run's run.json and each rendered task's image and HTML; stop on any hash mismatch."""
     src, dst = Path(src), Path(dst)
+    if dst.exists():  # a fresh root only: a leftover image could otherwise enter the judge jobs
+        raise ValueError(f"{dst} exists; copy into a new directory")
     for run in dict.fromkeys(e["run"] for e in manifest):
         (dst / run).mkdir(parents=True, exist_ok=True)
         shutil.copyfile(src / run / "run.json", dst / run / "run.json")
