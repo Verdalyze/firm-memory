@@ -13,3 +13,7 @@ Two independent readings by OpenAI agents blinded to each other's output. Seek a
 Compare a literal unaffected phrase detector with a broader phrase detector including media and trading-day cues, then add a dated join to a separate close quote. No backward arithmetic or external price feeds. Preserve the source location and do not silently drop conflicts. The unit is one issuer. Count correct exact amount and date pairs among confirmed positive keys, wrong outputs and abstentions. Separate unmatched outputs on ambiguous or disputed documents. Report counts alongside agreement and named failure modes. Never insert an uncertain price by default.
 
 The question is whether retrieval earns a separate reviewer suggestion, with at least one additional correct price and no extra confirmed errors versus the literal baseline. Failure leaves it experimental. The diagnostic cannot establish production accuracy. Keep the product route and H25 unchanged.
+
+### Frozen implementation choices
+
+The development cases exposed dates attached to other clauses, historical proposals and a signing-date close on a separate line. Separate clauses at bullets, semicolons and a change of date after a conjunction. Use report, article, rumor, media, speculation and initial announcement cues. Use the separate date join only when the same-clause detector returns no direct candidate. When more than one distinct pair remains, abstain. These choices were made on development data only, before loading the 19-deal keys.
