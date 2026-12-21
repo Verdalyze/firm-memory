@@ -60,13 +60,26 @@ dialog::backdrop{background:#0c2223bd}
 .duo img{max-height:68vh;width:100%;object-fit:contain;cursor:default;box-shadow:none}
 .duo section{min-width:0}
 @media(max-width:760px){.duo{grid-template-columns:1fr}}
+details{margin:18px 0;padding:12px 0;border-block:1px solid #cddad4}
+summary{color:#0a655c;cursor:pointer;font-weight:600}
+details p{line-height:1.55;font-size:16px}
+article .duo img{max-height:55vh;cursor:zoom-in}
+.related select{max-width:100%}
+main.study{grid-template-columns:minmax(225px,20%) 1fr}
+.study article{padding:16px 3%}
+.study h2{margin-bottom:16px}
+.study .duo{gap:16px}
+@media(max-width:1050px){header{gap:15px}nav{gap:10px}}
+.lens{overflow:hidden;margin:14px 0}
+dialog .lens img{margin:0;cursor:zoom-in;transform-origin:0 0}
+dialog .magnified img{cursor:zoom-out}
 </style>
-<header><h1>Visual Atlas</h1><nav><button>Reviewed examples</button><button>Exhibit library</button><button>Visual guide</button><button>Usage by question</button></nav></header>
+<header><h1>Visual Atlas</h1><nav><button>Reviewed examples</button><button>Exhibit library</button><button>Visual guide</button><button>Usage by question</button><button>What changed?</button></nav></header>
 <div class="controls"><select id="scope" aria-label="Collection"></select><input type="search" aria-label="Search" placeholder="Search company, bank, topic or visual"><select id="issuer" aria-label="Company"></select><select id="topic" aria-label="Subject"></select><select id="form" aria-label="Visual"></select><select id="pair" aria-label="Paired with"></select><button id="view">Grid</button><span id="count"></span><button id="prev" aria-label="Previous">←</button><button id="next" aria-label="Next">→</button></div>
-<dialog><div class="row"><h2>Compare exhibits</h2><button id="close">Close</button></div><div class="duo"></div></dialog>
+<dialog><div class="row"><h2>Compare exhibits</h2><small>Click either page to zoom both. Move the pointer to inspect the same area.</small><button id="close">Close</button></div><div class="duo"></div></dialog>
 <main><aside></aside><article></article></main>
 <script>
-const {rows,rules,questions}=__DATA__
+const {rows,rules,questions,cases}=__DATA__
 const $=s=>document.querySelector(s), side=$('aside'), page=$('article'), search=$('input'), topic=$('#topic'), form=$('#form'), pair=$('#pair')
 const names=Object.keys(rules).sort(), reviewed=rows.filter(r=>r.note).sort((a,b)=>a.rank-b.rank)
 const issuer=$('#issuer'), scope=$('#scope'), view=$('#view'), main=$('main')
@@ -90,11 +103,23 @@ function tiles(parent,list,open){
  })
 }
 function compare(x,y){
- const duo=$('.duo');duo.replaceChildren()
+ const duo=$('dialog .duo');duo.replaceChildren();duo.classList.remove('magnified')
  for(const entry of [x,y]){
   let s=add(duo,'section','')
   add(s,'b',entry.company+' · '+entry.date+' · '+entry.page)
-  let img=add(s,'img','');img.src=entry.image;img.alt=entry.title
+  let lens=add(s,'div','');lens.className='lens'
+  let img=add(lens,'img','');img.src=entry.image;img.alt=entry.title
+  function pan(e){
+   const rect=lens.getBoundingClientRect()
+   const x=100*(e.clientX-rect.left)/rect.width,y=100*(e.clientY-rect.top)/rect.height
+   duo.querySelectorAll('.lens img').forEach(i=>{i.style.transformOrigin=x+'% '+y+'%'})
+  }
+  lens.onpointermove=pan
+  lens.onclick=e=>{
+   pan(e)
+   const zoom=duo.classList.toggle('magnified')
+   duo.querySelectorAll('.lens img').forEach(i=>{i.style.transform=zoom?'scale(2.2)':'none'})
+  }
   add(s,'p',entry.note?.form||entry.title)
   if(entry.note)add(s,'small',entry.note.reason)
   let link=add(s,'a','Open original image ↗');link.href=entry.image;link.target='_blank';link.rel='noopener noreferrer'
@@ -103,43 +128,66 @@ function compare(x,y){
 }
 $('#close').onclick=()=>$('dialog').close()
 function related(x){
- if(!x.related?.length)return
+ let methods=[['challenger','Visual structure'],['related','Wording and layout'],['layout','Layout only'],['variants','Same issuer, different figures']].filter(([k])=>x[k]?.length)
+ if(!methods.length)return
  let area=add(page,'div','');area.className='related'
- let bar=add(area,'div','');bar.className='row';add(bar,'b','Compare with another company')
- let button=add(bar,'button',''),key='related'
+ let bar=add(area,'div','');bar.className='row';add(bar,'b','Compare exhibits')
+ let pick=add(bar,'select','');pick.setAttribute('aria-label','Comparison method')
+ for(let [k,title] of methods)pick.add(new Option(title,k))
+ const help=add(area,'small','')
  function draw(){
-  button.textContent=key==='related'?'Match layout only':'Match wording and layout'
+  help.textContent=pick.value==='variants'?'These may be different cases, reporting periods or metrics. Verify both pages before inferring a revision.':'Other issuers · Select a page for side-by-side review.'
   area.querySelector('.tiles')?.remove()
-  tiles(area,x[key].map(i=>rows[i]),(j,y)=>compare(x,y))
+  tiles(area,x[pick.value].map(i=>rows[i]),(j,y)=>compare(x,y))
  }
- button.onclick=()=>{key=key==='related'?'layout':'related';draw()};draw()
+ pick.onchange=draw;draw()
+}
+function caseStudy(c){
+ const left=rows[c.left], right=rows[c.right]
+ let top=add(page,'div','');top.className='row'
+ add(top,'small',left.company)
+ let enlarge=add(top,'button','Enlarge pair');enlarge.onclick=()=>compare(left,right)
+ add(page,'h2',c.question)
+ let duo=add(page,'div','');duo.className='duo'
+ for(let entry of [left,right]){
+  const s=add(duo,'section','')
+  const img=add(s,'img','');img.alt=entry.title;img.src=entry.image;img.onclick=enlarge.onclick
+  const a=add(s,'a',entry.url.split('/').pop()+' · Image '+entry.page+' ↗')
+  a.href=entry.url;a.target='_blank';a.rel='noopener noreferrer'
+ }
+ let details=add(page,'details','');add(details,'summary','Reveal analysis');add(details,'p',c.answer)
+ add(page,'small','Left and right identify the two exhibits. Their order does not imply a timeline.')
 }
 function add(parent,tag,text){let el=document.createElement(tag);el.textContent=text;parent.append(el);return el}
 function options(el,label,list){el.replaceChildren(new Option(label,''),...list.map(x=>new Option(x,x)))}
 function switchTo(m,name=''){
- mode=m;search.value='';grid=m===1&&!name
+ mode=m;search.value='';grid=m===1&&!name;main.classList.toggle('study',mode===4)
  view.hidden=scope.hidden=m>1
- options(scope,m===0?'All reviewed':'All collections',m===0?[...new Set(reviewed.map(x=>x.group))]:['Deal books','Investor days','Reviewed','With visual labels','Without visual labels'])
+ options(scope,m===0?'All reviewed':'All collections',m===0?[...new Set(reviewed.map(x=>x.group))]:['Deal books','Investor days','Reviewed','With visual labels','Without visual labels','Numerical comparisons'])
  document.querySelectorAll('nav button').forEach((b,i)=>b.setAttribute('aria-pressed',i===m))
  issuer.hidden=m!==1
  options(issuer,'Any company',[...new Set(rows.map(r=>r.company))].sort())
  options(topic,'Any subject',subjects);topic.hidden=m!==1
  options(form,m===2?'All purposes':'Any visual',m===2?[...new Set(names.map(n=>rules[n].purpose))].sort():names)
+ if(m===1)form.add(new Option('Ordinary table','Ordinary table'))
  form.value=name;options(pair,'Paired with…',['Ordinary table',...names])
- form.hidden=m===0||m===3;pair.hidden=m!==1;search.hidden=m===3
- search.placeholder=m===2?'Search questions or inputs':'Search company, bank, topic or visual'
+ form.hidden=m===0||m>=3;pair.hidden=m!==1;search.hidden=m===3
+ search.placeholder=m===4?'Search comparisons by company or question':m===2?'Search questions or inputs':'Search company, bank, topic or visual'
  filter()
 }
 function filter(){
  let words=clean(search.value).trim().split(/\s+/)
- items=[reviewed,library,names,Object.keys(questions)][mode].filter(x=>{
+ items=[reviewed,library,names,Object.keys(questions),cases][mode].filter(x=>{
   if(mode===3)return true
+  if(mode===4)return words.every(w=>clean(rows[x.left].company+' '+x.question).includes(w))
   if(mode===0&&scope.value&&scope.value!==x.group)return false
   if(mode===1){
-   if(scope.value==='Reviewed'?!x.note:scope.value==='With visual labels'?!x.forms.length:scope.value==='Without visual labels'?x.forms.length:scope.value&&x.collection!==scope.value)return false
+   const labeled=x.forms.length>0||x.table
+   const selected={'Reviewed':!!x.note,'With visual labels':labeled,'Without visual labels':!labeled,'Numerical comparisons':!!x.variants?.length}
+   if(scope.value&&!(selected[scope.value]??(x.collection===scope.value)))return false
    if(issuer.value&&x.company!==issuer.value)return false
    if(topic.value&&x.subject!==topic.value)return false
-   if(form.value&&!x.forms.includes(form.value))return false
+   if(form.value==='Ordinary table'?!x.table:form.value&&!x.forms.includes(form.value))return false
    if(pair.value==='Ordinary table'?!x.table:pair.value&&!x.forms.includes(pair.value))return false
   }
   if(mode===2&&form.value&&rules[x].purpose!==form.value)return false
@@ -166,14 +214,15 @@ function show(i){
  if(offset!==start){
   start=offset;side.replaceChildren()
   items.slice(start,start+100).forEach((x,j)=>{
-   let b=add(side,'button',mode===0?x.note.form:mode===1?x.title:x)
-   add(b,'small',[x.company,x.company+' · '+x.date,rules[x]?.purpose,questions[x]?.issuers+' issuers'][mode])
+   let b=add(side,'button',mode===0?x.note.form:mode===1?x.title:mode===4?x.question:x)
+   add(b,'small',[x.company,x.company+' · '+x.date,rules[x]?.purpose,questions[x]?.issuers+' issuers',rows[x.left]?.company][mode])
    b.onclick=()=>show(offset+j)
   })
  }
  side.querySelector('[aria-current]')?.removeAttribute('aria-current')
  let active=side.children[pos-start];active.setAttribute('aria-current','true');active.scrollIntoView({block:'nearest'})
  let x=items[pos]
+ if(mode===4)return caseStudy(x)
  if(mode===3)return stats(x)
  if(mode===2)return guide(x)
  let top=add(page,'div','');top.className='row'
@@ -184,7 +233,8 @@ function show(i){
  if(x.note){add(page,'p',x.note.reason);add(page,'b','What to check');add(page,'p',x.note.caution)}
  if(mode===1){
   if(x.tags.length)add(page,'small','Original tags · '+x.tags.join(', '))
-  if(x.forms.length)add(page,'small',(x.fusion?'Model estimates':x.pixel?'Image estimates':'Inferred visuals')+' · '+x.forms.join(', '))
+  if(x.table)add(page,'small',x.detected_table?'Ordinary table · Model estimate':'Ordinary table · Source annotation')
+  if(x.forms.length)add(page,'small',(x.screened?'Screened shapes':x.fusion?'Model estimates':x.pixel?'Image estimates':'Inferred visuals')+' · '+x.forms.join(', '))
   add(page,'small',[x.collection,x.subject?x.subject+(x.estimated?' (estimated)':''):'',x.source?'Search text from '+x.source:''].filter(Boolean).join(' · '))
  }
  related(x)
@@ -221,6 +271,6 @@ function step(d){
 }
 $('#prev').onclick=()=>step(-1);$('#next').onclick=()=>step(1)
 document.onkeydown=e=>{if(!$('dialog').open&&!['INPUT','SELECT'].includes(e.target.tagName)&&['ArrowLeft','ArrowRight'].includes(e.key))step(e.key==='ArrowLeft'?-1:1)}
-switchTo(reviewed.length?0:1)
+switchTo(location.hash==='#cases'&&cases.length?4:reviewed.length?0:1)
 </script>
 </html>

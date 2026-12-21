@@ -7,9 +7,11 @@ from pathlib import Path
 import re
 
 if __package__:
+    from .atlas_cases import comparisons
     from .atlas_heading import clean_heading
     from .research_visual_census import families, question
 else:
+    from atlas_cases import comparisons
     from atlas_heading import clean_heading
     from research_visual_census import families, question
 
@@ -172,9 +174,14 @@ def index(root):
     atlas = root/'research'/'atlas'
     texts, sources, pixels = [read_local(atlas/(n+'.json'), {}) for n in ('text','sources','pixels')]
     fusion = read_local(atlas/'fusion.json', {})
+    tables = set(read_local(atlas/'tables.json', []))
+    screened = read_local(atlas/'investor_forms.json', {})
     unique = {}
     for line in (folder/'manifest.jsonl').read_text().splitlines():
         book = json.loads(line)
+        # The filing cover identifies ReNew as issuer and Canada Pension as a filing party.
+        if book['accession'] == '0001193125-26-398221':
+            book.update(company='ReNew Energy Global plc', cik='1848763')
         location = folder/book['accession']/Path(book['exhibit']).stem
         for page, name in enumerate(book['images'],1):
             p = location/name
@@ -193,6 +200,8 @@ def index(root):
                        url=book['url'], image=str(p))
             key = str(Path('corpus')/p.relative_to(root))
             enrich(row, texts.get(key,''), sources.get(key,''),pixels.get(key,[]))
+            if key in tables and not row['table']:
+                row.update(table=True, detected_table=True)
             if key in fusion and not d:
                 row['fusion'] = fusion[key]
                 row['forms'] = sorted(set(row['forms'] + fusion[key]))
@@ -206,9 +215,23 @@ def index(root):
                    title='', kind='Investor day', subject=None, annotated=False,
                    collection='Investor days', table=False, tags=[], forms=[], cik=item['company'],
                    url=item['url'], image=str(p))
+        key = str(Path('corpus')/p.relative_to(root))
+        if key in screened:
+            row.update(forms=screened[key], screened=True)
         enrich(row,item['text'],'PDF',[])
         unique.setdefault(hashlib.sha256(p.read_bytes()).digest(),row)
     return list(unique.values())
+
+
+def front_matter(row):
+    if row.get('note') or row.get('forms') or row.get('table'):
+        return False
+    if row['kind'].lower() in {'disclaimer','cover','section divider','agenda','appendix divider','blank divider'}:
+        return True
+    body = row.get('body', '')
+    return len(body) < 100 or bool(re.search(
+        r'cautionary (?:note|statement)|forward[- ]looking statements|^disclaimer|^legal notice',
+        body[:105], re.I))
 
 
 def build(root):
@@ -236,20 +259,27 @@ def build(root):
                 row.update(note=note, rank=rank, group=group)
                 rank += 1
     neighbors = read_local(out.parent/'neighbors.json', {})
+    variants = read_local(out.parent/'variants.json', {})
     ids = {str(Path('corpus')/Path(r['image']).relative_to(root)):i for i,r in enumerate(rows)}
+    suppressed = {i for i,row in enumerate(rows) if front_matter(row)}
     for row in rows:
         path = Path(row['image'])
         thumb = Path('thumbs')/path.parent.name/path.name
         if (out.parent/thumb).is_file():
             row['thumb'] = str(thumb)
         key = str(Path('corpus')/path.relative_to(root))
+        if key in variants:
+            row['variants'] = [ids[p] for p in variants[key] if p in ids]
         for name, paths in neighbors.get(key,{}).items():
-            row[name] = [ids[p] for p in paths if p in ids]
+            candidates = [ids[p] for p in paths if p in ids]
+            if ids[key] not in suppressed:
+                candidates = [i for i in candidates if i not in suppressed]
+            row[name] = candidates
         row['image'] = '../../' + Path(row['image']).relative_to(root).as_posix()
         if not row['url'].startswith(('https://www.sec.gov/Archives/', 'https://www.jpmorganchase.com/',
                 'https://d1io3yog0oux5.cloudfront.net/', 'https://www.citigroup.com/', 'https://www.goldmansachs.com/')):
             row['url'] = ''
-    data = dict(rows=rows, rules=RULES,
+    data = dict(rows=rows, rules=RULES, cases=comparisons(rows),
                 questions=json.loads(census.read_text())['questions'] if census.exists() else {})
     template = Path(__file__).with_suffix('.html').read_text()
     out.write_text(template.replace('__DATA__', json.dumps(data, ensure_ascii=False, separators=(',',':')).replace('<', r'\u003c')))

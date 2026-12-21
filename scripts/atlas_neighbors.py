@@ -92,12 +92,21 @@ def run():
                                                       for i,js in zip(qs,capped)]))
             for group in [result,capped]:
                 print("Mean distinct issuers", np.mean([len(set(ids[js])) for js in group]))
+    # Keep the label-assisted challenger out of the label-overlap benchmark.
+    forms=sorted({f for row in rows for f in row['forms']})
+    feature=normalized(np.array([[f in row['forms'] for f in forms] for row in rows],dtype='f'))
+    subject=np.array([r['subject'] or '' for r in rows])
+    investor=np.array([r['collection']=='Investor days' for r in rows])
+    table=np.array([r['table'] for r in rows])
     neighbors={}
     for i in range(0,len(rows),200):
         block=slice(i,i+200)
         geometry=x[block]@x.T
         combined=.15*geometry+.85*(t[block]@t.T)
-        for key,scores in [('layout',geometry),('related',combined)]:
+        challenger=(.56*combined + .18*geometry + .28*(feature[block]@feature.T)
+                    +.16*((subject[block,None]==subject)&(subject!=''))
+                    +.13*(investor[block,None]&investor) + .08*(table[block,None]==table))
+        for key,scores in [('layout',geometry),('related',combined),('challenger',challenger)]:
             scores[ids[block,None]==ids]=-10
             for p,js in zip(paths[block],top(scores,40)):
                 # Limit repeat issuers while preserving the strongest match.

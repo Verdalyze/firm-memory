@@ -92,3 +92,58 @@ def test_investor_collection_is_separate(tmp_path):
     row,=index(tmp_path)
     assert row['collection']=='Investor days' and row['source']=='PDF'
     assert row['subject']=='Capital allocation' and row['estimated']
+
+
+def test_numeric_variants_ignore_layout_and_page_number_only():
+    from scripts.atlas_variants import amounts, materially_different
+    one = amounts("Slide 24   $12.00   8.1x    7.3%    (3.5%)   4.5%  6.0x")
+    two = amounts("Slide 12   $12.00   8.1x    7.3%    (3.5%)   4.5%  6.0x")
+    assert not materially_different(one,two)
+    assert not materially_different(one,amounts("12.00"))
+    assert materially_different(one,amounts("$14.00  8.1x  8.3%  (3.5%)  5.5%  6.0x"))
+
+
+def test_filing_party_cannot_be_its_own_peer(tmp_path):
+    folder=tmp_path/'edgar'
+    accession='0001193125-26-398221'
+    books=[]
+    for cik in ['1283718','1848763']:
+        p=folder/accession/cik
+        p.mkdir(parents=True)
+        (p/'page.jpg').write_bytes(cik.encode())
+        books.append(dict(company='Filer',cik=cik,date='2026',url='',accession=accession,
+                          exhibit=cik+'.htm',images=['page.jpg']))
+    (folder/'manifest.jsonl').write_text('\n'.join(map(json.dumps,books)))
+    assert {x['cik'] for x in index(tmp_path)}=={'1848763'}
+
+
+def test_comparison_pair_requires_unique_images_and_one_issuer():
+    from scripts.atlas_cases import comparisons
+    rows=[dict(image='x/a.jpg',cik='1'),dict(image='y/b.jpg',cik='1')]
+    cases=[('a.jpg','b.jpg','What moved?','A rate')]
+    assert comparisons(rows,cases)[0]['right']==1
+    assert not comparisons(rows+rows,cases)
+    rows[1]['cik']='2'
+    assert not comparisons(rows,cases)
+
+
+def test_unit_spacing_is_not_new_information():
+    from scripts.atlas_variants import amounts
+    assert amounts('4.6 %  9.6 x  $ 15.07  $ 13  22 %') == amounts('4.6% 9.6x $15.07 $13 22%')
+
+
+def test_front_matter_filter_preserves_sparse_evidence():
+    from scripts.visual_atlas import front_matter
+    assert front_matter(dict(kind="section divider", body='Valuation analysis'))
+    assert front_matter(dict(kind="", body="Our franchise"))
+    assert front_matter(dict(kind="", body='Cautionary Note on Forward-Looking Statements '+('word '*100)))
+    assert not front_matter(dict(kind="",body='Brief',forms=['Waterfall']))
+    assert not front_matter(dict(kind="",body='Only one word',note={'form':'logo grid'}))
+    assert not front_matter(dict(kind="",body='Category',table=True))
+
+
+def test_independent_votes_allow_abstention():
+    from scripts.atlas_consensus import vote
+    assert vote(['A','B','X'])=='split'
+    assert vote(['A','B','A'])=='A'
+    assert vote(['T','X','X'])=='X'
