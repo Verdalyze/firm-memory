@@ -1,0 +1,17 @@
+# Restoring the three concentration charts
+
+This is a second open-reference treatment of [the same IHS exhibit](native_ihs.md), Project Mango, image 3, printed page 2. The full local packet, page image and reviewed marks are the inputs. The bank used three doughnuts. A previous reconstruction replaced them with bars. This version restores the three charts and adds the possible overlap interval below them.
+
+Run the following with the earlier study's local files prepared.
+
+```sh
+d=corpus/research/studio/ihs
+python scripts/native_rings.py
+soffice --headless --convert-to pdf --outdir "$d" "$d/IHS-Rich.pptx"
+python scripts/native_consistency.py "$d/IHS-Rich.pptx"
+pdftoppm -singlefile -scale-to 950 -png "$d/IHS-Rich.pdf" "$d/rings-small"
+```
+
+We reviewed both 1600 and 950 pixel renderings. The first draft put a leader over Claro's percentage, a small label across the first ring and text against its interior edge. We repositioned the leaders and percentages, reduced the center labels, restored the transaction interpretation and dated all three charts. The 13 historical mark placements are independent editable pictures. Each ring has a separate embedded workbook. All 18 input values agreed with the original, chart caches and workbook cells. The shareholder inputs sum to 99% at displayed precision. The ring distributes angular widths proportionally and retains the printed percentages as annotations.
+
+The foreground labels, leader lines and interval graphic are PowerPoint objects. Changes to workbook figures will require adjusting those annotations and rechecking the rendering. The 21% to 59% range uses the rounded revenue shares only. No ownership share enters the calculation. This study has no blind score or banker preference data.
