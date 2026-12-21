@@ -211,3 +211,12 @@ def test_brief_separates_roles_and_house_rules(tmp_path):
     assert "SECRET" not in _call(tools, "work_brief", topic="process", stage="analysis")
     with pytest.raises(ValueError):
         _call(tools, "work_brief", topic="process", stage="review", path="/tmp")
+
+
+def test_design_brief_keeps_evidence_bearing_graphics(tmp_path):
+    tools=serve.tools_for(tmp_path,None)
+    for topic,element in [('concentration','doughnut'),('process','funnel'),('pipeline','funnel'),('counterparties','matrix')]:
+        result=_call(tools,'work_brief',topic=topic,stage='design',mode='enhance')
+        assert element in result
+        assert 'inventory' in result
+    assert 'repeated layouts' in _call(tools,'work_brief',topic='process',stage='review')

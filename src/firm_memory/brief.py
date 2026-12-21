@@ -3,8 +3,8 @@
 STAGES = {
     "evidence": "Return a source ledger with page or cell, date, units, population and missing inputs. Keep source wording separate from inference.",
     "analysis": "Return a decision-relevant finding, reproducible calculation and strongest competing explanation. Flag unsupported claims.",
-    "design": "Return an exhibit plan with a title, layout, labels, source and assumptions. Follow approved rules first.",
-    "review": "Recalculate from original evidence. Compare the rendered page with the reference for lost context, overlap and legibility. List blocking discrepancies by location.",
+    "design": "Return an exhibit plan with a title, layout, labels, source and assumptions. Follow approved rules first. Make an inventory of the mapped bank page's charts, stage paths, marks, labels and note anchors. Preserve the relationships each shows. Justify any consolidation.",
+    "review": "Recalculate from original evidence. Compare the rendered page with the reference for lost context, overlap and legibility. Compare the whole deck for repeated layouts across different questions. Identify lost chart types, series, stage paths and qualifiers. List blocking discrepancies by location.",
 }
 
 # A question, a guard against a misleading conclusion, and an optional layout.
@@ -16,19 +16,19 @@ TOPICS = {
     "counterparties": (
         "Which candidates have strategic fit and financial capacity?",
         "Separate evidence of contact from inferred fit. State leverage, cash and issuance assumptions. A logo cannot establish interest.",
-        "Use a tiered company table with approved marks and aligned capacity and product columns."),
+        "Build a tiered product matrix with approved marks, financing components, totals and explicit product status. Distinguish collaborations from owned products."),
     "concentration": (
         "How dependent is revenue on the largest customers?",
         "Check revenue denominators and parent groups. Avoid double counting nested top-five and top-ten shares.",
-        "Show mutually exclusive customer bands with a residual to 100% and comparable period labels."),
+        "For separate mixes use a labeled doughnut per denominator. Preserve rounded shares. If customer and region shares cover the same base, show possible overlap bounds separately."),
     "pipeline": (
         "How much of the remaining target can the pipeline cover?",
         "Deduplicate opportunities. Separate booked revenue and open pipeline. Show gross and weighted coverage with explicit probability assumptions. Flag a nonpositive remaining target.",
-        "Pair a stage table with a bridge from bookings to target and label the uncovered amount."),
+        "Align a stage funnel with the stage table, distinguishing contract value from annual revenue. Label the uncovered amount against the annual target. State whether widths encode quantities."),
     "process": (
         "Where did potential bidders leave the process?",
         "Reconcile unique parties across stages, re-entry and withdrawals. Separate an invitation from a submitted bid and distinguish dates from deadlines.",
-        "Use a dated process timeline with stage counts. Show parallel tracks when bidders re-enter."),
+        "Use a funnel for attrition with parallel bidder tracks and explicit consortium membership. Use a dated timeline when timing or re-entry is the question."),
 }
 OPTIONS = {"stage": list(STAGES), "topic": list(TOPICS), "mode": ["house", "enhance"]}
 SCHEMA = {"type": "object", "additionalProperties": False, "required": ["stage", "topic"],

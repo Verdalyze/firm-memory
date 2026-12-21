@@ -1,0 +1,45 @@
+from collections import Counter
+from xml.etree import ElementTree as ET
+import pytest
+from firm_memory import visual_review as review
+from firm_memory.office import A
+
+
+@pytest.mark.parametrize("points,expected",[
+    ([(0,0),(200,0),(180,30),(20,30)],True),
+    ([(20,30),(180,30),(200,0),(0,0)],True),
+    ([(0,0),(200,0),(200,30),(0,30)],False),
+    ([(0,0),(200,0),(200,30),(20,30)],False),
+    ([(0,0),(200,0),(180,20),(20,30)],False),
+])
+def test_taper(points,expected):
+    path=ET.Element(A+'path')
+    for x,y in points:
+        ET.SubElement(path,A+'pt',x=str(x),y=str(y))
+    assert review.taper(path) is expected
+
+
+def test_no_counting_tapered_connectors_as_funnels():
+    assert review.stages([(10,y,3,20) for y in range(0,80,20)])==0
+    assert review.stages([(0,0,200,30),(20,34,160,30),(40,68,120,30),(60,102,80,30)])==4
+    assert review.stages([(0,0,200,30),(20,34,160,30),(240,68,120,30)])==0
+
+
+def test_coverage_distinguishes_absent_from_fewer():
+    assert review.missing(Counter(doughnutChart=2, pictures=7),{'doughnutChart':3,'pictures':6})=={'doughnutChart':1}
+    assert review.missing(Counter(),{'funnel_steps':4})=={'funnel_steps':4}
+
+
+def test_public_cli_inventory(tmp_path,capsys):
+    from firm_memory import cli, landscape
+    source=tmp_path/"data.csv"
+    source.write_text("name,group,source,amount\nPrivate,Group,Company report,3\n")
+    path=tmp_path/"deck.pptx"
+    landscape.build(source,path,"Private")
+    cli.main(["check-visuals",str(path),"--slide","1","--require","tables=1"])
+    assert '"tables": 1' in capsys.readouterr().out
+    with pytest.raises(SystemExit) as failure:
+        cli.main(["check-visuals",str(path),"--slide","1","--require","doughnutChart=3"])
+    assert failure.value.code==1
+    report=capsys.readouterr().out
+    assert '"shortfall": {"doughnutChart": 3}' in report and 'Private' not in report

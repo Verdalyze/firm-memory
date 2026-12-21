@@ -227,6 +227,11 @@ def main(argv: list[str] | None = None) -> None:
     dk.add_argument("--out", type=Path, required=True)
     dk.add_argument("--model", default="sonnet")
     dk.add_argument("--root", type=Path, default=Path("corpus"))
+    visual = sub.add_parser("check-visuals", help="inventory native chart types, pictures, tables and likely funnel steps")
+    visual.add_argument("pptx", type=Path)
+    visual.add_argument("--slide", type=int, help="one-based slide number")
+    visual.add_argument("--require", action="append", default=[], metavar="TYPE=COUNT",
+                        help="minimum on the selected slide, for example doughnutChart=3")
     cl = sub.add_parser("check-landscape", help="verify the editable comparison against the reviewed CSV and marks")
     cl.add_argument("csv", type=Path)
     cl.add_argument("pptx", type=Path)
@@ -244,6 +249,29 @@ def main(argv: list[str] | None = None) -> None:
     ls.add_argument("--title-size-from", type=Path, help="scale up to three explicit content title sizes from a local PowerPoint")
     ls.add_argument("--style-from", type=Path, help="read only title or theme color from a local PowerPoint")
     a = p.parse_args(argv)
+    if a.cmd == "check-visuals":
+        from .visual_review import inspect, missing
+        try:
+            slides = inspect(a.pptx)
+        except ValueError as exc:
+            p.error(str(exc))
+        if a.require and a.slide is None:
+            p.error("select a slide for the reference check")
+        if a.slide is not None and not 1 <= a.slide <= len(slides):
+            p.error("select an existing slide")
+        expected = {}
+        for rule in a.require:
+            m = re.fullmatch(r"([A-Za-z_]+)=([1-9][0-9]{0,5})", rule)
+            if not m or m[1] in expected:
+                p.error("specify each visual once as TYPE=COUNT")
+            expected[m[1]] = int(m[2])
+        for i,actual in enumerate(slides,1):
+            if a.slide is None or i==a.slide:
+                gap = missing(actual,expected)
+                print(json.dumps(dict(slide=i, observed=actual, shortfall=gap)))
+                if gap:
+                    raise SystemExit(1)
+        return
     if a.cmd == "check-landscape":
         from .screen_check import check
         try:
