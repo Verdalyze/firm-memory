@@ -195,3 +195,19 @@ def test_checks_store_identity_per_request_without_binding(tmp_path, metadata):
     assert not (tmp_path / ".firm.json").exists()
     (tmp_path / metadata).write_text(json.dumps({"firm": "Other"}))
     assert _call(tools, "rules") == serve.FAILED
+
+
+def test_brief_separates_roles_and_house_rules(tmp_path):
+    _export(tmp_path, 1, STD)
+    tools = serve.tools_for(tmp_path, None, firm="f")
+    for stage in ("evidence", "analysis", "design", "review"):
+        for topic in ("operations", "counterparties", "concentration", "pipeline", "process"):
+            result = _call(tools, "work_brief", topic=topic, stage=stage)
+            assert ("action titles" in result) == (stage in ("design", "review"))
+            assert "Optional visual" not in result
+    assert "clustered" in _call(tools, "work_brief", topic="operations", stage="design", mode="enhance")
+    (tmp_path / "exports/1/standard.md").write_text("SECRET")
+    assert _call(tools, "work_brief", topic="process", stage="design") == serve.FAILED
+    assert "SECRET" not in _call(tools, "work_brief", topic="process", stage="analysis")
+    with pytest.raises(ValueError):
+        _call(tools, "work_brief", topic="process", stage="review", path="/tmp")

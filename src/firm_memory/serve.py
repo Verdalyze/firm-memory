@@ -3,7 +3,7 @@ import json
 import re
 from pathlib import Path
 
-from . import export
+from . import brief, export
 from .firm_store import check_firm
 
 NONE = "No approved house standard exists yet."
@@ -105,6 +105,8 @@ def tools_for(store: Path, library: Path | None, *, firm: str | None = None) -> 
 
     T = lambda n, d, s, f: {"name": n, "description": d, "inputSchema": s, "fn": f}
     return [
+        T("work_brief", "Instructions for one exhibit stage. Design and review include approved rules. Use enhance for an optional layout.",
+          brief.SCHEMA, lambda a: brief.instructions(a, rules, FAILED)),
         T("house_standard", "The full approved house standard, with export number and approval date.", _SCHEMA(), house),
         T("rules", "Numbered house rules; with a query, only rules containing every word.", _SCHEMA(query="words to match"), rules),
         T("exemplars", "Approved before/after exemplars, optionally filtered by pattern substring.", _SCHEMA(pattern="pattern substring"), exemplars),
