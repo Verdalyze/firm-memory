@@ -6,6 +6,14 @@ Local ingestion and default standard drafting run without a model or network con
 
 Status: design stage. See [docs/DESIGN.md](docs/DESIGN.md) and [GLOSSARY.md](GLOSSARY.md).
 
+## Use your existing tools
+
+[Build an editable slide from a spreadsheet export](docs/research/2026-12-21-lean-workflow.md) with optional local logos and a PowerPoint heading color. The installed command runs offline without a model or API key.
+
+```sh
+uv run firm-memory landscape examples/landscape.csv --title "Illustrative operating comparison" --out sample.pptx
+```
+
 ## Try it in a minute
 
 ```bash
@@ -111,7 +119,7 @@ Claude Desktop (`claude_desktop_config.json`; `"command"` may need the full path
 
     {"mcpServers": {"firm-memory": {"command": "uv", "args": ["--directory", "/path/to/firm-memory", "run", "firm-memory", "serve", "--firm", "NAME", "--library", "/path/to/library.json"]}}}
 
-- Tools: `house_standard`, `rules`, `exemplars`, `visual_types`, `visual_type`. A new approval is served on the next call, with no restart. `--library` is optional; without it the visual tools say none is configured.
+- Tools: `work_brief`, `house_standard`, `rules`, `exemplars`, `visual_types`, `visual_type`. A new approval is served on the next call, with no restart. `--library` is optional; without it the visual tools say none is configured.
 
 ## Step 7: sync from SharePoint (optional)
 Mirror every saved version of the PowerPoint, Word and Excel files in a SharePoint folder, then learn from them. The connector is read-only, and tokens live in memory only.
