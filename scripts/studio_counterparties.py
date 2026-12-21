@@ -13,7 +13,7 @@ from scripts.native_trends import ROOT, STUDIO, px, paint, rgb
 
 
 
-def build(alt=False):
+def build(alt=False, revised=False):
     if alt:
         INK, TEAL, MUTE, HAIR = '151F33','2747B4','475878','CDD4E1'
     else:
@@ -28,16 +28,40 @@ def build(alt=False):
     with (STUDIO/'personalis.csv').open() as f:
         rows = list(csv.DictReader(f))
     deck = Presentation()
-    deck.slide_width,deck.slide_height = px(1200),px(780)
+    deck.slide_width,deck.slide_height = px(1320 if revised else 1200),px(780)
     slide = deck.slides.add_slide(deck.slide_layouts[6])
 
+    def shift(x):
+        return x+32 if revised and x>=89 else x
+
     def box(x,y,w,h,color):
+        if revised and x+w==1158:
+            w=1278-shift(x)
+        x=shift(x)
         s=slide.shapes.add_shape(MSO_SHAPE.RECTANGLE,*map(px,(x,y,w,h)))
         paint(s.fill,color)
         s.line.fill.background()
         s._element.xpath('./p:style/a:effectRef')[0].set('idx','0')
 
     def text(x,y,w,value,size=14,color=INK,bold=False,align='center',face='Liberation Sans'):
+        x=shift(x)
+        if revised:
+            if value=='Acquisition capacity':
+                value='Illustrative acquisition capacity'
+            elif value=='Selected BD':
+                value='Selected business development'
+                w=222
+            elif value.startswith('24 April'):
+                x+=88
+            elif value=='Company':
+                w+=32
+            elif value=='Toucan':
+                y-=8
+                text(54,201,142,'Existing collaboration⁵',12,MUTE)
+            elif value.startswith('+'):
+                bold=False
+            elif x==1054 and value=='–':
+                w=222
         t=slide.shapes.add_textbox(*map(px,(x,y-size*.72,w,size*1.44)))
         f=t.text_frame
         f.word_wrap=False
@@ -56,6 +80,10 @@ def build(alt=False):
         return t
 
     def logo(name,bounds,x,y,w,h):
+        if revised and x>1020 and y<616:
+            x=1133+(x-1090)*1.47
+            w*=1.22
+        x=shift(x)
         img=image.crop(bounds)
         scale=min(w/img.width,h/img.height,1.1)
         buf=BytesIO()
@@ -103,7 +131,9 @@ def build(alt=False):
             text(1022,y,136,'–',14,MUTE)
         box(42 if i in (0,3,5,6) else 89,y+32,1116 if i in (0,3,5,6) else 1069,1,INK if i in (0,3,5,6) else HAIR)
     for y,v in [(320,'Tier 1'),(485,'Tier 2'),(578,'Notif.'),(594,'oblig.')]:
-        text(42,y,48,v,13,TEAL,True,'left')
+        if revised:
+            v={'Notif.':'Notification','oblig.':'obligation'}.get(v,v)
+        text(42,y,78 if revised else 48,v,12 if revised else 13,TEAL,True,'left')
     for m in [('Personalis',(882,165,965,185),1090,175,80,19),('Ambry Genetics',(916,187,995,206),1121,200,70,16),
               ('Paige',(884,207,949,229),1054,200,56,19),('Foresight Diagnostics',(893,257,988,287),1090,254,102,31),
               ('Foundation Medicine',(863,455,937,477),1058,430,67,17),('SAGA Diagnostics',(941,454,984,478),1124,430,46,18),
@@ -112,7 +142,7 @@ def build(alt=False):
         logo(*m)
     text(42,652,76,'Other',13,TEAL,True,'left')
     for j,row in enumerate(rows[6:]):
-        mark(row,163+j*105,652,92,39)
+        mark(row,163+j*(113 if revised else 105),652,92,39)
     box(42,683,1116,1,HAIR)
     notes=[
         'Source   Centerview Partners and TD Cowen, Personalis board materials, 28 April 2026, p. 20. Public filings and FactSet. Listing alone cannot establish buyer interest.',
@@ -120,15 +150,18 @@ def build(alt=False):
         '4   Guardant excludes shares issuable on in-the-money convertibles.     5   Toucan entered a strategic collaboration with Personalis in November 2023 to develop and co-commercialize NeXT Personal Dx.',
         'Amounts reflect source rounding. No indicates no product per the source. NeXT Personal is a collaboration. Dashes reproduce blank capacity or selected BD entries.'
     ]
+    if revised:
+        notes[-1]='Roche examples include Foundation Medicine, SAGA Diagnostics, Flatiron, GenMark and LumiraDx. Amounts reflect source rounding. No indicates no product per the source.'
     for n,note in enumerate(notes):
         t=text(42,701+17*n,1116,note,11.1,MUTE,False,'left')
         if not n:
             t.click_action.hyperlink.address=assets[rows[0]['asset_id']]['url']
     out=STUDIO/'modern'
     out.mkdir(exist_ok=True)
-    deck.save(out/('Personalis-Alt.pptx' if alt else 'Personalis.pptx'))
+    deck.save(out/('Personalis-Final.pptx' if revised else 'Personalis-Alt.pptx' if alt else 'Personalis.pptx'))
 
 
 if __name__=='__main__':
     build()
     build(True)
+    build(revised=True)
