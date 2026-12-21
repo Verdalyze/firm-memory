@@ -13,7 +13,7 @@ OUT = ROOT/'pair-review'
 GROUPS = [valuation_examples, business_examples, discovery_examples, investor_examples]
 
 
-def sample(challenger=False):
+def sample(challenger=False, holdout=False):
     rng = random.Random(20261222)
     index = json.loads((ROOT/'neighbors.json').read_text())
     rows = []
@@ -24,7 +24,18 @@ def sample(challenger=False):
             rows.append(dict(group=group.__name__.split('.')[-1], source=src,
                              order=order, candidates=[index[src][k][0] for k in order]))
     rng.shuffle(rows)
-    if challenger:
+    if holdout:
+        previous = {row['source'] for row in rows}
+        rng = random.Random(20261224)
+        rows = []
+        for group in GROUPS:
+            pool = [note['image'] for note in group.EXAMPLES if note['image'] not in previous]
+            for src in rng.sample(pool, min(8, len(pool))):
+                order = rng.sample(['challenger', 'related'], 2)
+                rows.append(dict(group=group.__name__.split('.')[-1], source=src,
+                                 order=order, candidates=[index[src][k][0] for k in order]))
+        rng.shuffle(rows)
+    elif challenger:
         # Preserve the original query set while masking the previous position of related.
         rng = random.Random(20261223)
         for row in rows:
@@ -69,10 +80,12 @@ def summarize(ratings, out):
 if __name__ == '__main__':
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--ratings', type=Path)
-    parser.add_argument('--challenger', action='store_true')
+    modes = parser.add_mutually_exclusive_group()
+    modes.add_argument('--challenger', action='store_true')
+    modes.add_argument('--holdout', action='store_true', help='Compare challenger on fresh queries')
     parser.add_argument('--out', type=Path, default=OUT)
     args = parser.parse_args()
     if args.ratings:
         summarize(args.ratings, args.out)
     else:
-        render(sample(args.challenger), args.out)
+        render(sample(args.challenger, args.holdout), args.out)
