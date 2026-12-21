@@ -95,14 +95,14 @@ def build(path,out,title,period,units,source,target,note=''):
         if g<b:
             box(36+g,93,b-g,23,'F0F0F0')
     if min(a,b)>170:
-        text(46,93,min(a,b)-20,23,f'{weighted} weighted',11,'FFFFFF',True)
+        text(46,93,min(a,b)-20,23,f'{weighted} weighted',11,'FFFFFF')
     if min(g,b)-a>155:
-        text(36+a,93,min(g,b)-a,23,f'{gap} gap',11,RUST,True,'ctr')
+        text(36+a,93,min(g,b)-a,23,f'{gap} gap',11,RUST,False,'ctr')
     box(35+b,88,2,33,RUST)
     diff=f'{gap} gap' if gap>0 else f'{-gap} surplus' if gap<0 else 'on target'
     if min(g,b)-a>155:
         diff=f'{weighted} of {goal}'
-    text(36,121,340,26,f'{weighted/goal:.0%} covered   /   {diff}',14,TEAL,True)
+    text(36,121,340,26,f'{weighted/goal:.0%} covered   /   {diff}',13,TEAL)
     if gross>=goal:
         msg=f'Target requires {goal/gross:.0%} of gross revenue. Current weights imply {weighted/gross:.0%}.'
     else:

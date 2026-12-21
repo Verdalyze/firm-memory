@@ -20,3 +20,9 @@ The event and ownership examples were outside this experiment. The body edge com
 Run `python -m scripts.studio_finish` then `python -m scripts.studio_depth_review --finished` after assembling the reviewed outputs. The first eight pages retain company-specific style. The remaining cases cover geography, vessel counts, charter periods, ownership flows, diligence intensity and price history. The comparison uses the original images and the working PowerPoint exports. It keeps the mapping separate from the editorial studies. Historical source files remain unchanged.
 
 The optional local hd directory contains manually selected PNG assets, each with the source URL and usage note in its manifest. A file with more pixels can still be blurry. Inspect it at presentation scale and at high zoom. Some official brand variants postdate or differ from the historical image. Use the original filing for historical identity. The local research selections grant no reuse rights. Use approved, licensed marks for client deliverables.
+
+## Typography and image pass
+
+Keep different companies’ templates distinct. The Forian bridge uses regular 14 pt for the weighted figure, coverage and remaining gap. IHS ring centers use regular 25.5 pt in place of bold 35.25 pt. Stage counts and the Personalis matrix retain their structure.
+
+Across 33 replaced placements (17 Personalis, 8 IHS, 6 Penske, 2 AvidXchange), the median ratio of embedded image width to displayed width at 1920 pixels rose from 0.75 to 9.04. Two originally met or exceeded one pixel per displayed pixel. All 33 now do. This measures available sampling resolution only. The remaining filing crops are outside this denominator. Some current marks, including Danaher, differ from the historical artwork. Treat this version as a legibility experiment.
