@@ -291,13 +291,13 @@ def main(argv: list[str] | None = None) -> None:
         for i,actual in enumerate(slides,1):
             if a.slide is None or i==a.slide:
                 gap = missing(actual,expected)
-                report = dict(slide=i, observed=actual, shortfall=gap)
+                visual_result = dict(slide=i, observed=actual, shortfall=gap)
                 if a.mark_width is not None:
-                    report["marks"] = [mark for mark in marks if mark["slide"] == i]
-                    if any(mark["upscaled"] for mark in report["marks"]):
+                    visual_result["marks"] = [mark for mark in marks if mark["slide"] == i]
+                    if any(mark["upscaled"] for mark in visual_result["marks"]):
                         print(f"Slide {i} enlarges a PNG beyond its native width.",file=sys.stderr)
                         review_needed = True
-                print(json.dumps(report))
+                print(json.dumps(visual_result))
                 if actual.get("negative_points_at_risk"):
                     print(f"Slide {i} requires a signed bar check before LibreOffice PDF export.",file=sys.stderr)
                     review_needed = True
