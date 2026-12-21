@@ -9,3 +9,20 @@ The original funnel gives most visual weight to the $44.7m of unweighted contrac
 The first layout obscured which contract column was weighted. The revised version groups and labels both sets separately, restores approximate target shares and spells out the revenue denominator. It keeps the reference heading and shortens stage descriptions. The slide uses editable shapes and manual text in PowerPoint. The bars have no workbook links. We checked the LibreOffice rendering beside the original. Numeric token review found no omissions. Added values are the gap, coverage and conversion ratios, displayed row sum and rounding difference. Mutations simulating the missing decimal, a changed total and a dropped count failed reconciliation. This is a case study without a preference score.
 
 For local reproduction, use scripts/atlas_ocr.swift in accurate mode on all source images to create ocr.jsonl in corpus/research/studio/pipeline. Inspect and transcribe page 9 into reviewed.txt with four heading lines, four stage rows, the total and the original note and target paragraphs. The last five fields on each stage and total row are weighted and gross contract amounts, count, weighted and gross annual revenue. Keep currency symbols and use a tilde for approximate values. Save process_pipeline.packet() as packet.json in that same directory. Run scripts/process_pipeline.py with python-pptx, export Coverage.pptx as Coverage.pdf via LibreOffice and run scripts/process_pipeline_review.py with ReportLab, pypdf and pypdfium2. Keep evidence and outputs local.
+
+## Reuse the structure with an existing spreadsheet
+
+The installed `pipeline` command creates a single editable PowerPoint directly from reviewed stage data. It works offline with the Python standard library. Use a new destination each time.
+
+```sh
+uv run firm-memory pipeline examples/pipeline.csv --out pipeline.pptx \
+  --title 'New business pipeline' --period 2026E --units 'USD millions' \
+  --target 7.5 --source 'Illustrative sales ledger as of 30 June'
+uv run firm-memory check-visuals pipeline.pptx --slide 1 --require funnel_steps=4
+```
+
+Use three to six unique stage names, in process order. Each opportunity belongs to exactly one stage. Exclude bookings from the open pipeline. Supply the remaining target for the stated period. Use amounts in the same unit, plain decimals up to three places, and UTF-8 comma-delimited data. Contract columns cover the full contract. Revenue columns cover the stated period. Weighted values cannot exceed gross. Add an optional final Total row when the original displays independently rounded amounts. Counts must agree exactly. Other differences must fit a half-unit allowance per printed value and are disclosed on the slide. The program cannot recover underlying probabilities or check for duplicate deals in an aggregate export.
+
+The main scale compares weighted revenue, remaining gap and gross revenue with a target marker. The funnel follows stage order even if amounts rise at a later stage. The annual revenue pairs use a common scale. Regenerate the slide when data changes. These are native shapes without a linked workbook. Use a generic or approved title, source and optional note because command arguments can remain in shell history.
+
+The Forian replay reproduced the reported 59% coverage, 67% required conversion and 39% implied conversion. The first draft attached the rounding warning to the wrong metric. The corrected output names weighted revenue. Regression cases include surplus, exactly on target, insufficient gross pipeline and inconsistent counts. This workflow has been exercised on one real pipeline and synthetic cases. It still needs a second independent transaction before adopting it as a general benchmark.

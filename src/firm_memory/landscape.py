@@ -164,6 +164,10 @@ def build(source, out, title, note='', logos=None, style_from=None, title_size_f
         slide,pictures=_draw(fields,rows,others,title,_clean(note),logos,ink,size)
     except ValueError:
         raise ValueError('Check the logo identifiers and PNGs, or shorten text that does not fit') from None
+    write_slide(out,slide,title,pictures)
+
+
+def write_slide(out,slide,title,pictures):
     data = BytesIO()
     ppt.write_package([ppt.slide_xml(slide)],{'company':title},ppt.H,data,[pictures])
     with os.fdopen(os.open(out,os.O_WRONLY|os.O_CREAT|os.O_EXCL,0o600),'wb') as dest:

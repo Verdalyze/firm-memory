@@ -227,6 +227,12 @@ def main(argv: list[str] | None = None) -> None:
     dk.add_argument("--out", type=Path, required=True)
     dk.add_argument("--model", default="sonnet")
     dk.add_argument("--root", type=Path, default=Path("corpus"))
+    pipe = sub.add_parser("pipeline", help="render a reviewed pipeline with contract funnel and annual revenue coverage")
+    pipe.add_argument("csv",type=Path)
+    pipe.add_argument("--out",type=Path,required=True)
+    for field in ("title","target","period","units","source"):
+        pipe.add_argument("--"+field,required=True)
+    pipe.add_argument("--note",default="")
     visual = sub.add_parser("check-visuals", help="inventory native chart types, pictures, tables and likely funnel steps")
     visual.add_argument("pptx", type=Path)
     visual.add_argument("--slide", type=int, help="one-based slide number")
@@ -249,6 +255,18 @@ def main(argv: list[str] | None = None) -> None:
     ls.add_argument("--title-size-from", type=Path, help="scale up to three explicit content title sizes from a local PowerPoint")
     ls.add_argument("--style-from", type=Path, help="read only title or theme color from a local PowerPoint")
     a = p.parse_args(argv)
+    if a.cmd == "pipeline":
+        import csv
+        from .pipeline import build
+        try:
+            build(a.csv,a.out,a.title,a.period,a.units,a.source,a.target,a.note)
+        except FileExistsError:
+            p.error("choose a new output file")
+        except (OSError,UnicodeError,csv.Error):
+            p.error("check the UTF-8 CSV and local file paths")
+        except ValueError as exc:
+            p.error("shorten text to fit the exhibit" if str(exc).startswith("text does not fit") else str(exc))
+        return
     if a.cmd == "check-visuals":
         from .visual_review import inspect, missing
         try:

@@ -140,3 +140,7 @@ Mirror every saved version of the PowerPoint, Word and Excel files in a SharePoi
 - `--folder` is relative to the site's default document library (no `Shared Documents/` prefix); other libraries are not supported yet.
 - Each first-level subfolder is a matter; files directly in the folder go to matter `_root`. Files go to `<store>/graph/`; `<store>/graph-manifest.jsonl` holds SharePoint authors and dates, which `ingest` prefers over the file's own properties. A re-run downloads only new versions and removes local files whose versions are gone from SharePoint.
 - `--tenant` and `--client-id` may come from env `FIRM_MEMORY_TENANT` and `FIRM_MEMORY_CLIENT_ID`. The store defaults to `~/.firm-memory/NAME` and must be outside this repo. Output is counts only.
+
+## Non-valuation exhibits
+
+[Build an editable pipeline funnel and revenue coverage chart](docs/research/2026-12-21-pipeline-study.md) from a reviewed sales export. [Check visual coverage](docs/research/2026-12-21-exhibit-depth.md) against a reference page before comparing style.
