@@ -273,16 +273,17 @@ def _fmt(fmt):
     return lambda v: f"{pre}{_num(v):,.{dec}f}{suf}"
 
 
-def _football_field(s, sl, top, bottom):
+def _football_field(s, sl, top, bottom, horizontal_bands=False):
     t = THEME
     ax = sl["axis"]
     lo, hi, step = float(ax["min"]), float(ax["max"]), float(ax["step"])
     if hi <= lo or step <= 0:
         raise ValueError("axis needs max > min and step > 0")
     f = _fmt(ax.get("format"))
-    band_w = 0.28 * EMU_IN
+    band_w = (1.35 if horizontal_bands else 0.28) * EMU_IN
     label_x = MX + band_w + 0.1 * EMU_IN
-    label_w = 0.29 * W - label_x
+    # Preserve row label space when widening method bands.
+    label_w = 0.29 * W - (MX + 0.28 * EMU_IN + 0.1 * EMU_IN)
     pad = 0.6 * EMU_IN                                    # room for end labels at the axis extremes
     x0, x1 = MX + label_w + band_w + 0.1 * EMU_IN + pad, MX + CW - pad
     k = (x1 - x0) / (hi - lo)
@@ -361,6 +362,7 @@ def _football_field(s, sl, top, bottom):
 
     families = [(t["primary"], t["primary_mid"]), (t["accent"], t["accent_light"])]
     y = rows_top
+    foreground = []
     fam = 0
     for gi, g in enumerate(sl["groups"]):
         if not g["rows"]:
@@ -371,9 +373,12 @@ def _football_field(s, sl, top, bottom):
         gh = pitch * len(g["rows"])
         if y > rows_top:
             line(s, f"Group rule {gi}", MX, y, MX + CW, y, t["grey_light"], 0.5)
-        bpt, blines = fit(g["name"], gh - 0.08 * EMU_IN, band_w - 0.04 * EMU_IN, 8, 6, bold=True)
+        box = (gh - 0.08 * EMU_IN, band_w - 0.04 * EMU_IN)
+        if horizontal_bands:
+            box = box[::-1]
+        bpt, blines = fit(g["name"], *box, 8, 6, bold=True)
         shape(s, f"Band: {g['name']}", MX, y + 0.04 * EMU_IN, band_w, gh - 0.08 * EMU_IN,
-              fill=t["grey"] if ref else t["primary"], anchor="ctr", vert="vert270",
+              fill=t["grey"] if ref else t["primary"], anchor="ctr", vert=None if horizontal_bands else "vert270",
               paras=[_p([_run(ln, bpt, t["white"], True)], "ctr", bpt) for ln in blines])
         txt_c = t["grey_dark"] if ref else t["text"]
         for r in g["rows"]:
@@ -408,6 +413,8 @@ def _football_field(s, sl, top, bottom):
                 vw = text_w(f(v), vpt) + 0.02 * EMU_IN
                 text(s, f"Value: {r['label']} {v}", xx - vw if al == "r" else xx, cy - vpt * LINE * PT / 2, vw,
                      vpt * LINE * PT, [f(v)], vpt, txt_c, algn=al, anchor="ctr", fill=t["white"])  # white ground over dashed alt edges
+                if horizontal_bands:
+                    foreground.append(s.parts.pop())  # keep endpoint values above reference lines
             # markers: diamond on the bar, label above
             for m in r.get("markers") or []:
                 d = min(0.16 * EMU_IN, bar_h * 0.8)
@@ -425,6 +432,7 @@ def _football_field(s, sl, top, bottom):
         emph = ln.get("emphasis")
         line(s, f"Line: {ln['label']}", X(ln["value"]), rows_top - tier * tier_h - 0.04 * EMU_IN, X(ln["value"]),
              axis_y, t["primary"] if emph else t["grey_dark"], 1.5 if emph else 0.75, "dash")
+    s.parts.extend(foreground)
 
 
 # --- tables --------------------------------------------------------------------------------------------------
@@ -575,12 +583,12 @@ def _tables(s, sl, top, bottom):
 
 # --- package -------------------------------------------------------------------------------------------------
 
-def _slide_xml(sl, deck, page, h):
+def _slide_xml(sl, deck, page, h, horizontal_bands=False):
     s = _Slide(h)
     top = _header(s, sl)
     bottom = _notes(s, sl) - 0.12 * EMU_IN
     if sl["layout"] == "football_field":
-        _football_field(s, sl, top, bottom)
+        _football_field(s, sl, top, bottom, horizontal_bands)
     elif sl["layout"] == "tables":
         _tables(s, sl, top, bottom)
     else:
@@ -618,14 +626,15 @@ _EMPTY_TREE = ('<p:cSld{name}><p:spTree><p:nvGrpSpPr><p:cNvPr id="1" name=""/><p
 _CT = "application/vnd.openxmlformats-officedocument."
 
 
-def render(spec: dict, out: Path, size=(1600, 900)) -> None:
+def render(spec: dict, out: Path, size=(1600, 900), *, horizontal_bands=False) -> None:
     """Writes `spec` (slide spec v1) as a native .pptx at `out`, width 12192000 EMU and the aspect ratio of `size`
-    (pixels; default 16:9). Raises ValueError if content cannot fit."""
+    (pixels; default 16:9). Raises ValueError if content cannot fit.
+    horizontal_bands opts into the experimental football-field layout for short groups."""
     h = round(W * size[1] / size[0])
     if spec.get("spec") != 1:
         raise ValueError("expected slide spec v1")
     deck = spec.get("deck") or {}
-    slides = [_slide_xml(sl, deck, i, h) for i, sl in enumerate(spec["slides"], 1)]
+    slides = [_slide_xml(sl, deck, i, h, horizontal_bands) for i, sl in enumerate(spec["slides"], 1)]
     files = {
         "ppt/theme/theme1.xml": _theme_xml(),
         "ppt/slideMasters/slideMaster1.xml": (
