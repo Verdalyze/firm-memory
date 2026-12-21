@@ -27,3 +27,7 @@ Run from the repository root with Chrome and Pillow installed.
 python scripts/research_blindspots.py
 python -m pytest tests/test_research_blindspots.py
 ```
+
+## Screening replay
+
+Run `python scripts/release_screen.py` in the research environment with Chrome and Pillow. It writes one entry per task and HTML attempt to the local corpus/research/h25-review-queue.json file. The browser flagged 32 renderings for repair, and the review-only warnings sent nine more to inspection. The 29 other outputs cover 22 of 35 distinct tasks. They proceed to evidence review, with no automatic approval. The screen would hold seven of 26 unanimous preference winners, including two with browser warnings. Thirteen tasks have no clear HTML candidate from either pass. This is a retrospective queue, not a claim that every warning was a defect.
