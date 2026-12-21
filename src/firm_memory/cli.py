@@ -236,6 +236,7 @@ def main(argv: list[str] | None = None) -> None:
     pipe.add_argument("--full-from",help="assume this stage and all following stages convert in full")
     visual = sub.add_parser("check-visuals", help="inventory native chart types, pictures, tables and likely funnel steps")
     visual.add_argument("pptx", type=Path)
+    visual.add_argument("--mark-width", type=int, help="check landscape PNGs at this slide width in pixels")
     visual.add_argument("--slide", type=int, help="one-based slide number")
     visual.add_argument("--require", action="append", default=[], metavar="TYPE=COUNT",
                         help="minimum on the selected slide, for example doughnutChart=3")
@@ -269,9 +270,11 @@ def main(argv: list[str] | None = None) -> None:
             p.error("shorten text to fit the exhibit" if str(exc).startswith("text does not fit") else str(exc))
         return
     if a.cmd == "check-visuals":
-        from .visual_review import inspect, missing
+        from .visual_review import inspect, missing, mark_resolution
         try:
             slides = inspect(a.pptx)
+            if a.mark_width is not None:
+                marks = mark_resolution(a.pptx, a.mark_width)
         except ValueError as exc:
             p.error(str(exc))
         if a.require and a.slide is None:
@@ -288,7 +291,13 @@ def main(argv: list[str] | None = None) -> None:
         for i,actual in enumerate(slides,1):
             if a.slide is None or i==a.slide:
                 gap = missing(actual,expected)
-                print(json.dumps(dict(slide=i, observed=actual, shortfall=gap)))
+                report = dict(slide=i, observed=actual, shortfall=gap)
+                if a.mark_width is not None:
+                    report["marks"] = [mark for mark in marks if mark["slide"] == i]
+                    if any(mark["upscaled"] for mark in report["marks"]):
+                        print(f"Slide {i} enlarges a PNG beyond its native width.",file=sys.stderr)
+                        review_needed = True
+                print(json.dumps(report))
                 if actual.get("negative_points_at_risk"):
                     print(f"Slide {i} requires a signed bar check before LibreOffice PDF export.",file=sys.stderr)
                     review_needed = True

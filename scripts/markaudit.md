@@ -34,3 +34,5 @@ Use `firm_memory.visual_review.mark_resolution(path, width_px=1920)` to inspect 
 The same pair of checked historical marks in a landscape test fixture measured 99 × 31 and 100 × 24 pixels with padding. The default layout requested 147 and 192 pixels respectively at 1920 pixels across. Both need a smaller frame or a larger matching source. The original study uses different placement sizes. Inspect each export separately.
 
 This check assumes the generator's ungrouped, uncropped PNGs with their original proportions. It checks horizontal sampling only and does not decode pixels. An enlarged or blurred source can still pass. Use the landscape content check for asset correspondence and review artwork, rights and readability separately.
+
+Run `firm-memory check-visuals deck.pptx --mark-width 1920` for an unedited landscape export. The opt-in check reports available dimensions by picture number, prints a warning and exits 1 for upscaling. It cannot establish image sharpness or historical identity. Unsupported inputs fail inspection.

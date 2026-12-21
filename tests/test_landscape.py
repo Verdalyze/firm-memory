@@ -113,3 +113,19 @@ def test_calibration_does_not_silently_shrink_overlong_title(tmp_path):
     with pytest.raises(SystemExit):
         make(tmp_path, HEADER+ROW, '--title-size-from', str(style), '--title', 'Long title '*20)
     assert not (tmp_path/'deck.pptx').exists()
+
+
+def test_cli_logo_width_is_opt_in(tmp_path,capsys):
+    (tmp_path/'aa.png').write_bytes(PNG)
+    out=make(tmp_path,HEADER+ROW,'--logos',str(tmp_path))
+    cli.main(['check-visuals',str(out)])
+    assert 'marks' not in capsys.readouterr().out
+    with pytest.raises(SystemExit) as stop:
+        cli.main(['check-visuals',str(out),'--mark-width','1920'])
+    assert stop.value.code==1
+    capture=capsys.readouterr()
+    assert '"upscaled": true' in capture.out
+    assert 'A & Co' not in capture.out+capture.err
+    with pytest.raises(SystemExit) as stop:
+        cli.main(['check-visuals',str(out),'--mark-width','0'])
+    assert stop.value.code==2
