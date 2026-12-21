@@ -19,3 +19,11 @@ For the 128 queries with another eligible book, deliberately choose the competin
 Carry the source document digest, page order and image digest through the review. Check them against a trusted local packet before composing a comparison. Treat a candidate from a different book as a research lead. Never silently widen to issuer-wide search on a missing match. The preexisting reference workflow validates the full packet on replay. A digest verifies unchanged bytes against an earlier record. The analyst must establish that the original association was correct.
 
 Run `python -m scripts.r02_scope` after the R02 baseline with the same frozen inputs. Output columns are correct, wrong and declined. The wrong-book row has no positive condition.
+
+## Could specific contradictions flag a visually similar substitute?
+
+The [independent audit](R02-audit.md) found a region swap on ReNew. The CY2026 comparison uses different peer regions while the following year's ranges are identical. Run `python -m scripts.r02_conflicts` on the scored development set. An explicit India versus North America check caught the motivating error only. Checking for two missing OCR anchors among dollars with two decimals and trading multiples caught nine of 46 wrong suggestions and flagged three of 128 correct ones. The region check added no incremental recall. The wrong region omitted the $13.65 and $18.06 endpoints and 13.0x and 15.0x multiples. The correct page contained all four. This alert is too weak for automatic approval. Its vocabulary and thresholds were informed by these errors.
+
+## Export check
+
+For a review packet where the original is known, run `python -m scripts.studio_evidence`. The local five-page set uses Bumble image 2, Greenfire 47 and 48 and Mister Car Wash 5 and 6. Verify the filed document, the assigned image and the first drawn JPEG stream in the final comparison. Verify the candidate text against its corresponding standalone PDF and check the PowerPoint archive against each original file. Five mappings passed, all 20 possible wrong source assignments were rejected. This is a deterministic file integrity check for our own comparison layout. It does not validate the initial page choice, layout geometry, financial truth or the semantic content of a chart. A PDF optimizer that recompresses the image requires a new review.
