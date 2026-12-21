@@ -53,3 +53,11 @@ python -m scripts.typebench --raw
 python -m scripts.typebench --caps
 python -m scripts.typebench
 ```
+
+## Applying a local PowerPoint sample
+
+Use `firm-memory landscape examples/landscape.csv --title-size-from /private/sample.pptx --title 'Operating comparison' --out calibrated.pptx` with a trusted reference. The flag is independent of `--style-from`, which supplies color. The size reader considers the first three visible slides with regular title placeholders in presentation order and skips centered cover headings. A single explicit sample works. With multiple samples, at least two must agree within one point. Text runs need an explicit uniform size within each heading. The median scales by the square root of the new-to-old area ratio, rounded to half points. The CLI rejects sizes below 17 points or titles that would require shrinking to fit.
+
+The empirical study measures visible ink. This implementation transfers native point size, a separate engineering approximation. Fonts, weight, auto-fit, line spacing and inherited styles can change visible geometry. In a convenience check of 89 local research PowerPoints only five provided readable sizes under this strict rule. The files include related reconstructions and offer little evidence about typical firm templates. Test an approved sample before adoption.
+
+The Personalis SEC packet, image 21, supplied the comparison. Its source is an image. We used the prior editable reconstruction as the local size sample. At 24 points the replay matched the earlier 920-pixel raster byte for byte. We inspected a deliberate 22-point variant and then reinstated the bank's heading wording at 24 points. The reference remains a narrower page with a different typeface, color and scope. Independent table and logo checks passed on the final output. All samples remain under the ignored corpus.

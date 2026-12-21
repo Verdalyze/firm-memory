@@ -84,3 +84,32 @@ def test_locale_export(tmp_path,separator,space):
 def test_multiline_csv_still_refused(tmp_path):
     with pytest.raises(SystemExit):
         make(tmp_path,'name;group;source;Sales\nCo;A;"Two\nlines";1\n')
+
+
+def test_opt_in_title_size(tmp_path):
+    from tests.test_house_ink import sizes
+    style = tmp_path/'book.pptx'
+    sizes(style, [[22]])
+    out = make(tmp_path, HEADER+ROW, '--title-size-from', str(style))
+    with ZipFile(out) as z:
+        page = z.read('ppt/slides/slide1.xml')
+        assert b'PRIVATE' not in page
+        assert ET.fromstring(page).find('.//{*}rPr').get('sz') == '2200'
+
+
+def test_oversized_title_rejected(tmp_path):
+    from tests.test_house_ink import sizes
+    style = tmp_path/'book.pptx'
+    sizes(style, [[42]])
+    with pytest.raises(SystemExit):
+        make(tmp_path, HEADER+ROW, '--title-size-from', str(style))
+    assert not (tmp_path/'deck.pptx').exists()
+
+
+def test_calibration_does_not_silently_shrink_overlong_title(tmp_path):
+    from tests.test_house_ink import sizes
+    style = tmp_path/'book.pptx'
+    sizes(style, [[24]])
+    with pytest.raises(SystemExit):
+        make(tmp_path, HEADER+ROW, '--title-size-from', str(style), '--title', 'Long title '*20)
+    assert not (tmp_path/'deck.pptx').exists()

@@ -241,6 +241,7 @@ def main(argv: list[str] | None = None) -> None:
     ls.add_argument("--title", default="Potential strategic counterparties")
     ls.add_argument("--note", default="")
     ls.add_argument("--logos", type=Path, help="approved local PNG directory")
+    ls.add_argument("--title-size-from", type=Path, help="scale up to three explicit content title sizes from a local PowerPoint")
     ls.add_argument("--style-from", type=Path, help="read only title or theme color from a local PowerPoint")
     a = p.parse_args(argv)
     if a.cmd == "check-landscape":
@@ -268,7 +269,7 @@ def main(argv: list[str] | None = None) -> None:
     if a.cmd == "landscape":
         from .landscape import build
         try:
-            build(a.csv, a.out, a.title, a.note, a.logos, a.style_from)
+            build(a.csv, a.out, a.title, a.note, a.logos, a.style_from, a.title_size_from)
         except FileExistsError:
             p.error("choose a new output file")
         except (OSError, UnicodeError):

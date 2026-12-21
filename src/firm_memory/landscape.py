@@ -95,9 +95,9 @@ def _company(slide, pictures, logos, row, x, y, w, h):
               '</a:prstGeom></p:spPr></p:pic>')
 
 
-def _draw(fields, rows, others, title, note, logos, ink):
+def _draw(fields, rows, others, title, note, logos, ink, size):
     slide, pictures = ppt._Slide(), []
-    _label(slide,'Title',title,46,22,868,34,24,17,ink)
+    _label(slide,'Title',title,46,22,868,34,size or 24,size or 17,ink)
     ppt.line(slide,'Title rule',46*PT,60*PT,914*PT,60*PT,ink,1.2)
     # Keep a separate image rail so the editable table never sits underneath a logo.
     row_h = min(61,(397-(44 if others else 0))/len(rows))
@@ -139,7 +139,7 @@ def _draw(fields, rows, others, title, note, logos, ink):
     return slide,pictures
 
 
-def build(source, out, title, note='', logos=None, style_from=None):
+def build(source, out, title, note='', logos=None, style_from=None, title_size_from=None):
     if out.suffix.lower()!='.pptx' or not _clean(title):
         raise ValueError('Provide a title and a new .pptx destination')
     try:
@@ -147,13 +147,21 @@ def build(source, out, title, note='', logos=None, style_from=None):
     except csv.Error:
         raise ValueError('Invalid CSV') from None
     ink = house_ink.primary(style_from) if style_from else '173B61'
+    size = house_ink.title_size(title_size_from, ppt.W, ppt.H) if title_size_from else None
+    if size is not None:
+        try:
+            if size < 17:
+                raise ValueError
+            ppt.fit(title, 868*PT, 34*PT, size, size)
+        except ValueError:
+            raise ValueError('Calibrated title must be at least 17 pt and fit the heading area. Shorten the title or omit --title-size-from.') from None
     # Require 4.5:1 contrast against the white canvas for the small headers.
     channels = [c/255 for c in bytes.fromhex(ink)]
     linear = [c/12.92 if c<=.04045 else ((c+.055)/1.055)**2.4 for c in channels]
     if 1.05/(sum(a*b for a,b in zip(linear,(.2126,.7152,.0722)))+.05)<4.5:
         raise ValueError('The selected heading color is too light on white')
     try:
-        slide,pictures=_draw(fields,rows,others,title,_clean(note),logos,ink)
+        slide,pictures=_draw(fields,rows,others,title,_clean(note),logos,ink,size)
     except ValueError:
         raise ValueError('Check the logo identifiers and PNGs, or shorten text that does not fit') from None
     data = BytesIO()
