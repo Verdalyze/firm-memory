@@ -29,3 +29,22 @@ python -m scripts.atlas_pixels
 ```
 
 The command writes local samples, a feature cache and pixels.json under corpus/research/atlas. The cache assumes immutable SEC files at the same paths. No content is transmitted. The classifier reads only page pixels at inference.
+
+## Follow-up combining text and geometry
+
+Using the same folds, I fitted a fresh TF-IDF vocabulary on each training split and one logistic model per label. Inputs included 5,748 HTML extractions, 1,688 Vision OCR outputs and 141 empty strings. The blend averaged word and image scores. At the same 0.50 cutoff, the number of matches divided by proposals varied by visual.
+
+| Form | Words | Pixels | Mean |
+|---|---:|---:|---:|
+| Time series | 87/106 | 57/63 | 82/88 |
+| Bars | 18/28 | 109/142 | 30/38 |
+| Range chart | 13/13 | 0/0 | 0/0 |
+| Sensitivity | 79/87 | 1/1 | 29/29 |
+| Peer table | 72/86 | 3/6 | 24/24 |
+| Operating table | 28/37 | 0/0 | 8/8 |
+
+The blend alone would lose 22 of the baseline series hits. Keeping the pixel baseline and adding blend-only proposals recovered 47 matches among 48 additional predictions. This union found **104 of 212** tagged series with 111 proposals. Bars kept their pixel-only rule. Stacks and share-of-total had no blended predictions at this cutoff.
+
+For range and sensitivity discovery, text alone at 0.40 and 0.60 gave 18/18 and 55/56 matches respectively. I sampled 12 unannotated predictions each for those rules, incremental series, blended peer tables at 0.50 and text operating tables at 0.70. Sampling used NumPy default_rng seeded to 21 separately for each group in sorted path order. The series and range samples each showed 11 clear matches. A broker target bar chart slipped into the series sample and a DCF grid into ranges. Sensitivity candidates included scenario columns and stepped displays as well as grids. Peer predictions included a transactions summary and a standalone plan despite the perfect 24/24 tag result. Several proposed operating tables were DCF schedules or ownership material. I excluded both table types from the export. These thumbnails were a qualitative check, with some repeated pages.
+
+Run `python -m scripts.atlas_fusion` in the same pinned environment after building text.json and the pixel features. The benchmark emits exploratory proposals in fusion.json while leaving pixels.json untouched. It added 72 series, 69 ranges and 194 sensitivity labels on 332 unannotated files before deduplication. The original and proposed labels can disagree. Inspect the underlying visual before using a reference.
