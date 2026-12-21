@@ -80,3 +80,44 @@ def test_native_deck_gives_a_failing_slide_one_fresh_attempt(tmp_path):
     build_deck(_root(tmp_path), "A1", "START", "END", None, tmp_path / "out", gen=gen, route="native",
                native_fn=lambda *a: None, pdf_fn=lambda *a: None)
     assert calls[0] == 3
+
+
+def _native_gen(prompts=None):
+    spec = {"spec": 1, "deck": {}, "slides": [{"layout": "tables", "title": "T", "panels": []}], "receipts": []}
+    return lambda p, cwd: (prompts is not None and prompts.append(p)) or "```json\n" + json.dumps(spec) + "\n```"
+
+
+def test_native_deck_falls_back_to_opt_in_layouts_then_the_letter_page_when_a_table_does_not_fit(tmp_path):
+    calls = []
+
+    def draw(spec, pptx, size, **opts):
+        calls.append((size, opts))
+        if len(calls) < 3:
+            raise ValueError("table 'x' does not fit its panel (16 rows, 5 columns)")
+        pptx.write_bytes(b"P")
+    build_deck(_root(tmp_path), "A1", "START", "END", None, tmp_path / "out", gen=_native_gen(), route="native",
+               native_fn=draw, pdf_fn=lambda *a: None)
+    assert calls[0] == ((1600, 900), {})
+    assert calls[1] == ((1600, 900), {"horizontal_bands": True, "column_fallback": True})
+    assert calls[2] == ((1056, 816), {"horizontal_bands": True, "column_fallback": True})
+    t = json.loads((tmp_path / "out" / "timing.json").read_text())
+    assert t["layout"] == "letter landscape, opt-in layouts" and t["page"] == [1056, 816]
+
+
+def test_native_deck_facts_carry_the_merger_consideration_sentence_from_outside_the_section(tmp_path):
+    root = _root(tmp_path)
+    p = root / "edgar" / "A1" / "proxy.txt"
+    p.write_text("Each share will be converted into the right to receive $9.00 in cash, without interest. "
+                 + p.read_text())
+    prompts = []
+    build_deck(root, "A1", "START", "END", None, tmp_path / "out", gen=_native_gen(prompts), route="native",
+               native_fn=lambda s, pptx, size, **o: None, pdf_fn=lambda *a: None)
+    assert all("right to receive $9.00 in cash" in x and "EBITDA 20" in x for x in prompts)
+
+
+def test_deal_terms_keeps_decimals_inside_a_sentence_and_ignores_award_payouts():
+    from firm_memory.deck import deal_terms
+    proxy = ("Each share of common stock, par value $0.01 per share, will be converted into the right to receive "
+             "$9.00 in cash. Each SAR will be converted into the right to receive a cash payment equal to the excess.")
+    assert deal_terms(proxy) == ("Each share of common stock, par value $0.01 per share, will be converted into the "
+                                 "right to receive $9.00 in cash.")

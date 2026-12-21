@@ -3,6 +3,7 @@ Slide 1 is generated first and becomes the template; the others are generated in
 style reference, so the deck reads as one document. Each slide is timed."""
 import json
 import os
+import re
 import subprocess
 import tempfile
 import time
@@ -68,12 +69,32 @@ def _native_deck(row, facts, pack, out, gen, native_fn, pdf_fn, workers):
     full = {"spec": 1, "deck": deck, "slides": [s["slides"][0] for s in specs],
             "receipts": [r for s in specs for r in s.get("receipts") or []]}
     atomic_write(out / "deck.spec.json", json.dumps(full, indent=1).encode())
-    (native_fn or (lambda s, p, size: draw(s, p, size=size)))(full, out / "deck.pptx", SIZE)
+    draw_fn = native_fn or (lambda s, p, size, **o: draw(s, p, size=size, **o))
+    opt = {"horizontal_bands": True, "column_fallback": True}
+    tries = [("16:9", SIZE, {}), ("16:9, opt-in layouts", SIZE, opt), ("letter landscape, opt-in layouts", LETTER, opt)]
+    for n, (layout, size, opts) in enumerate(tries):  # a layout that does not fit is redrawn, never regenerated
+        try:
+            draw_fn(full, out / "deck.pptx", size, **opts)
+            break
+        except ValueError:
+            if n == len(tries) - 1:
+                raise
     (pdf_fn or pptx_pdf)(out / "deck.pptx", out / "deck.pdf")
     total = round(time.monotonic() - t0, 1)
     atomic_write(out / "timing.json", json.dumps({"slides": timing, "total_seconds": total, "route": "native",
-                                                  "accession": row["accession"]}, indent=2).encode())
+                                                  "accession": row["accession"], "layout": layout,
+                                                  "page": list(size)}, indent=2).encode())
     return {"pdf": out / "deck.pdf", "pptx": out / "deck.pptx", "slides": timing, "total_seconds": total}
+
+
+LETTER = (1056, 816)  # US letter landscape at 96 dpi: the page bank board books are drawn on
+
+
+def deal_terms(proxy: str, limit: int = 2) -> str:
+    """The proxy's merger-consideration sentences, so the offer is a stated fact rather than one the model infers."""
+    sentences = re.split(r"(?<=[.?!])\s+", " ".join(proxy.split()))  # a decimal point is never followed by a space
+    found = [x for x in sentences if re.search(r"right to receive \$\s?\d", x)]
+    return " ".join(list(dict.fromkeys(" ".join(x.split()) for x in found))[:limit])[:1200]
 
 
 def build_deck(root: Path, accession: str, start: str, end: str, pack: str | None, out: Path, model: str = "sonnet",
@@ -84,7 +105,10 @@ def build_deck(root: Path, accession: str, start: str, end: str, pack: str | Non
     root = Path(root)
     row = next(r for r in map(json.loads, (root / "edgar/manifest.jsonl").read_text().splitlines())
                if r["accession"] == accession)
-    facts = cut_section((root / "edgar" / accession / "proxy.txt").read_text(), start, end)
+    proxy = (root / "edgar" / accession / "proxy.txt").read_text()
+    facts = cut_section(proxy, start, end)
+    if route == "native" and (terms := deal_terms(proxy)):
+        facts = f"Deal terms (proxy): {terms}\n\n{facts}"
     out.mkdir(parents=True, exist_ok=True)
     gen = gen or partial(llm.ask, model=model, tools="")
     if route == "native":
