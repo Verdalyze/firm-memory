@@ -122,6 +122,15 @@ def build():
         value,desc = t[i].split(' ',1)
         label(x,y,360,44,value,38,NAVY,True)
         label(x,y+44,370,31*(1+len(k)),split(desc,k),25)
+    # Distinguish the option-inclusive figure from the companion schedule's firm term.
+    schedule = BOOK.parent/'ny20057455x1_exc3/ny20057455x1_exc3img01.jpg'
+    if not sha256(schedule.read_bytes()).hexdigest().startswith('7403bdd1f32d'):
+        raise ValueError('Review the companion schedule again')
+    summary = json.loads(schedule.with_suffix('.json').read_text())['text']
+    durations = re.findall(r'(?:Firm Duration|Duration Incl\. Options): ([0-9.]+)yrs',summary)
+    if len(durations)!=2 or not t[11].startswith(durations[1]+'yr '):
+        raise ValueError('Reconcile the separate charter schedule before annotating')
+    label(603,594,445,86,f'Including options. Firm term: {durations[0]} years.\nCharter schedule at June 30, 2025\nSEC exhibit 99(c)(3), p. 1',19,NAVY,False,True)
     label(80,724,1490,65,split(t[17],[11]),25,NAVY,True,True)
     panel(75,793,1500,2,NAVY)
     data=CategoryChartData()

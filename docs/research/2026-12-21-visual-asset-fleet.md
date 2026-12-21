@@ -29,3 +29,5 @@ soffice -env:UserInstallation=file:///tmp/assetfleet-$$ --headless --convert-to 
 python -m scripts.visual_asset_verify
 python -m pytest -q scripts/visual_asset_fleet_test.py
 ```
+
+The second pass through the [companion charter schedule](https://www.sec.gov/Archives/edgar/data/1944057/000114036125040576/ny20057455x1_exc3.htm) revealed that the headline duration equals the option-inclusive term in that schedule. We added a dated clarification directly below the original label distinguishing firm duration from extensions. The original slide did not make this distinction. Reproduction now also needs the local companion schedule and its archived reading.
