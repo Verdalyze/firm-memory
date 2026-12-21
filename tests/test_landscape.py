@@ -62,3 +62,25 @@ def test_light_heading_refused(tmp_path):
     make_pptx(inp,[{'title':{'text':'Light','color':'ffffff'}}])
     with pytest.raises(SystemExit):
         make(tmp_path,HEADER+ROW,'--style-from',str(inp))
+
+
+@pytest.mark.parametrize('separator', [',',';'])
+@pytest.mark.parametrize('space', [' ', '\u00a0', '\u202f'])
+def test_locale_export(tmp_path,separator,space):
+    import csv
+    import io
+    f=io.StringIO()
+    w=csv.writer(f,delimiter=separator,quoting=csv.QUOTE_ALL)
+    w.writerow(['name','group','source','Ventes','Marge'])
+    w.writerow(['Société "Bleue", S.A.','France','Étude, 2025',f'1{space}234,56{space}€','12,7 %'])
+    out=make(tmp_path,'\ufeff'+f.getvalue())
+    with ZipFile(out) as z:
+        slide=ET.fromstring(z.read('ppt/slides/slide1.xml'))
+        assert 'Société "Bleue", S.A.' in ' '.join(slide.itertext())
+        values=[(''.join(c.itertext()),c.find('.//{*}pPr').get('algn')) for c in slide.findall('.//{*}tc')]
+        assert values[-2:]==[('1 234,56 €','r'),('12,7 %','r')]
+
+
+def test_multiline_csv_still_refused(tmp_path):
+    with pytest.raises(SystemExit):
+        make(tmp_path,'name;group;source;Sales\nCo;A;"Two\nlines";1\n')

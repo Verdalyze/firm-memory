@@ -2,6 +2,7 @@
 import csv
 from io import BytesIO
 import os
+import re
 import struct
 from xml.sax.saxutils import quoteattr
 
@@ -12,14 +13,39 @@ RESERVED = {'name', 'group', 'source', 'asset_id'}
 
 
 def _clean(value):
+    if isinstance(value, str):
+        value = value.replace('\u00a0', ' ').replace('\u202f', ' ')
     if not isinstance(value, str) or any(not c.isprintable() for c in value):
         raise ValueError('Expected a single line of plain text in each field')
     return value.strip()
 
 
+def _delimiter(handle):
+    # Use the schema instead of guessing from decimal commas in the data.
+    matches = []
+    for sep in (',', ';'):
+        handle.seek(0)
+        try:
+            headers = next(csv.reader(handle, delimiter=sep, strict=True), [])
+        except csv.Error:
+            continue
+        if {'name', 'group', 'source'} <= set(headers):
+            matches.append(sep)
+    if len(matches) != 1:
+        raise ValueError('Use comma or semicolon CSV with name, group and source headers')
+    handle.seek(0)
+    return matches[0]
+
+
+def _numeric(value):
+    # Normalize only the alignment probe. Keep the original units and punctuation in the cell.
+    probe = re.sub(r'(?<=\d) (?=\d{3}(?:\D|$))', '', value)
+    return value == '-' or ppt._is_num(probe.rstrip('€£$').strip())
+
+
 def _read(path):
     with path.open(encoding='utf-8-sig', newline='') as handle:
-        reader = csv.DictReader(handle, strict=True)
+        reader = csv.DictReader(handle, delimiter=_delimiter(handle), strict=True)
         headers = reader.fieldnames or []
         if (not {'name','group','source'} <= set(headers) or len(set(headers)) != len(headers)
                 or any(not _clean(h) or h.strip()!=h for h in headers)):
@@ -89,7 +115,7 @@ def _draw(fields, rows, others, title, note, logos, ink):
             value = f if head else row[f]
             pt,lines = ppt.fit(value, width-2*ppt.CELL_MX, rh*PT-2*ppt.CELL_MY,
                                11 if head else 11.5, 8, head)
-            align = 'r' if all(ppt._is_num(r[f]) or r[f] in ('','-') for r in rows) else 'ctr'
+            align = 'r' if all(_numeric(r[f]) for r in rows) else 'ctr'
             cells.append(dict(paras=[ppt._p([ppt._run(t,pt,ink if head else '202830',head)],align,pt)
                                      for t in lines],bottom=(ink,1) if end else ('C9D2D6',.5)))
         trs.append(dict(h=rh*PT,cells=cells))
