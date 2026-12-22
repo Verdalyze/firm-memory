@@ -301,6 +301,23 @@ value, but never draw a grid or strip that is mostly "n.a.": leave it out. Never
 increments. Titles ≤ 90 characters; no takeaway or summary boxes; no emoji; ≤ 14 football-field rows; every table
 row has one cell per column. Values in low/high/markers/lines/strip values are bare numbers as strings, e.g. "8.64"."""
 
+# HOR-r2 clean copy (opt-in): what a bank prints instead of machine copy. The checks are generate.copy_check.
+COPY_NA = ('Where the facts do not give a value, never print "n.a." or say it is missing: leave out that cell\'s row or '
+           'column, the field, or the grid or strip.')
+COPY_RULES = """Copy rules (checked by code): write as the bank's own book. The preparer is {firm}; never write "the Advisor",
+"Party A" or another placeholder. No text may say a value is "not stated", "not disclosed", "not provided" or not in
+the source or facts. Footnotes are terse bank notes ("Source: ...", "Note: ..." on definitions, basis and dates), with
+no disclaimers or padding about professional judgment, uncertainty or audits. No box with a single row."""
+_V2_NA = '''Use "n.a." for a single missing
+value, but never draw a grid or strip that is mostly "n.a.": leave it out.'''
+
+
+def schema_v2(copy: bool = False, firm: str = "Kestrel Lane Advisory") -> str:
+    if not copy:
+        return SCHEMA_V2
+    return SCHEMA_V2.replace(_V2_NA, COPY_NA) + "\n" + COPY_RULES.format(firm=firm)
+
+
 # What a bank page of each type carries (docs/research/2026-12-22-page-anatomy.md); bankers fill the page with working.
 ANATOMY = {
     "dcf": "DCF page: (1) a projections build table across the forecast years, years under a spanner such as "
@@ -371,30 +388,35 @@ def spec_prompt(task: dict, pack: str | None, firm: str = "Kestrel Lane Advisory
     return "\n\n".join(parts)
 
 
-def spec_prompt_v2(task: dict, pack: str | None, firm: str = "Kestrel Lane Advisory") -> str:
+def spec_prompt_v2(task: dict, pack: str | None, firm: str = "Kestrel Lane Advisory", copy: bool = False) -> str:
     """Opt-in v2 prompt: v2 schema plus the page anatomy for the slide type. `task['facts']` should already carry
-    the projections (v2_facts)."""
+    the projections (v2_facts). copy (opt-in, HOR-r2): the clean-copy rules in place of the n.a. rule."""
     parts = [f"Write the content of one board-book slide for {task['audience']} members about {task['company']}.",
              f"Slide type: {task['slide_type']}. Prepared by {firm} (fictional).",
              "What a bank's page of this type carries (reproduce this structure wherever the facts support it; a "
              f"half-empty page is a failure):\n{anatomy(task['slide_type'])}"]
     if pack:
         parts.append(f"House standard (binding for content, wording, footnotes and sourcing):\n{pack}")
-    parts += [f"Facts to use (use only these):\n{task['facts']}", SCHEMA_V2]
+    parts += [f"Facts to use (use only these):\n{task['facts']}", schema_v2(copy, firm)]
     return "\n\n".join(parts)
 
 
 def make_spec(task: dict, pack: str | None, ask, firm: str = "Kestrel Lane Advisory", version: int = 1,
-              proxy_text: str | None = None, probe=None, tries: int = 2, history: list | None = None
-              ) -> tuple[dict, list[str]]:
+              proxy_text: str | None = None, probe=None, tries: int = 2, history: list | None = None,
+              copy: bool = False) -> tuple[dict, list[str]]:
     """Ask, check, and allow one repair round. Returns the spec and its remaining problems (empty = valid).
     version=2 (opt-in) adds the proxy's management projections to the facts and asks for spec v2.
     probe (opt-in): a function spec -> list of problems, e.g. a trial render, so the repair round also sees layouts
     the renderer cannot draw. tries (opt-in): attempts including the first (default one repair); history (opt-in):
-    gets each attempt's problems appended, [] for the one that passed."""
+    gets each attempt's problems appended, [] for the one that passed. copy (opt-in, v2 only, HOR-r2): the
+    clean-copy prompt rules, and generate.copy_check's tells (a lone n.a. table cell aside) count as problems."""
     if version == 2:
         task = dict(task, facts=v2_facts(task, proxy_text))
     build = spec_prompt_v2 if version == 2 else spec_prompt
+    if copy:
+        from functools import partial
+        from .generate import copy_check
+        build = partial(spec_prompt_v2, copy=True)
     prompt = build(task, pack, firm)
     spec, probs = {}, ["no reply"]
     for attempt in range(tries):
@@ -403,6 +425,9 @@ def make_spec(task: dict, pack: str | None, ask, firm: str = "Kestrel Lane Advis
             probs = check(spec, task["facts"])
             if version == 2 and spec.get("spec") != 2:
                 probs.append('the reply must be slide spec v2 ("spec": 2)')
+            if copy:
+                probs += [f"copy {t['tell']} ({t['where']}): {t['text']}" for t in copy_check(spec)
+                          if t["tell"] != "na-cell"]
             if probe and not probs:
                 probs = probe(spec)
         except (ValueError, TypeError, AttributeError) as e:

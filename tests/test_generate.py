@@ -249,3 +249,130 @@ def test_make_fill_repairs_once_and_logs():
     prompts = []
     fill, probs = make_fill(SLIDE, FACTS, lambda p: (prompts.append(p), next(replies))[1])
     assert probs == [] and fill == FILL and len(prompts) == 2 and "since 2012" in prompts[1]
+
+
+# --- HOR-r2 clean copy: machine-copy tells and their repair ------------------------------------------------------
+TELLS = {"layout": "tables", "title": "Transaction Overview",
+         "subtitle": "n.a. – the Per Share Price is not stated in the source; premiums as calculated by the Advisor",
+         "footnotes": ["Note: n.a. denotes a value not given in the source.",
+                       "(1) Projections are inherently uncertain and have not been audited.",
+                       "(2) Unaffected price of $6.38 is not separately stated in the source materials."],
+         "source": "Source: summary of the Advisor financial analyses.",
+         "panels": [
+             {"title": "Key terms", "kind": "labelled", "row": 1,
+              "rows": [{"cells": ["Offer price", "n.a."]}, {"cells": ["Enterprise value", "$1,200"]},
+                       {"cells": ["Advisor", "Party A"]}]},
+             {"title": "Premiums", "kind": "table", "row": 1, "columns": ["Reference", "Price", "Premium", "Note"],
+              "align": ["left", "right", "right", "left"],
+              "spanners": [{"label": "Paid", "from": 1, "to": 2}, {"label": "Memo", "from": 3, "to": 3}],
+              "rows": [{"cells": ["Unaffected", "$6.38", "30%", "n.a."]}, {"cells": ["Current", "n.a.", "n.a.", "n.m."]},
+                       {"cells": ["30-day", "$7.00", "n.a.", "NA"]}]},
+             {"title": "Basis", "kind": "labelled", "row": 2, "rows": [{"cells": ["Share basis", "Diluted"]}]},
+             {"title": "Method", "kind": "bullets", "row": 2,
+              "rows": [{"cells": ["The Advisor applied premiums using professional judgment."]},
+                       {"cells": ["Premiums measured to the unaffected date."]}]}]}
+
+
+def test_copy_check_lists_each_registered_tell():
+    from firm_memory.generate import copy_check
+    kinds = [t["tell"] for t in copy_check(TELLS)]
+    assert kinds.count("na-field") == 1          # Offer price n.a.
+    assert kinds.count("na-line") == 2           # the Note column and the Current row are all n.a.
+    assert kinds.count("na-cell") == 1           # 30-day premium n.a. among filled cells (secondary)
+    assert kinds.count("placeholder") == 4       # subtitle, source, bullet ("the Advisor"), "Party A"
+    assert kinds.count("admits") == 3            # subtitle, n.a. note, (2)
+    assert kinds.count("boilerplate") == 2       # (1) and the professional-judgment bullet
+    assert kinds.count("one-row box") == 1       # Basis
+    assert copy_check({"slides": [TELLS]}) == copy_check(TELLS)  # a spec or a slide
+
+
+def test_copy_check_passes_bank_register_copy():
+    from firm_memory.generate import copy_check
+    clean = {"layout": "tables", "title": "Premiums Paid", "footnotes": ["Note: NM = not meaningful.",
+             "Source: Company filings; Kestrel Lane Advisory analysis. None is directly comparable to the Company."],
+             "panels": [{"title": "Premiums", "kind": "table", "columns": ["Reference", "Premium"],
+                         "rows": [{"cells": ["1-day", "30%"]}, {"cells": ["30-day", "–"]}]}]}
+    assert copy_check(clean) == []
+
+
+def test_copy_repair_drops_na_lines_fields_one_row_boxes_and_names_the_firm():
+    import copy
+    from firm_memory.generate import copy_check, copy_repair
+    before = copy.deepcopy(TELLS)
+    out = copy_repair(TELLS, firm="Kestrel Lane Advisory")
+    assert TELLS == before  # input untouched
+    terms, prem = out["panels"][0], out["panels"][1]
+    assert [r["cells"][0] for r in terms["rows"]] == ["Enterprise value", "Advisor"]
+    assert prem["columns"] == ["Reference", "Price", "Premium"] and prem["align"] == ["left", "right", "right"]
+    assert prem["spanners"] == [{"label": "Paid", "from": 1, "to": 2}]
+    assert [r["cells"][0] for r in prem["rows"]] == ["Unaffected", "30-day"]
+    assert [p["title"] for p in out["panels"]] == ["Key terms", "Premiums", "Method"]  # one-row Basis box dropped
+    assert out["source"] == "Source: summary of Kestrel Lane Advisory financial analyses."
+    assert out["panels"][2]["rows"][0]["cells"][0].startswith("Kestrel Lane Advisory applied")
+    # number-free admission and boilerplate notes go; a note that carries a number is left for the model
+    assert out["footnotes"] == ["(2) Unaffected price of $6.38 is not separately stated in the source materials."]
+    left = {t["tell"] for t in copy_check(out)}
+    assert left == {"admits", "placeholder", "boilerplate", "na-cell"}  # subtitle, (2), Party A, bullet, 30-day cell
+
+
+def test_copy_repair_never_empties_a_slide_or_a_panel_kind_it_cannot_shrink():
+    from firm_memory.generate import copy_repair
+    one = {"layout": "tables", "title": "T", "panels": [{"title": "Only", "kind": "labelled",
+                                                         "rows": [{"cells": ["Basis", "Diluted"]}]}]}
+    assert copy_repair(one)["panels"] == one["panels"]  # the only panel stays
+    grid = {"layout": "tables", "title": "T", "panels": [
+        {"title": "S", "kind": "grid", "columns": ["2.0%", "3.0%"], "base": [1, 1],
+         "rows": [{"label": "9%", "cells": ["n.a.", "n.a."]}, {"label": "10%", "cells": ["$5", "$6"]}]},
+        {"title": "B", "kind": "table", "columns": ["A", "B"], "rows": [{"cells": ["x", "$1"]}, {"cells": ["y", "$2"]}]}]}
+    g = copy_repair(grid)["panels"][0]
+    assert [r["label"] for r in g["rows"]] == ["10%"] and g["base"] == [0, 1]
+
+
+def test_copy_guard_rejects_new_numbers_and_lost_panels():
+    import copy
+    from firm_memory.generate import copy_guard, copy_repair
+    base = copy_repair(TELLS)
+    ok = copy.deepcopy(base)
+    ok["subtitle"] = "Premiums as calculated by Kestrel Lane Advisory"
+    assert copy_guard(base, ok) == []
+    bad = copy.deepcopy(ok)
+    bad["panels"][0]["rows"][0]["cells"][1] = "$1,250"
+    assert any("1,250" in p or "1250" in p for p in copy_guard(base, bad))
+    gone = copy.deepcopy(ok)
+    gone["panels"].pop(1)
+    assert any("Premiums" in p for p in copy_guard(base, gone))
+
+
+def test_clean_copy_asks_once_with_findings_and_keeps_the_repair_when_the_reply_fails():
+    import copy
+    from firm_memory.generate import clean_copy, copy_check, copy_repair
+    fixed = copy.deepcopy(copy_repair(TELLS))
+    fixed["subtitle"] = "Premiums as calculated by Kestrel Lane Advisory"
+    fixed["footnotes"] = ["(2) Unaffected price of $6.38 derived from the implied value."]
+    fixed["panels"][0]["rows"][1]["cells"] = ["Advisor", "Kestrel Lane Advisory"]
+    fixed["panels"][2]["rows"][0]["cells"] = ["Kestrel Lane Advisory applied premiums to the unaffected price."]
+    asked = []
+    out, log = clean_copy(TELLS, lambda p: (asked.append(p), json.dumps(fixed))[1])
+    assert len(asked) == 1 and "not stated in the source" in asked[0] and "Party A" in asked[0]
+    assert out == fixed and log["asked"] and log["guard"] == []
+    assert [t["tell"] for t in copy_check(out)] == ["na-cell"]
+    bad = copy.deepcopy(fixed)
+    bad["footnotes"] = ["(2) Unaffected price of $6.40."]
+    out, log = clean_copy(TELLS, lambda p: json.dumps(bad))
+    assert out == copy_repair(TELLS) and log["guard"]
+    calls = []
+    out, log = clean_copy({"layout": "tables", "title": "T", "panels": [TELLS["panels"][1]]}, lambda p: calls.append(p))
+    assert calls == [] and not log["asked"]  # only a secondary n.a. cell is left: no call
+
+
+def test_clean_fill_drops_admissions_boilerplate_and_one_row_boxes():
+    from firm_memory.generate import clean_fill
+    fill = {"commentary": [{"text": "Projections are inherently uncertain.", "quote": "q"},
+                           {"text": "Premiums measured to the unaffected date.", "quote": "q"}],
+            "assumptions": [{"label": "Share basis", "value": "Diluted", "quote": "q"}],
+            "footnotes": [{"text": "The offer price is not stated in the source.", "quote": "q"},
+                          {"text": "Selected deals since 2015.", "quote": "q"}]}
+    out = clean_fill(fill)
+    assert [c["text"] for c in out["commentary"]] == ["Premiums measured to the unaffected date."]
+    assert out["assumptions"] == [] and [f["text"] for f in out["footnotes"]] == ["Selected deals since 2015."]
+    assert len(fill["commentary"]) == 2  # input untouched

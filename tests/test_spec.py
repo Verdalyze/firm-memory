@@ -182,3 +182,19 @@ def test_v2_strip_values_must_not_crowd():
     s = _spec(spec=2)
     s["slides"][0]["strip"] = {"header": "Share price", "values": ["8.64", "9.00"], "rows": [{"label": "P", "cells": ["83%", "83%"]}]}
     assert any("overprint" in p for p in check(s, FACTS))
+
+
+def test_copy_rules_are_opt_in_and_turn_copy_tells_into_problems():
+    from firm_memory.spec import SCHEMA_V2, spec_prompt_v2
+    task = {"company": "Acme", "slide_type": "DCF", "audience": "board", "facts": FACTS}
+    plain, clean = spec_prompt_v2(task, None), spec_prompt_v2(task, None, copy=True)
+    assert plain.endswith(SCHEMA_V2) and 'Use "n.a." for a single missing' in plain
+    assert '"n.a."' not in clean.split("Facts to use")[1].replace('never print "n.a."', "")
+    assert "Kestrel Lane Advisory" in clean and "not stated" in clean
+    tell = _spec(spec=2)
+    tell["slides"][0]["footnotes"] = ["Note: the offer price is not stated in the source."]
+    asked = []
+    spec, probs = make_spec(task, None, lambda p: asked.append(p) or json.dumps(tell), version=2, copy=True)
+    assert any("copy" in p and "not stated" in p for p in probs) and len(asked) == 2
+    spec, probs = make_spec(task, None, lambda p: json.dumps(tell), version=2)
+    assert not any("copy" in p for p in probs)  # default: unchanged
