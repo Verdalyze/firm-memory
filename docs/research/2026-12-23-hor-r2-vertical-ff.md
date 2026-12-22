@@ -52,7 +52,7 @@ Scoring is by my own eye (Opus, the author), on contact sheets of before | A | O
 | CITI-PREM | 0 / 0 / 0 | 0 | 0 | 0 | yes |
 
 - The before arm re-renders r1's after pages: slide XML is byte-identical on all 6.
-- Full suite: 1328 passed, 6 skipped, golden green (before the final base merge; the number after it is in the last section).
+- Full suite: 1328 passed, 6 skipped, golden green, both before and after the final merge of research/benchmark-validity.
 
 ## Prior (as registered and read)
 69 pool pages (75 tagged football fields minus the four test filings). 8 were dropped because they show no range chart, which leaves 61.
