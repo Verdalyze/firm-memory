@@ -6,8 +6,8 @@
   "p14",
   "p18"
  ],
- "font": "Arial",
- "font_observed": "geometric sans (round o and C, single-storey-like a, wide caps; a proprietary corporate face), regular weight; not installed, substituted by Arial: family unmatched",
+ "font": {"title": "Work Sans", "body": "Work Sans"},
+ "font_observed": "a wide geometric-grotesque corporate face (round C and o, two-storey a, straight-tailed y), proprietary and not identified: a guess. Wave 3 N set in the open Work Sans (SIL OFL), the nearest of 36 candidates on width per character and x-height; no proprietary name is declared",
  "margin": 0.025,
  "palette": {
   "primary": "081030",

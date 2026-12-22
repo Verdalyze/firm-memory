@@ -6,8 +6,8 @@
   "slide18",
   "slide19"
  ],
- "font": "Arial",
- "font_observed": "grotesque sans, Arial/Helvetica class (two-storey a, horizontal terminals); title set with wide letter spacing",
+ "font": {"title": "Arial", "body": "Arial"},
+ "font_observed": "Arial (wave 3 N glyph classifier: Arial/Helvetica class, 1.18x over the nearest other class; by eye Arial's slanted t and C terminals). The title is tracked about 0.045 em (best fit at 50/100 pt spacing on an 11 pt line); not reproduced",
  "margin": 0.056,
  "palette": {
   "primary": "0058A0",

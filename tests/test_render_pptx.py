@@ -582,7 +582,8 @@ BANK_WORDS = re.compile(r"morgan|stanley|goldman|sachs|j\.?\s?p\.?\s?morgan|chas
 def test_bundled_profiles_render_and_never_print_a_bank_name(tmp_path, slug):
     from firm_memory.render_pptx import load_style
     style = load_style(slug)
-    assert style["font"] in ("Arial", "Helvetica", "Times New Roman") and style.get("font_observed")
+    font = style["font"]
+    assert {font["title"], font["body"]} <= {"Arial", "Work Sans"} and style.get("font_observed")  # wave 3 N
     out = tmp_path / f"{slug}.pptx"
     render(EXAMPLE, out, style=style)
     with zipfile.ZipFile(out) as z:
