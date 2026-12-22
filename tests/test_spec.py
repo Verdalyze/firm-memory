@@ -73,3 +73,24 @@ def test_make_spec_repairs_once_then_gives_up():
     spec, problems = make_spec({"company": "Acme", "slide_type": "x", "audience": "board", "facts": FACTS}, None,
                                lambda p, cwd=None: bad)
     assert problems
+
+
+def _tables(n, version):
+    panel = {"title": "", "kind": "table", "columns": ["A", "B"], "rows": [{"cells": ["DCF", "$9.00"]}]}
+    return {"spec": version, "slides": [{"layout": "tables", "title": "T", "panels": [dict(panel) for _ in range(n)]}],
+            "receipts": []}
+
+
+def test_v1_still_rejects_a_fourth_panel_and_v2_allows_up_to_six():
+    assert any("more than 3 panels" in p for p in check(_tables(4, 1), FACTS))
+    assert check(_tables(4, 2), FACTS) == []
+    assert check(_tables(6, 2), FACTS) == []
+    assert any("more than 6 panels" in p for p in check(_tables(7, 2), FACTS))
+
+
+def test_v2_grid_and_strip_numbers_need_receipts_like_any_other():
+    s = _spec(spec=2)
+    s["slides"][0]["strip"] = {"header": "Share price", "values": ["9"], "rows": [{"label": "Premium", "cells": ["84%"]}]}
+    assert any("84%" in p for p in check(s, FACTS))
+    s["slides"][0]["strip"]["rows"][0]["cells"] = ["83%"]
+    assert check(s, FACTS) == []

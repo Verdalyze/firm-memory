@@ -112,8 +112,9 @@ def check(spec: dict, facts: str) -> list[str]:
         if any(_EMOJI.search(t) for t in _strings(s)):
             probs.append(f"slide {i}: emoji are banned")
         if lay == "tables":
-            if len(s.get("panels", [])) > 3:
-                probs.append(f"slide {i}: more than 3 panels")
+            most = 6 if spec.get("spec") == 2 else 3  # v2 (grids, panel rows) allows more, smaller panels
+            if len(s.get("panels", [])) > most:
+                probs.append(f"slide {i}: more than {most} panels")
             if any(len(p.get("rows", [])) > 18 for p in s.get("panels", [])):
                 probs.append(f"slide {i}: a panel has more than 18 rows")
         if lay == "football_field" and sum(len(g.get("rows", [])) for g in s.get("groups", [])) > 14:

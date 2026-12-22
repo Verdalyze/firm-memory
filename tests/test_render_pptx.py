@@ -334,3 +334,123 @@ def test_column_fallback_puts_the_long_table_beside_a_stack_of_the_others(tmp_pa
     assert deals[0] < stats[0] == implied[0]                     # long table left, the others stacked right
     assert stats[1] + stats[3] < implied[1]                      # in spec order, without overlap
     assert deals[0] + deals[2] < stats[0]
+
+
+# --- spec v2: renderer ceiling (docs/research/2026-12-22-renderer-ceiling.md) --------------------------------
+
+STRIP = {"header": "Share Price", "values": ["3", "5", "7", "9", "11"], "rows": [
+    {"label": "Prem. to unaffected", "cells": ["(39%)", "2%", "43%", "83%", "124%"]},
+    {"label": "Equity value ($bn)", "cells": ["0.6", "1.0", "1.4", "1.8", "2.2"], "style": "highlight"}]}
+GRID = {"title": "Implied equity value per share", "kind": "grid", "row_header": "WACC",
+        "col_header": "Perpetuity Growth Rate", "columns": ["1.5%", "2.0%", "2.5%"],
+        "rows": [{"label": "10.0%", "cells": ["$22.60", "$23.88", "$25.33"]},
+                 {"label": "11.0%", "cells": ["$18.42", "$19.36", "$20.41"]},
+                 {"label": "12.0%", "cells": ["$15.04", "$15.75", "$16.54"]}]}
+
+
+def _v2(slide):
+    return {"spec": 2, "deck": EXAMPLE["deck"], "slides": [slide]}
+
+
+def _frame(xml, name):
+    """(x, y, column widths, row heights) of the table graphicFrame named `name`."""
+    m = re.search(rf'name="{re.escape(name)}".*?<p:xfrm><a:off x="(\d+)" y="(\d+)"/>.*?<a:tblGrid>(.*?)</a:tblGrid>'
+                  rf'(.*?)</a:tbl>', xml, re.S)
+    assert m, name
+    cols = [int(v) for v in re.findall(r'gridCol w="(\d+)"', m.group(3))]
+    return int(m.group(1)), int(m.group(2)), cols, m.group(4)
+
+
+def test_v2_keys_are_inert_in_a_v1_spec(tmp_path):
+    plain, extra = _render(tmp_path), tmp_path / "extra.pptx"
+    spec = copy.deepcopy(EXAMPLE)
+    spec["slides"][0]["strip"] = STRIP
+    spec["slides"][1]["panels"][0]["spanners"] = [{"label": "AV/EBITDA", "from": 2, "to": 3}]
+    render(spec, extra)
+    assert _slide(plain, 1) == _slide(extra, 1) and _slide(plain, 2) == _slide(extra, 2)
+
+
+def test_strip_cells_sit_under_their_axis_values(tmp_path):
+    slide = copy.deepcopy(EXAMPLE["slides"][0])
+    slide["strip"] = STRIP
+    out = tmp_path / "s.pptx"
+    render(_v2(slide), out)
+    xml = _slide(out, 1)
+    for v, cell in (("5", "2%"), ("9", "83%")):
+        gx, _, gw, _ = _shape(xml, f"Gridline {v}")
+        x, _, w, _ = _shape(xml, f"Strip: Prem. to unaffected {v}")
+        assert abs((x + w / 2) - (gx + gw / 2)) < 2000
+        assert f">{cell}<" in xml
+    _, gy, _, gh = _shape(xml, "Gridline 9")
+    _, sy, _, _ = _shape(xml, "Strip: Equity value ($bn) 9")
+    assert sy > gy + gh                                    # the strip sits below the chart
+    assert "Tick 9" not in xml                             # the strip's header row replaces the tick labels
+
+
+def test_strip_needs_one_cell_per_value(tmp_path):
+    slide = copy.deepcopy(EXAMPLE["slides"][0])
+    slide["strip"] = copy.deepcopy(STRIP)
+    slide["strip"]["rows"][0]["cells"].pop()
+    with pytest.raises(ValueError, match="strip"):
+        render(_v2(slide), tmp_path / "s.pptx")
+
+
+def test_grid_has_a_column_spanner_a_rotated_row_band_and_a_highlighted_base_case(tmp_path):
+    slide = {"layout": "tables", "title": "DCF", "panels": [GRID], "footnotes": [], "source": "Projections"}
+    out = tmp_path / "g.pptx"
+    render(_v2(slide), out)
+    xml = _slide(out, 1)
+    hx, hy, hw, hh = _shape(xml, "Grid header: Perpetuity Growth Rate")
+    bx, by, bw, bh = _shape(xml, "Grid band: WACC")
+    assert re.search(r'name="Grid band: WACC".*?vert="vert270"', xml, re.S)
+    tx, ty, cols, body = _frame(xml, "Grid: Implied equity value per share")
+    assert abs(hx - (tx + cols[0])) < 2000 and abs(hw - sum(cols[1:])) < 2000   # spanner over the value columns
+    assert bx + bw <= tx and by >= ty                                           # band left of the body rows
+    cells = re.findall(r"<a:tc>(.*?)</a:tc>", body, re.S)
+    centre = next(c for c in cells if ">$19.36<" in c)
+    assert THEME_TINT in centre and 'b="1"' in centre
+    assert THEME_TINT not in next(c for c in cells if ">$22.60<" in c)
+
+
+def test_spanners_label_and_rule_their_columns(tmp_path):
+    panel = {"title": "Deals", "kind": "table", "columns": ["Target", "Value", "1-Day", "Unaffected"],
+             "rows": [{"cells": ["Belmond", "3,176", "42%", "124%"]}],
+             "spanners": [{"label": "Premium Paid", "from": 2, "to": 3}]}
+    out = tmp_path / "t.pptx"
+    render(_v2({"layout": "tables", "title": "Precedents", "panels": [panel], "footnotes": [], "source": "Filings"}), out)
+    xml = _slide(out, 1)
+    tx, ty, cols, _ = _frame(xml, "Table: Deals")
+    sx, sy, sw, _ = _shape(xml, "Spanner: Premium Paid")
+    lx, ly, lw, _ = _shape(xml, "Spanner rule: Premium Paid")
+    left = tx + sum(cols[:2])
+    assert abs((sx + sw / 2) - (left + sum(cols[2:]) / 2)) < 2000 and sy < ty
+    assert left <= lx and lx + lw <= left + sum(cols[2:]) and sy < ly < ty
+
+
+def test_panel_rows_sit_side_by_side_and_rows_stack(tmp_path):
+    table = {"title": "Build", "kind": "table", "columns": ["$m", "2026E", "2027E"],
+             "rows": [{"cells": ["Revenue", "5,722", "6,007"]}], "row": 1}
+    grids = [dict(GRID, title=f"Grid {i}", row=2) for i in range(3)]
+    out = tmp_path / "r.pptx"
+    render(_v2({"layout": "tables", "title": "DCF", "panels": [table] + grids, "footnotes": [], "source": "P"}), out)
+    xml = _slide(out, 1)
+    _, ty, _, _ = _frame(xml, "Table: Build")
+    frames = [_frame(xml, f"Grid: Grid {i}") for i in range(3)]
+    assert len({f[1] for f in frames}) == 1 and frames[0][1] > ty
+    assert frames[0][0] < frames[1][0] < frames[2][0]
+
+
+def test_bullets_panel_writes_each_point(tmp_path):
+    panel = {"title": "", "kind": "bullets", "row": 1,
+             "rows": [{"cells": ["Control premiums of 40% (median) and 54% (average)."]},
+                      {"cells": ["Take-privates exhibit lower premiums of 33% (average)."]}]}
+    table = {"title": "Deals", "kind": "table", "columns": ["Target", "Value"], "row": 1,
+             "rows": [{"cells": ["Belmond", "3,176"]}]}
+    out = tmp_path / "b.pptx"
+    render(_v2({"layout": "tables", "title": "Precedents", "panels": [panel, table], "footnotes": [], "source": "F"}), out)
+    xml = _slide(out, 1)
+    assert "Control premiums of 40%" in xml and "Take-privates exhibit" in xml
+    assert xml.count('name="Bullet mark') == 2
+
+
+THEME_TINT = 'val="E3EEF8"'
