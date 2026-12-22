@@ -149,3 +149,20 @@ def test_review_command_identifies_custom_store(tmp_path):
     assert args[args.index("--firm")+1] == firm
     assert args[args.index("--store")+1] == str(store.resolve())
     assert "--names" in args
+
+
+def test_model_receives_only_known_patterns_and_counts(tmp_path, monkeypatch):
+    store, names = _store(tmp_path)
+    captured = []
+    monkeypatch.setattr(cli, "ASK", lambda p: captured.append(p) or "1. Shorten body copy")
+    original = cli.standard.rules_from
+
+    def with_unknown(edits, comments):
+        rules = original(edits, comments)
+        return rules + [dict(rules[0], pattern="chart: unknownmarker")]
+
+    monkeypatch.setattr(cli.standard, "rules_from", with_unknown)
+    cli.standard_draft("firm", store, names, model="stub")
+    prompt, = captured
+    assert "2 edits" in prompt
+    assert all(token not in prompt for token in ("wordy", "pricing", "unknownmarker", "overview"))
