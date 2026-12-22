@@ -42,6 +42,14 @@ rate; layout repeat rate, split by parallel and non-parallel transitions; panels
 **Split for step 3**: books at even positions in the list above (0, 2, ...) are the fit half; odd positions are the
 held-out half. The rhythm term is fitted on the fit half only; step 3 distances are measured to the held-out half.
 
+**Amendment A1 (before any statistic was computed; after looking at box overlays on 4 books,
+`firm-memory-wave4-r/check/boxes*.png`).** Connected components merged whole table pages into one box, so the
+segmentation is a recursive XY-cut instead: split on empty rows of at least 3% of the body height and empty columns
+of at least 2.5% of the width, leaves trimmed to their ink; then a stack of leaves with left edges within 5% and a
+vertical gap of at most 4% is merged (bullet paragraphs are one panel); boxes under 1.5% of the body are dropped. The
+bottom band dropped is 10% (Evercore footers sat inside 8%). Known limits seen on the overlays: running decorations
+(Kroll corner triangles, logos) count as boxes on every page; legends and panel headers can split off as boxes.
+
 ## Part B: the step 3 test (to be committed after Part A's numbers and before any deck is chosen)
 
 (appended below)
