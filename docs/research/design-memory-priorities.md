@@ -16,3 +16,12 @@ One authorized history can support different queries. A source observation carri
 Ingestion has the page and can check its heading against its body. Drafting starts with the intended question, audience and allowable data. It cannot use the missing future page to infer its own role. Give the drafting agent a small packet with an in-scope role, canvas, typographic measurements, chart relationships, exceptions, example source and expiry or supersession information. Keep public precedents separate from firm approval. If evidence is missing, return the specific unknowns.
 
 The four experiments share material. A successful title check cannot independently confirm a correct role if both depend on the same extracted span. Report errors per source family and preserve disagreements across stages.
+
+## Follow-up on the four priorities
+
+- [Revision matching on 145 transaction images](raster-roles.md) identified five false substitutions after removing the right page. Matching in both directions helped only while the rest of the book was available. Preserve the distinction between a similar design and a compatible analysis.
+- [Masthead suppression](masthead-probe.md) protected five repeated transaction headings while rejecting 30 displaced wordmark hints on one master. Three other false hints survived. Keep ambiguous title detections reviewable.
+- [Three-deal interval checks](range-guards.md) rejected empty rows and broker points in the centered condition. Mixed colors and shifted positions still caused errors. Verify chart type before decoding the numerical scale.
+- [Preference lineage](preference-lineage.md) recovered all twelve synthetic evidence sets when the latest revision was resolved and every required ancestor was checked. Direct-source filtering recovered six. This experiment does not establish production access control.
+
+Next, test those decisions together on unrelated books with actual removals, title changes and conflicting evidence. Measure how many erroneous observations survive through to a suggested rule, including all abstentions and the review burden. No policy from this round has been enabled in production.
