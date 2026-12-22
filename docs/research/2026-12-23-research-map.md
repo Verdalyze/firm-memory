@@ -56,3 +56,18 @@ Can Firm Memory learn a firm's house style from its own decks, and then produce 
 6. [literature](literature/judges-preferences-and-ib-conventions.md): judges, preferences and bank conventions.
 
 The earlier work (20–22 December: H25 native vs HTML, atlas, type and the house-style studies) is listed in docs/research/ by date; [house styles](2026-12-22-house-styles.md) and [renderer ceiling](2026-12-22-renderer-ceiling.md) are the most useful entry points there.
+
+## Head-of-research swarm (3 rounds, 12 experiments)
+Synthesis: [hor-synthesis](2026-12-23-hor-synthesis.md).
+- A head agent chose 4 experiments per round by a bandit score. Workers ran them, and adversarial verifiers scored each one; that score was the head's reward.
+- All 12 results held under verification, but none measurably narrowed the 14/17 gap. Two opt-in renderer fixes removed visible tells:
+  - superscript footnote markers;
+  - cell padding that shrinks with the type;
+  - merging near-duplicate reference lines;
+  - fixing doubled labels.
+  Stacking all five fixes was not supported.
+- **Every automatic stand-in for the owner failed.** A model panel spots the real page on 17/17 pairs and was fooled 0 times, so it gives no graded signal. Tell counts and a 5-judge score drift too much on identical pages.
+- **What makes our pages recognisable:**
+  - labels, notes and sources, spacing, type and table style;
+  - also real-page marks we should not copy (stamps, hand-drawn circles).
+- Board 5 (combined fixes, 19 items) is built and not yet shown.
