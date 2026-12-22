@@ -117,32 +117,40 @@ export function special(n,{label,rule,tab,head,rail,base,dcf,model,style,none,li
  }
  if(n===19){
   const calendar=[
-   ['Proposed meetings','Week 1','Week 2','Week 3','Week 4'],
-   ['Monday','Finance kickoff','Dispatch review','Lender call','Model review'],
-   ['Wednesday','Review key accounts','Parts pricing','Facility terms','Seller negotiations'],
-   ['Friday','Earnings review','Staffing plan','Liquidity review','Board decision']
+   ['Timing','Monday','Wednesday','Friday decision'],
+   ['Week 1','Finance\nReconcile earnings to the ledger','Commercial\nReview the two renewal contracts','Finance and commercial\nConfirm earnings and renewal terms'],
+   ['Week 2','Operations\nTest dispatch and peak staffing','Procurement\nReview supplier and insurance quotes','Deal team\nDecide whether to seek exclusivity'],
+   ['Week 3','Treasury\nRequest lender terms','Treasury\nTest summer liquidity needs','Treasury\nSet debt capacity and equity funding'],
+   ['Week 4','Deal team\nUpdate the combined return model','Deal team\nReview final terms with the seller','Board\nApprove, revise or decline the offer']
   ]
-  const colors=[navy,'#117861','#6464A1','#475863']
-  const cal=tab(66,212,[180,222,222,222,222],39,calendar,[],11,[0])
-  for(let i=0;i<4;i++)for(let j=0;j<5;j++){
+  const cal=tab(66,212,[108,306,325,329],56,calendar,[],11,[0])
+  cal.rows[0].height=34
+  for(let i=0;i<5;i++)for(let j=0;j<4;j++){
    const c=cal.getCell(i,j)
-   c.fill=i===0?'#003E6B':j===0?'#F0F2F3':colors[j-1]
-   c.text.style=style(i?11:11.5,i&&!j?black:white,!i||!j,j?'center':'left')
-   const edge=line(white,2)
+   const gate=j===3&&(i===2||i===4)
+   c.fill=!i?navy:gate?'#116F63':!j?gray:j===3?mint:white
+   c.text.style=style(i?10.5:11,!i||gate?white:black,!i||!j,'center')
+   if(i&&j)c.text.get(calendar[i][j].split('\n')[0]).bold=true
+   const edge=line('#AEAEAE',.55)
    c.borders={left:edge,right:edge,top:edge,bottom:edge}
   }
-  label('Weekly decision',66,378,177,32,11,black,true)
-  for(const [i,t] of ['Confirm earnings','Verify cost savings','Confirm financing','Authorize final terms'].entries())
-    label(t,246+222*i,378,222,32,11,colors[i],true,'center')
-  head('Evidence required before signing',66,425,1068)
-  tab(66,469,[155,413,500],47,[
-   'Lead|Evidence to obtain|Decision if evidence falls short',
-   'Finance|Reconcile monthly job margins to the ledger and test owner compensation.|Reduce the bid by $0.7m per $0.1m of unsupported EBITDA at 7.0x.',
-   'Commercial|Confirm renewal terms for the hospital and university accounts.|Defer signing or tie consideration to retained gross profit.',
-   'Operations|Review time sheets and peak summer call volumes by branch.|Include six additional hires if utilization stays near 74%.',
-   'Procurement|Obtain written pricing on parts, insurance and software.|Reprice if recurring savings fall below $1m at the current bid.',
-   'Treasury|Confirm lender terms and seasonal liquidity needs.|Recalculate the equity check if debt capacity falls below $27m.',
-   'Deal team|Reconcile the revised forecast with the final purchase terms.|Return to the board if equity IRR falls below 18% or leverage exceeds 3.5x.'
-  ],[],11,[0,1,2],(i,j)=>i&&j===0?ice:null)
+  head('Evidence Required Before Signing',66,489,1068)
+  const evidence=tab(66,528,[84,136,381,467],39,[
+   'Due|Lead|Evidence required|Response if evidence falls short',
+   'Week 1|Finance|Monthly job margins, payroll records and a replacement salary estimate.|At 7.0x, cut the bid by $0.7 million for each $0.1 million of unsupported EBITDA.',
+   'Week 1|Commercial|Hospital transfer consent and university rebid terms. Obtain seller approval before customer calls.|Defer signing or tie part of the price to retained gross profit.',
+   'Week 2|Operations|Branch time sheets and peak summer call volumes.|Budget for six hires if utilization stays near 74%.',
+   'Week 2|Procurement|Parts prices, insurance quotes, open positions and software cancellation dates.|Reprice if annual savings fall below $1 million. Purchasing and insurance alone yield $0.9 million.',
+   'Week 3|Treasury|Lender terms and a seasonal cash forecast.|Recalculate the equity investment if debt capacity falls below $27 million.',
+   'Week 4|Deal team|Revised cash flows and final purchase terms.|Return to the board if equity IRR falls below 18% or opening leverage exceeds 3.5x.'
+  ],[],10,[0,1,2,3])
+  for(let i=0;i<7;i++)for(let j=0;j<4;j++){
+   const c=evidence.getCell(i,j)
+   c.fill=i===0?navy:j===0?gray:white
+   c.text.style=style(10,i?black:white,!i||j===1,j?'left':'center')
+   c.borders={left:none,right:none,top:none,bottom:line('#969696',.55)}
+  }
+  evidence.rows[0].height=29
+  for(let i=1;i<=6;i++)evidence.rows[i].height=41
  }
 }
