@@ -1,4 +1,5 @@
 import json
+import re
 from html import escape
 import os
 import subprocess
@@ -155,3 +156,126 @@ def run_bench(root: Path, model: str, pack: Path | None, limit: int | None = Non
     with ThreadPoolExecutor(workers) as ex:
         list(ex.map(one, tasks))
     return run
+
+
+# --- fill for short pages (HOR-r1, docs/research/protocols/HOR-r1-fill-density.md) --------------------------------
+# What banks put on short pages, as spec fields the renderer already draws: a commentary column (bullets panel), an
+# assumption box (labelled panel) and methodology footnotes. Every item quotes the source facts, and every number in
+# an item must be in its own quote.
+FILL_LIMITS = {"commentary": (5, 160), "assumptions": (6, 40), "footnotes": (3, 220)}
+_WORD = re.compile(r"[a-z0-9$%.]+")
+
+
+def _norm(s: str) -> str:
+    s = s.replace("’", "'").replace("‘", "'").replace("“", '"').replace("”", '"').replace("–", "-").replace("—", "-")
+    return re.sub(r"\s+", " ", s).strip().lower()
+
+
+def _words(s: str) -> set:
+    return set(_WORD.findall(_norm(s)))
+
+
+def _overlap(a: str, b: str) -> float:
+    x, y = _words(a), _words(b)
+    return len(x & y) / len(x | y) if x and y else 0.0
+
+
+def _item_text(kind: str, it: dict) -> str:
+    return f"{it.get('label', '')}: {it.get('value', '')}" if kind == "assumptions" else str(it.get("text", ""))
+
+
+def fill_prompt(slide: dict, facts: str) -> str:
+    shown = json.dumps(slide, ensure_ascii=False)[:12000]
+    return (
+        "You add the supporting material an investment bank prints on a board-book page whose exhibit leaves "
+        "space unused. Banks fill such space with source-backed elements, never with decoration:\n"
+        "- commentary: 2 to 5 short points on method, basis or assumptions (a 'Methodology' or 'Assumptions' "
+        "column), each at most 160 characters;\n"
+        "- assumptions: up to 6 label/value rows (selection criteria, discount rate, valuation date, share basis), "
+        "label and value each at most 40 characters;\n"
+        "- footnotes: up to 3 methodology footnotes, each at most 220 characters.\n"
+        "Rules: use ONLY facts in the source text below. Every item carries \"quote\": a verbatim excerpt of the "
+        "source (at most 300 characters) that states it, and every number in the item must appear in that quote. "
+        "Do not repeat anything the page already shows; each item states a different fact. No takeaway or summary "
+        "callouts, no bank or adviser names (say 'the Advisor'), no new tables of figures. Leave out a part rather "
+        "than pad it.\n\n"
+        f"The page (slide spec JSON):\n{shown}\n\nSource text (the filing):\n{facts}\n\n"
+        'Reply with JSON only: {"commentary_title": str, "commentary": [{"text", "quote"}], '
+        '"assumptions_title": str, "assumptions": [{"label", "value", "quote"}], "footnotes": [{"text", "quote"}]}')
+
+
+def check_fill(fill: dict, facts: str, slide: dict) -> list[str]:
+    """Problems with a fill (empty = valid): quotes verbatim in the facts, numbers only from the item's own quote,
+    no repeats among items or of the page, no takeaway titles, length caps (HOR-r1 protocol)."""
+    from . import spec as sm
+    probs, src = [], _norm(facts)
+    on_page = [t for t in sm._strings(slide) if len(t) > 12]
+    seen = []
+    for t in ("commentary_title", "assumptions_title"):
+        if sm._TAKEAWAY.search(str(fill.get(t) or "")):
+            probs.append(f"{t} {fill[t]!r}: takeaway or summary panels are banned")
+    for kind, (most, chars) in FILL_LIMITS.items():
+        items = fill.get(kind) or []
+        if len(items) > most:
+            probs.append(f"{kind}: more than {most} items")
+        for it in items:
+            text, quote = _item_text(kind, it), str(it.get("quote", ""))
+            parts = [it.get("label", ""), it.get("value", "")] if kind == "assumptions" else [text]
+            if any(len(str(p)) > chars for p in parts):
+                probs.append(f"{kind} {text!r}: longer than {chars} characters")
+            if not quote or _norm(quote) not in src:
+                probs.append(f"{kind} {text!r}: quote {quote[:80]!r} is not in the source")
+            have = sm._all_numbers(quote)
+            for v in sorted(sm._all_numbers(text) - have):
+                probs.append(f"{kind} {text!r}: number {v:g} is not in its quote")
+            if sm._EMOJI.search(text):
+                probs.append(f"{kind} {text!r}: emoji are banned")
+            if any(_overlap(text, s) > 0.6 for s in seen):
+                probs.append(f"{kind} {text!r}: repeats another item")
+            if any(_overlap(text, s) > 0.6 or _norm(text) in _norm(s) for s in on_page):
+                probs.append(f"{kind} {text!r}: already on the slide")
+            seen.append(text)
+    return probs
+
+
+def add_fill(slide: dict, fill: dict) -> dict:
+    """`slide` with the fill drawn in fields the renderer already has; the input is not changed."""
+    import copy
+    out = copy.deepcopy(slide)
+    com = [{"cells": [c["text"]]} for c in fill.get("commentary") or []]
+    asm = [{"cells": [a["label"], a["value"]]} for a in fill.get("assumptions") or []]
+    if out.get("layout") == "football_field":
+        free = not out.get("strip") and not out.get("side") and not any(g.get("reference") for g in out.get("groups", []))
+        if com and free:
+            out["side"] = {"at": "right", "width": 0.28, "panels": [
+                {"title": fill.get("commentary_title") or "Methodology", "kind": "bullets", "rows": com, "row": 1}]}
+    else:
+        panels = out.setdefault("panels", [])
+        if asm:
+            panels.append({"title": fill.get("assumptions_title") or "Key assumptions", "kind": "labelled", "rows": asm})
+        if com and not any(p["kind"] == "bullets" for p in panels) and not out.get("side"):
+            panels.append({"title": fill.get("commentary_title") or "Methodology", "kind": "bullets", "rows": com})
+    notes = [f["text"] for f in fill.get("footnotes") or []]
+    if notes:
+        old = out.get("footnotes") or []
+        src = [n for n in old if n.lower().startswith("source:")]
+        out["footnotes"] = [n for n in old if n not in src] + notes + src
+    return out
+
+
+def make_fill(slide: dict, facts: str, ask, tries: int = 2) -> tuple[dict, list[str]]:
+    """Ask for a fill, check it, and allow one repair. Returns the fill and its remaining problems."""
+    prompt = fill_prompt(slide, facts)
+    fill, probs = {}, ["no reply"]
+    for _ in range(tries):
+        try:
+            fill = llm.extract_json(ask(prompt))
+            probs = check_fill(fill, facts, slide)
+        except (ValueError, TypeError, AttributeError, KeyError) as e:
+            fill, probs = {}, [f"not a valid fill: {e}"]
+        if not probs:
+            break
+        prompt = (fill_prompt(slide, facts) + "\n\nYour previous reply failed these checks; fix every one (drop an "
+                  "item rather than guess) and reply with the full corrected JSON:\n- " + "\n- ".join(probs[:30])
+                  + "\n\nPrevious reply:\n" + json.dumps(fill)[:8000])
+    return fill, probs
