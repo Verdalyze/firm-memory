@@ -8,7 +8,7 @@ Five chart forms are now spec v2 panel kinds: `bridge`, `line`, `columns`, `ring
 
 Because they are panels, the charts sit beside tables, grids and bullets in panel rows and side columns, and compose.py can arrange them.
 
-Each form has an oracle spec transcribed from a real corpus page. Each passes `check` against its facts and renders in two house styles. Of Kestrel v2's 20 page forms, 13 are now expressible, 5 partly and 2 not at all. Before this work the split was 6, 6 and 8. 791 tests pass, the golden test among them, and v1 output is unchanged.
+Each form has an oracle spec transcribed from a real corpus page. Each passes `check` against its facts and renders in two house styles. Of Kestrel v2's 20 page forms, 13 are now expressible, 5 partly and 2 not at all. Before this work the split was 6, 6 and 8. 795 tests pass after merging research/benchmark-validity, the golden test among them, and v1 output is unchanged.
 
 ## Native chart parts or grouped shapes
 

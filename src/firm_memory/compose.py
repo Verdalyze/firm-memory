@@ -196,12 +196,17 @@ def elements(xml):
 def measure(slide, style=None, size=(1056, 816), deck=None):
     """Geometry of `slide` rendered in `style`, or {"error": ...} if it does not render."""
     spec = {"spec": 2, "deck": deck or {"firm": "Kestrel Lane Advisory"}, "slides": [slide]}
+    tries = [{}, {"horizontal_bands": True}] if slide.get("layout") == "football_field" else [{}]
     with tempfile.TemporaryDirectory() as td:
         out = Path(td) / "c.pptx"
-        try:
-            rp.render(spec, out, size, style=style)
-        except ValueError as e:
-            return {"error": str(e)}
+        for opts in tries:  # short groups whose rotated label cannot fit get horizontal bands (swarm C)
+            try:
+                rp.render(spec, out, size, style=style, **opts)
+                break
+            except ValueError as e:
+                err = str(e)
+        else:
+            return {"error": err}
         with zipfile.ZipFile(out) as z:
             xml = z.read("ppt/slides/slide1.xml").decode()
             pres = z.read("ppt/presentation.xml").decode()
@@ -209,7 +214,7 @@ def measure(slide, style=None, size=(1056, 816), deck=None):
     els = elements(xml)
     body = [e for e in els if not _FURNITURE.match(e[1]) and e[1]]
     floor = [e[3] for e in els if e[1].startswith(("Notes", "Footer rule", "Page number"))]
-    return {"W": W, "H": H, "body": body, "xml": xml, "floor": min(floor) if floor else H}
+    return {"W": W, "H": H, "body": body, "xml": xml, "floor": min(floor) if floor else H, "opts": opts}
 
 
 def score(m, bank=None, min_pt=7.0, slide=None, max_hole=0.10, max_stretch=2.2, max_band=0.15, max_ragged=0.15):
@@ -348,7 +353,8 @@ RELAXED = {"max_hole": 0.20, "max_band": 0.30, "max_ragged": 0.30, "max_stretch"
 
 
 def compose(slide, style=None, size=(1056, 816), k=4, bank=None, min_pt=7.0, slack=0.15, min_dist=0.12, limits=STRICT):
-    """Up to k diverse, valid layouts for `slide`, best first: [{"slide", "family", "score", "terms", "desc"}]
+    """Up to k diverse, valid layouts for `slide`, best first: [{"slide", "family", "score", "terms", "desc",
+    "opts" (render options it needs)}]
     plus, under key "rejected", the count of candidates each hard constraint removed."""
     bank = bank if bank is not None else (style if isinstance(style, str) else None)
     splits = BANKS.get(bank, BANKS[None])["splits"]
@@ -366,7 +372,7 @@ def compose(slide, style=None, size=(1056, 816), k=4, bank=None, min_pt=7.0, sla
             rejected[reason] = rejected.get(reason, 0) + 1
             continue
         pool.append({"slide": cand, "family": fam, "score": round(total, 4), "terms": terms,
-                     "desc": descriptor(fam, m)})
+                     "desc": descriptor(fam, m), "opts": m["opts"]})
     pool.sort(key=lambda c: -c["score"])
     picked = pool[:1]
     while pool and len(picked) < k:

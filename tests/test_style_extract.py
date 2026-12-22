@@ -89,3 +89,12 @@ def test_pptx_profile_reads_theme_and_title_geometry(tmp_path):
     assert abs(prof["title"]["size"] - 0.0447) < 0.002
     assert abs(prof["title"]["x"] - 0.047) < 0.003
     assert prof["palette"]["primary"] == "001A40"
+
+
+def test_a_corner_shape_on_the_page_edge_is_not_the_title(tmp_path):
+    def paint(px):
+        _page(px)
+        for y in range(40):                               # a solid triangle in the top-right corner (Kroll)
+            _rect(px, 500 + 10 * y, y, W, y + 1, (20, 70, 126))
+    p = se.measure_page(_bmp(tmp_path / "k.bmp", paint))
+    assert abs(p["title"]["top"] - 80 / H) < 0.003 and p["title"]["color"] == "002878"
