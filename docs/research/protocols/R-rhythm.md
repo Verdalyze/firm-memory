@@ -91,3 +91,6 @@ The DP state is (page, pick, S, run length).
 **Decision.** DP is called better if metric 1 primary is lower, metric 2 primary is not higher, and the mean
 score loss is at most 0.02. Anything else is reported as a negative or mixed result. Decks are rendered to PNG
 contact sheets in `firm-memory-wave4-r/decks/` and looked at before any visual claim. No model calls are planned.
+
+**Amendment B1 (before any deck was assembled).** The fit half's run lengths put 93.2% of runs at 4 or less and
+97.3% at 5 or less, so its 95th percentile is 5, not 4 as written above. The run cap is 5.
