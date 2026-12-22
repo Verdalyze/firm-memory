@@ -95,3 +95,16 @@ Attributes 1–6 as above; 1 = matches.
 | CITI-PREM | 0 (columns 1.5x too wide) | 0 (4 colours vs 1) | 0 (solid grey vs dashed black) | 0 (twice) | 1 | 0 (legend, no category labels) | 1 |
 
 Mean before: 18 / 36 = 3.0 of 6. The bar for after is therefore a mean >= 5.0 and each football field >= 4.
+
+## Deviation D1 (written after reading the training pages, before any after render)
+The rules above say which kind of chart G1 and G2 are read from but not G3–G7. Reading the training pages showed that
+a filing's column charts and its range bars use different line and label styles (GS: solid coloured medians on column
+charts, while nothing in the training set is a range bar). Clarification: **G3–G7 are read from training charts of the
+same kind (range bars for football fields, columns for column charts). Where a filing has no training chart of that
+kind, the renderer's current drawing of that attribute is kept.** The number format (currency sign, space after it,
+space before "x" or "%") is a filing-wide property and is read from any chart or table of figures on the training
+pages. The scored attributes, the criteria and the bar are unchanged.
+
+Consequence known before rendering: only Citi has a same-kind range-bar training page (p12). JPM's filing has no other
+range-bar page, so G1 falls back to horizontal and JPM-FF (vertical floating columns on the real page) cannot gain
+attribute 1 under this rule.
