@@ -159,3 +159,93 @@ def test_resume_refuses_a_run_that_does_not_exist(tmp_path):
     import pytest
     with pytest.raises(FileNotFoundError):
         run_bench(tmp_path, "m", None, resume="nope", load=lambda root: [TASK])
+
+
+# --- HOR-r1 fill: source-backed additions for short pages --------------------------------------------------------
+FACTS = ("Morgan Stanley applied a range of multiples of 10.5x to 12.5x to the Company's 2026E EBITDA. "
+         "The discount rate range of 9.5% to 11.0% was based on the Company's estimated WACC. "
+         "Selected transactions were all-cash deals announced since 2015 with values above $500 million.")
+SLIDE = {"layout": "tables", "title": "Discounted Cash Flow Analysis", "footnotes": ["Valuation as of June 30, 2025."],
+         "source": "Source: proxy statement.",
+         "panels": [{"title": "DCF", "kind": "table", "columns": ["Item", "Value"], "rows": [{"cells": ["EV", "1,000"]}]}]}
+FILL = {"commentary_title": "Methodology", "commentary": [
+            {"text": "Multiples of 10.5x to 12.5x applied to 2026E EBITDA",
+             "quote": "applied a range of multiples of 10.5x to 12.5x to the Company's 2026E EBITDA"},
+            {"text": "Discount rates of 9.5% to 11.0% reflect estimated WACC",
+             "quote": "The discount rate range of 9.5% to 11.0% was based on the Company's estimated WACC"}],
+        "assumptions_title": "Selection criteria", "assumptions": [
+            {"label": "Consideration", "value": "All cash", "quote": "Selected transactions were all-cash deals"},
+            {"label": "Deal value", "value": "Above $500 million", "quote": "with values above $500 million"}],
+        "footnotes": [{"text": "Transactions announced since 2015.", "quote": "announced since 2015"}]}
+
+
+def test_check_fill_accepts_quoted_source_facts():
+    from firm_memory.generate import check_fill
+    assert check_fill(FILL, FACTS, SLIDE) == []
+
+
+def test_check_fill_rejects_number_not_in_its_quote():
+    import copy
+    from firm_memory.generate import check_fill
+    f = copy.deepcopy(FILL)
+    f["commentary"][0]["text"] = "Multiples of 10.5x to 13.0x applied to 2026E EBITDA"
+    assert any("13" in p for p in check_fill(f, FACTS, SLIDE))
+
+
+def test_check_fill_rejects_quote_not_in_facts():
+    import copy
+    from firm_memory.generate import check_fill
+    f = copy.deepcopy(FILL)
+    f["footnotes"][0]["quote"] = "announced since 2012"
+    assert any("quote" in p for p in check_fill(f, FACTS, SLIDE))
+
+
+def test_check_fill_rejects_duplicates_restatements_and_takeaways():
+    import copy
+    from firm_memory.generate import check_fill
+    f = copy.deepcopy(FILL)
+    f["commentary"].append(dict(f["commentary"][0]))
+    assert any("repeats" in p for p in check_fill(f, FACTS, SLIDE))
+    f = copy.deepcopy(FILL)
+    f["footnotes"] = [{"text": "Valuation as of June 30, 2025.", "quote": "announced since 2015"}]
+    assert any("already on the slide" in p for p in check_fill(f, FACTS + " June 30, 2025.", SLIDE))
+    f = copy.deepcopy(FILL)
+    f["commentary_title"] = "Key takeaways"
+    assert any("takeaway" in p for p in check_fill(f, FACTS, SLIDE))
+
+
+def test_quote_match_ignores_whitespace_and_curly_quotes():
+    from firm_memory.generate import check_fill
+    f = {"footnotes": [{"text": "Based on WACC.", "quote": "the  Company’s estimated\nWACC"}]}
+    assert check_fill(f, FACTS, SLIDE) == []
+
+
+def test_add_fill_uses_existing_spec_fields_and_keeps_source():
+    from firm_memory.generate import add_fill
+    out = add_fill(SLIDE, FILL)
+    kinds = [p["kind"] for p in out["panels"]]
+    assert kinds == ["table", "labelled", "bullets"]
+    assert out["panels"][2]["rows"][0]["cells"] == ["Multiples of 10.5x to 12.5x applied to 2026E EBITDA"]
+    assert out["panels"][1]["rows"][1]["cells"] == ["Deal value", "Above $500 million"]
+    assert out["footnotes"] == ["Valuation as of June 30, 2025.", "Transactions announced since 2015."]
+    assert out["source"] == SLIDE["source"] and len(SLIDE["panels"]) == 1  # input untouched
+    assert "quote" not in json.dumps(out)
+
+
+def test_add_fill_football_field_gets_a_side_column_only_when_free():
+    from firm_memory.generate import add_fill
+    ff = {"layout": "football_field", "title": "Summary", "groups": [{"name": "A", "rows": []}]}
+    out = add_fill(ff, FILL)
+    assert out["side"]["panels"][0]["kind"] == "bullets" and out["side"]["at"] == "right"
+    assert "panels" not in out
+    out = add_fill(dict(ff, strip={"values": []}), FILL)
+    assert "side" not in out and len(out["footnotes"]) == 1
+
+
+def test_make_fill_repairs_once_and_logs():
+    from firm_memory.generate import make_fill
+    bad = dict(FILL, footnotes=[{"text": "Since 2012.", "quote": "since 2012"}])
+    replies = iter([json.dumps(bad), json.dumps(FILL)])
+    prompts = []
+    fill, probs = make_fill(SLIDE, FACTS, lambda p: (prompts.append(p), next(replies))[1])
+    assert probs == [] and fill == FILL and len(prompts) == 2 and "since 2012" in prompts[1]
