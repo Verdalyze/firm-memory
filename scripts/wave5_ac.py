@@ -105,8 +105,7 @@ def _merge(base, extra):
 def profiles(held=False):
     """{name: profile} for the development set (bundled, auto, Z variants), or the held-out random set."""
     if held:
-        return {k: json.loads(p.read_text()) for k, p in sorted((OUT / "heldout-profiles").glob("*.json"))
-                for k in [p.stem]}
+        return {p.stem: json.loads(p.read_text()) for p in sorted((OUT / "heldout-profiles").glob("*.json"))}
     out = {p.stem: json.loads(p.read_text()) for p in sorted(se.STYLES.glob("*.json"))}
     out.update({p.stem: json.loads(p.read_text()) for p in sorted(AUTO.glob("auto-*.json"))})
     out["goldman-sachs+zA"] = _merge(out["goldman-sachs"], Z_A)
@@ -387,6 +386,30 @@ def misses(out=OUT, held=False, label="current"):
         print(len(by[k]), k, by[k][:2])
 
 
+def e2e(out=OUT, held=False, label="current"):
+    """Held-out pages re-rendered with renderable(recovered) against the source profile: identical slide XML, and
+    pages the recovered profile cannot draw."""
+    tag = "heldout" if held else "dev"
+    res = {}
+    for d in sorted(p for p in (out / tag).iterdir() if p.is_dir()):
+        prof = json.loads((d / "profile.json").read_text())
+        rec = se.renderable(json.loads((d / f"recovered-{label}.json").read_text()), base="neutral")
+        same = fail = 0
+        pages = _pages(d)["held"]
+        for sl in pages:
+            render_deck([sl], prof, d / "a.pptx")
+            try:
+                render_deck([sl], rec, d / "b.pptx")
+            except (ValueError, KeyError, TypeError):
+                fail += 1
+                continue
+            a, b = (zipfile.ZipFile(d / f).read("ppt/slides/slide1.xml") for f in ("a.pptx", "b.pptx"))
+            same += a == b
+        res[d.name] = {"pages": len(pages), "identical": same, "recovered_fails": fail}
+        print(d.name, res[d.name], flush=True)
+    (out / tag / f"e2e-{label}.json").write_text(json.dumps(res, indent=1))
+
+
 if __name__ == "__main__":
     cmd = sys.argv[1]
     out = Path(sys.argv[sys.argv.index("--out") + 1]) if "--out" in sys.argv else OUT
@@ -394,4 +417,4 @@ if __name__ == "__main__":
     label = sys.argv[sys.argv.index("--label") + 1] if "--label" in sys.argv else "current"
     {"decks": lambda: decks(out, held), "ablate": lambda: ablate(out, held),
      "measure": lambda: measure(out, held, label), "misses": lambda: misses(out, held, label),
-     "genheld": lambda: heldout_profiles(out)}[cmd]()
+     "genheld": lambda: heldout_profiles(out), "e2e": lambda: e2e(out, held, label)}[cmd]()
