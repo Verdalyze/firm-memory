@@ -116,7 +116,174 @@ def dev():
         print("PROFILE", d, json.dumps(prof["table"]), prof["numbers"], prof["confidence"], "\n")
 
 
+def agree():
+    """Protocol Z measure 1: filing-profile prediction (fit pages only) and the per-page detector against the
+    hand labels; pooled and per attribute, with the majority-label baseline."""
+    cols = LABELS["cols"]
+    rows = {}
+    for key, hand in LABELS["pages"].items():
+        tgt = page_of(key)
+        prof, fits = profile_for(tgt)
+        own = measured(tgt)
+        det = as_labels({**own, **se.number_format([meta(tgt).get("text") or ""])}) if own.get("tables") else [None] * 10
+        rows[key] = {"hand": hand, "pred": as_labels(prof["labels"]), "det": det, "fits": [str(p) for p in fits],
+                     "table": prof["table"], "numbers": prof["numbers"], "confidence": prof["confidence"]}
+        print(f"{key:10}", " ".join(f"{h[:5]:>5}/{p or '-':<5}"[:12] for h, p in zip(hand, rows[key]["pred"])), flush=True)
+    (OUT / "agree.json").write_text(json.dumps(rows, indent=1))
+    res = {}
+    for arm in ("pred", "det"):
+        per, hit, tot = {}, 0, 0
+        for j, c in enumerate(cols):
+            cells = [(r["hand"][j], r[arm][j]) for r in rows.values() if r["hand"][j] != "?"]
+            ok = sum(h == p for h, p in cells)
+            per[c] = (ok, len(cells))
+            hit, tot = hit + ok, tot + len(cells)
+        res[arm] = {"pooled": round(hit / tot, 3), "n": tot, "per": {c: f"{a}/{b} ({a / b:.2f})" for c, (a, b) in per.items()}}
+    base_hit = base_tot = 0
+    for j, c in enumerate(cols):
+        hs = [r["hand"][j] for r in rows.values() if r["hand"][j] != "?"]
+        maj = max(set(hs), key=hs.count)
+        base_hit, base_tot = base_hit + hs.count(maj), base_tot + len(hs)
+        res.setdefault("majority", {})[c] = f"{maj} {hs.count(maj)}/{len(hs)}"
+    res["baseline_pooled"] = round(base_hit / base_tot, 3)
+    (OUT / "agree-summary.json").write_text(json.dumps(res, indent=1))
+    print(json.dumps(res, indent=1))
+
+
+# --- measure 2: before/after on wave 4 Q's 20 pages -------------------------------------------------------------
+def q_mod():
+    import wave4_q_teardown as q
+    q.OUT = OUT   # Q's functions read and write under OUT/<key>; spec, real page and auto profile are copied from Q
+    return q
+
+
+def setup(key):
+    import shutil
+    d = OUT / key
+    d.mkdir(parents=True, exist_ok=True)
+    for f in ("spec.json", "real.jpg", "profile.json", "refs.features.json"):
+        if (QOUT / key / f).exists() and not (d / f).exists():
+            shutil.copy(QOUT / key / f, d / f)
+
+
+def with_table(prof, ext, only=None):
+    """The profile with the extracted table and numbers fields written over its own (`only`: a subset of keys)."""
+    p = copy.deepcopy(prof)
+    t = {k: v for k, v in ext["table"].items() if only is None or k in only}
+    n = {k: v for k, v in ext["numbers"].items() if only is None or k in only}
+    p["table"] = {**(p.get("table") or {}), **t}
+    p["numbers"] = {**(p.get("numbers") or {}), **n}
+    return p
+
+
+RELIABLE = {"header_fill", "header_color", "max_width", "negative"}   # attributes >= 0.70 in measure 1
+
+
+def render(key, mode):
+    """mode before: Q's after arm (house.teardown fixes); after: + extracted table fields; reliable: + only the
+    fields whose attribute reached 0.70 in measure 1 (secondary, not registered)."""
+    q = q_mod()
+    setup(key)
+    out = OUT / key
+    spec = json.loads((out / "spec.json").read_text())
+    spec = {"spec": 2, "deck": dict(spec.get("deck") or {}, firm=q.house.FIRM), "slides": spec["slides"], "receipts": []}
+    size = q.house.size_of(out / "real.jpg")
+    base = q.fixes(key)
+    if mode != "before":
+        ext, fits = profile_for(q.real(key))
+        (out / "table-profile.json").write_text(json.dumps({"fits": [str(f) for f in fits], **ext}, indent=1))
+        base = with_table(base, ext, RELIABLE if mode == "reliable" else None)
+    lay = spec["slides"][0].get("layout")
+    opts = [{}, {"horizontal_bands": True}] if lay == "football_field" else [{}, {"column_fallback": True}] if lay == "tables" else [{}]
+    log = {"errors": []}
+    for scale in (1.0, 0.9, 0.8, 0.7, 0.6, 0.5):
+        prof = copy.deepcopy(base)
+        prof["body"]["size"] = base["body"]["size"] * scale
+        for o in opts:
+            try:
+                q.rp.render(spec, out / f"{mode}.pptx", size, style=prof, **o)
+            except (ValueError, KeyError, TypeError, IndexError, ZeroDivisionError, AttributeError) as e:
+                log["errors"].append(f"{scale} {o}: {type(e).__name__}: {str(e)[:300]}")
+                continue
+            png = q.rp.to_png(out / f"{mode}.pptx", out, width=size[0])[0]
+            png.rename(out / f"{mode}.png")
+            log.update(scale=scale, opts=o)
+            (out / f"{mode}.json").write_text(json.dumps(log, indent=1))
+            print(key, mode, "scale", scale, o, flush=True)
+            return
+    (out / f"{mode}.json").write_text(json.dumps(log, indent=1))
+    print(key, mode, "NO RENDER", log["errors"][0][:200], flush=True)
+
+
+def compare(modes=("before", "after", "reliable")):
+    q = q_mod()
+    rows = {}
+    for key in q.PAGES:
+        out = OUT / key
+        r = {}
+        for m in modes:
+            if (out / f"{m}.png").exists():
+                res = q.residuals(q.measures(out / "real.jpg"), q.measures(out / f"{m}.png"))
+                r[m] = {"layout_distance": round(res["layout_distance"], 4), "defects": res["defects"],
+                        "tint": round(res["tint"], 4), "solid": round(res["solid"], 4), "rule_count": res["rule_count"],
+                        "scale": json.loads((out / f"{m}.json").read_text())["scale"]}
+            else:
+                r[m] = None
+        rows[key] = r
+    (OUT / "compare.json").write_text(json.dumps(rows, indent=1))
+    auto = {k for k, v in q.PAGES.items() if not v[1]}
+    for m in modes[1:]:
+        for name, keys in (("all", list(rows)), ("auto", sorted(auto))):
+            both = [k for k in keys if rows[k]["before"] and rows[k][m]]
+            d = [rows[k][m]["layout_distance"] - rows[k]["before"]["layout_distance"] for k in both]
+            lost = [k for k in keys if rows[k]["before"] and not rows[k][m]]
+            fill = lambda a: sum("fill" in rows[k][a]["defects"] for k in both)
+            rules = lambda a: sum("rules" in rows[k][a]["defects"] for k in both)
+            print(f"{m} vs before, {name}: n={len(both)} median diff {median(d):+.4f} closer {sum(x < -0.002 for x in d)} "
+                  f"farther {sum(x > 0.002 for x in d)} ties {sum(abs(x) <= 0.002 for x in d)}; lost renders {lost}; "
+                  f"median before {median(rows[k]['before']['layout_distance'] for k in both):.3f} -> {median(rows[k][m]['layout_distance'] for k in both):.3f}; "
+                  f"fill defects {fill('before')} -> {fill(m)}; rules defects {rules('before')} -> {rules(m)}")
+    for k, r in rows.items():
+        print(f"{k:10}", "  ".join(f"{m} {r[m]['layout_distance']:.3f} x{r[m]['scale']}" if r[m] else f"{m} none" for m in modes))
+
+
+def sheet(key, modes=("before", "after", "reliable")):
+    q = q_mod()
+    import struct, subprocess
+    out = OUT / key
+    width = 760
+    blank = (width, 8, [b"\xff" * (width * 3)] * 8, 3)
+    imgs = [q.fd._load(p, width) if p.exists() else blank for p in [out / "real.jpg"] + [out / f"{m}.png" for m in modes]]
+    Hh = max(i[1] for i in imgs)
+    pad, lines = b"\xff" * 3 * 12, []
+    for y in range(Hh):
+        line = b""
+        for w, h, rows, n in imgs:
+            row = rows[y] if y < h else b"\xff" * (w * n)
+            line += (row if n == 3 else b"".join(row[i:i + 3] for i in range(0, w * 4, 4))) + pad
+        lines.append(line + b"\x00" * (-len(line) % 4))
+    Wt = sum(i[0] + 12 for i in imgs)
+    data = b"".join(reversed(lines))
+    bmp = out / "sheet.bmp"
+    bmp.write_bytes(b"BM" + struct.pack("<IHHI", 54 + len(data), 0, 0, 54)
+                    + struct.pack("<IiiHHIIiiII", 40, Wt, Hh, 1, 24, 0, len(data), 2835, 2835, 0, 0) + data)
+    subprocess.run(["sips", "-s", "format", "png", str(bmp), "--out", str(OUT / f"sheet-{key}.png")], check=True, capture_output=True)
+    bmp.unlink()
+
+
 if __name__ == "__main__":
     cmd, args = sys.argv[1], sys.argv[2:]
     if cmd == "dev":
         dev()
+    elif cmd == "agree":
+        agree()
+    elif cmd == "render":
+        import wave4_q_teardown as _q
+        for k in args[1:] or list(_q.PAGES):
+            render(k, args[0])
+    elif cmd == "compare":
+        compare()
+    elif cmd == "sheet":
+        import wave4_q_teardown as _q
+        for k in args or list(_q.PAGES):
+            sheet(k)

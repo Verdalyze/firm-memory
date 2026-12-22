@@ -1071,7 +1071,7 @@ def _measure_box(p, x0, y0, x1, y1):
             sum(1 for ln in body if a["y1"] <= ln[0] < b["y0"]) == 1 for a, b in zip(bfills, bfills[1:]))
     out["rows"] = "banded" if alt else "rules" if len(brules) >= 0.5 * max(len(body) - 1, 1) and len(brules) >= 3 else "none"
     out["row_rule_color"] = _aggc([r["color"] for r in brules], len(brules), 0.2)[0] if brules else None
-    out["body_fill"] = bool(fill_lines)
+    out["body_fill"] = bool(fill_lines) or any(f["y0"] >= head_end for f in bfills)  # post hoc: merged text lines hide fills
     out["body_fill_color"] = _aggc([f["color"] for f in bfills], len(bfills), 0.05)[0] if bfills else None
     # label column: the first ink block of each line, up to the first gutter of 1.5% of the width
     gut = max(3, int(0.015 * W))
