@@ -7,6 +7,8 @@ description: Plan, run, reproduce or challenge Firm Memory experiments on M&A re
 
 Work from the checkout. Read AGENTS.md, docs/reference-book.md and the latest relevant protocols and results in docs/research first. Respect the provider boundary. Keep the existing model-specific runs frozen.
 
+For an explicitly requested no-reference experiment, keep exemplar retrieval off for authors. Use [the experimental handoff](../../../docs/research/question-first-handoff.md) only in the assigned guidance arm. Give all arms the same current evidence. Retain original source materials for external review where applicable and distinguish synthetic cases from transactions. Preserve a fact-only control. Keep personal feedback scoped to its reviewer.
+
 ## Establish what would change a decision
 
 - Identify the user-visible failure, proposed mechanism, main competing explanation and smallest useful change. Distinguish source fidelity, analyst insight, editable structure, and banker preference. Choose one primary outcome. A gain in appearance cannot excuse a material error.
