@@ -138,8 +138,8 @@ def profile(prof, g):
     if g.get("header_text"):
         t["header_color"], t["header_bold"] = g["header_text"]["color"], g["header_text"]["bold"]
     hr = g.get("header_rule")
-    if hr:
-        t["header_rule"] = [hr["color"], hr["pt"]] if hr["form"] == "continuous" else None
+    if hr and hr.get("color"):  # segments / none: post clears the header border; the renderer also rules subtotals in it
+        t["header_rule"] = [hr["color"], hr["pt"]]
     body = g.get("body")
     if body == "none":
         t["row_rule"] = None

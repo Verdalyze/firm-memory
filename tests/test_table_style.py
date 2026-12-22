@@ -134,7 +134,10 @@ def test_profile_sets_only_renderer_keys():
     out = ts.profile(prof, _G)
     t = out["table"]
     assert t["header_fill"] == "182040" and t["header_color"] == "FFFFFF" and t["header_bold"] is True
-    assert t["header_rule"] is None                      # segments are drawn by post, not as a cell border
+    # segments are drawn by post (which clears the header cells' border); the profile keeps the colour and weight,
+    # because the renderer draws the rule above subtotal rows in the header rule's colour
+    assert t["header_rule"] == ["4471C4", 1.5]
+    assert ts.profile(prof, {"header_rule": {"form": "none"}})["table"].get("header_rule") == prof["table"].get("header_rule")
     assert t["row_rule"] == ["B0B0B0", 0.5]
     assert t["subtotal_fill"] == t["key_fill"] == prof["palette"]["tint"] and t["subtotal_bold"] is True
     assert prof["table"].get("header_fill") != "182040"  # input not mutated
