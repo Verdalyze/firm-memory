@@ -159,7 +159,7 @@ Codex did one visual pass after reading these notes, so it isn't blind and isn't
 | 205 | Macquarie FF v1 | near | near | accept | near |
 
 **Reading**
-- **No outright rejects.** No variant is rejected by both blind judges.
+- **One unanimous reject.** Centerview FF v2 (662) is rejected by both blind judges and by the Codex pass: the strip is too small and its labels collide. (Corrected after codex-038; the first version of this note wrongly said no variant was rejected by both judges.)
 - **Moelis FF:** both variants are accepted by both blind judges. That is the only task with two distinct acceptable variants.
 - **G's verdict reversed:** G rejected Moelis v1 (the style-% top pick); all three external reviewers accept it. So the claim above that "style % ranking picked the wrong variant on both football fields" holds for Centerview at most, not for Moelis. The ranking question stays open for wave 2 J.
 - **Shared defects:** markers or lines crossing numbers (662, 783) and poor width allocation (780) are named by both blind judges. That is renderer work, already assigned.
