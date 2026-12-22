@@ -47,3 +47,5 @@ Adds five things, measured as the largest renderer gaps against real pages (docs
 - **Panel `row`:** panels with the same `row` sit side by side and rows stack. Each row gets the least height it fits in, plus a share of the rest. Tables that do not fit at normal padding retry with dense row padding.
 
 `spec.check` on v2 allows up to 6 panels per tables slide (v1: 3). The number rules apply to strip and grid cells like any other.
+
+**v2 prompt (opt-in):** `make_spec(task, pack, ask, version=2, proxy_text=...)` adds the proxy's management projections section (`proxy.projections`) to the facts and asks with `spec_prompt_v2` (`SCHEMA_V2` plus a page-anatomy guide per slide type). `probe=` feeds trial-render errors into the repair round, and `role_warnings(spec, facts)` reports labelled prices whose role differs from the facts. The v1 prompt and checks are unchanged. Pilot: docs/research/2026-12-23-swarm-c-generation.md.

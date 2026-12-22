@@ -164,7 +164,8 @@ def _rows(lines):
 def _section(lines, i):
     out, cells, quiet = [_head(lines[i])], 0, 0
     for ln in lines[i + 1:]:
-        if _PROJ_END.match(_head(ln)):
+        h = _head(ln)
+        if len(h) <= 90 and not h.endswith((".", ",", ";")) and _titled(h) and _PROJ_END.match(h):  # heading, not prose
             break
         n = sum(1 for t in _tokens([ln]) if _CELL.match(t) and t != "$")
         cells, quiet = cells + n, 0 if n else quiet + 1
@@ -176,7 +177,7 @@ def _section(lines, i):
 def _score(sec):  # numeric cells in tables whose header row runs across years; analysis tables score nothing
     got, in_years = 0, False
     for r in _rows(sec[1:]):
-        years = sum(bool(_YEAR.match(c)) for c in r[1:])
+        years = sum(bool(_YEAR.match(c)) for c in r)
         if years >= 3:
             in_years = True
         elif len(r) == 1 and len(r[0]) > 100:
@@ -184,7 +185,6 @@ def _score(sec):  # numeric cells in tables whose header row runs across years; 
         elif in_years:
             got += len(r) - 1
     return got
-
 
 
 def projections(text: str, limit: int = 12000) -> str:

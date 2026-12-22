@@ -137,10 +137,22 @@ def _check_v2(s: dict) -> list[str]:
             probs.append("strip values must be bare increasing numbers")
         elif not (float(ax.get("min", vals[0])) <= vals[0] and vals[-1] <= float(ax.get("max", vals[-1]))):
             probs.append("strip values must lie on the axis")
+        elif ax.get("step") and min((b - a for a, b in zip(vals, vals[1:])), default=1e9) < 0.4 * float(ax["step"]):
+            probs.append("strip values closer than 0.4 axis steps overprint each other; drop one")
+        if not st.get("rows") or any(not r.get("label") for r in st["rows"]):
+            probs.append("strip needs rows, each with a label")
         for r in st.get("rows", []):
             if len(r.get("cells", [])) != len(st.get("values", [])):
                 probs.append(f"strip row {r.get('label')!r} needs one cell per value")
-    for p in s.get("panels", []) if s.get("layout") == "tables" else []:
+        cells = [c for r in st.get("rows", []) for c in r.get("cells", [])]
+        if cells and sum(bool(_NA.match(str(c))) for c in cells) * 2 > len(cells):
+            probs.append("strip: most cells are n.a.; leave out a strip the facts do not give")
+    panels = s.get("panels", []) if s.get("layout") == "tables" else []
+    if s.get("layout") == "tables" and not panels:
+        probs.append("a tables slide needs at least one panel")
+    if len(panels) > 3 and not any("row" in p for p in panels):
+        probs.append("more than 3 panels need explicit rows")
+    for p in panels:
         kind, name, cols = p.get("kind"), p.get("title") or p.get("kind"), p.get("columns") or []
         if kind not in ("table", "labelled", "grid", "bullets"):
             probs.append(f"panel {name!r}: kind {kind!r} is not table, labelled, grid or bullets")
@@ -148,6 +160,12 @@ def _check_v2(s: dict) -> list[str]:
         if not isinstance(p.get("row", 1), int) or p.get("row", 1) < 1:
             probs.append(f"panel {name!r}: row must be a positive integer")
         rows = p.get("rows") or []
+        if kind in ("table", "grid") and not cols:
+            probs.append(f"panel {name!r}: needs columns")
+        if kind == "grid" and any(not r.get("label") for r in rows):
+            probs.append(f"grid {name!r}: every row needs a label")
+        if kind == "labelled" and any(len(r.get("cells", [])) != 2 for r in rows):
+            probs.append(f"panel {name!r}: labelled rows have two cells")
         if kind in ("table", "grid") and cols:
             width = len(cols) + (1 if kind == "grid" else 0)
             for r in rows:
@@ -156,7 +174,8 @@ def _check_v2(s: dict) -> list[str]:
                                  f"has {len(r.get('cells', []))} cells for {len(cols)} columns")
                     break
             for sp in p.get("spanners") or []:
-                if not (0 <= sp.get("from", -1) <= sp.get("to", -1) < len(cols)):
+                ok = all(type(sp.get(k)) is int for k in ("from", "to")) and sp.get("label")
+                if not ok or not (0 <= sp["from"] <= sp["to"] < len(cols)):
                     probs.append(f"panel {name!r}: spanner {sp.get('label')!r} is outside its columns")
         if kind == "grid":
             cells = [c for r in rows for c in r.get("cells", [])]
@@ -165,7 +184,8 @@ def _check_v2(s: dict) -> list[str]:
             elif sum(bool(_NA.match(str(c))) for c in cells) * 2 > len(cells):
                 probs.append(f"grid {name!r}: most cells are n.a.; leave out a grid the facts do not give")
             base = p.get("base")
-            if base is not None and not (len(base) == 2 and 0 <= base[0] < len(rows) and 0 <= base[1] < len(cols)):
+            if base is not None and not (isinstance(base, list) and len(base) == 2 and all(type(b) is int for b in base)
+                                         and 0 <= base[0] < len(rows) and 0 <= base[1] < len(cols)):
                 probs.append(f"grid {name!r}: base {base} is outside the grid")
         if kind == "bullets" and any(len(r.get("cells", [])) != 1 for r in rows):
             probs.append(f"bullets {name!r}: one text cell per bullet")
@@ -189,6 +209,60 @@ Rules, checked by code: every number you show must appear in the facts, or have 
 numbers from the facts (plus 10/100/1000/1e6/1e9 and small divisors) and reproduces it to the shown precision.
 Use "n.a." when the facts do not give a value. Titles ≤ 90 characters; no takeaway or summary boxes; no emoji;
 ≤ 14 football-field rows. Values in low/high/markers/lines are bare numbers as strings, e.g. "8.64"."""
+
+
+ROLES = {  # what a labelled price is; checked against the words the facts put next to the same number
+    "offer": r"offer|consideration|merger price|per share price|transaction price|proposal|purchase price|deal price",
+    "unaffected": r"unaffected|undisturbed|pre-?leak",
+    "current": r"\bcurrent\b|closing (share )?price|\bclose\b",
+    "52-week high": r"52-?week high",
+    "52-week low": r"52-?week low",
+    "vwap": r"vwap|volume[- ]weighted",
+    "bid": r"\bbid\b|indication of interest",
+    "ask": r"\bask(ing)?\b",
+    "target": r"price target|analyst",
+}
+
+
+def _labelled_prices(spec):
+    for sl in spec.get("slides", []):
+        for ln in sl.get("lines", []) or []:
+            yield ln.get("label", ""), str(ln.get("value", ""))
+        for g in sl.get("groups", []) or []:
+            for r in g.get("rows", []):
+                for m in r.get("markers", []) or []:
+                    yield m.get("label", ""), str(m.get("value", ""))
+        for p in sl.get("panels", []) or []:
+            if p.get("kind") == "labelled":
+                for r in p.get("rows", []):
+                    if len(r.get("cells", [])) == 2:
+                        yield r["cells"][0], r["cells"][1]
+
+
+def _sentence(text, a, b):  # the clause around a match, at most 250 characters back
+    start = max(text.rfind(". ", max(0, a - 250), a), text.rfind("\n", max(0, a - 250), a), a - 250, 0)
+    ends = [e for e in (text.find(". ", b), text.find("\n", b)) if e != -1]
+    return text[start: min(ends + [b + 150])]
+
+
+def role_warnings(spec: dict, facts: str) -> list[str]:
+    """Warnings, not failures: a labelled price (offer, unaffected, current, 52-week high/low, VWAP, bid, ask, target)
+    whose number the facts give only next to the words of a different role. Unknown roles pass."""
+    out = []
+    for label, value in _labelled_prices(spec):
+        mine = {r for r, pat in ROLES.items() if re.search(pat, label, re.I)}
+        if not mine:
+            continue
+        if len(mine) > 1:  # "Unaffected close": the specific role is the claim, "close" is just the price type
+            mine -= {"current"}
+        for v in numbers_in(value)[:2]:
+            shown = f"{v:,.2f}".rstrip("0").rstrip(".")
+            pat = re.compile(r"(?<![\d.,])\$?" + re.escape(shown).replace(",", ",?") + r"(\.0+)?(?![\d,]|\.\d)")
+            ctx = [_sentence(facts, m.start(), m.end()) for m in pat.finditer(facts)]
+            found = {r for c in ctx for r, p in ROLES.items() if re.search(p, c, re.I)}
+            if ctx and found and not mine & found:
+                out.append(f"role: {label!r} shows {value!r}, but the facts give {v:g} as {', '.join(sorted(found))}")
+    return out
 
 
 SCHEMA_V2 = """Reply with ONLY one JSON object, slide spec v2. You write content; the firm's renderer draws every shape.
@@ -229,9 +303,11 @@ ANATOMY = {
            "terminal assumptions and the resulting range; (3) a short EV-to-equity bridge (EV, net debt, equity value, "
            "shares, value per share) if the facts give it. Dense, full page; no methodology prose.",
     "football": "Football field: methodology groups first, \"For reference only\" group (reference: true) last; each "
-                "row's basis states the multiple or rate range; offer and unaffected/current price as lines; markers or "
+                "row's basis states the multiple or rate range; the offer and the current price as lines, and the "
+                "unaffected price only where the facts name one: label each price with the role and date the facts give "
+                "it (a recent closing price is \"current\", not \"unaffected\"; an opening bid is a bid); markers or "
                 "alt ranges where the facts give a second case (street vs management, with/without synergies). Add a "
-                "strip of implied metrics at 4-8 share prices on the axis (premium to unaffected, equity value, "
+                "strip of implied metrics at 4-8 share prices on the axis (premium to the current and the unaffected price, equity value, "
                 "enterprise value, implied multiples) when the facts give the share count, net debt or metric needed; "
                 "each strip cell is then a receipt.",
     "precedent": "Precedent transactions: a deal table (date, target, acquirer, value, multiples or premiums), related "
@@ -287,9 +363,11 @@ def spec_prompt_v2(task: dict, pack: str | None, firm: str = "Kestrel Lane Advis
 
 
 def make_spec(task: dict, pack: str | None, ask, firm: str = "Kestrel Lane Advisory", version: int = 1,
-              proxy_text: str | None = None) -> tuple[dict, list[str]]:
+              proxy_text: str | None = None, probe=None) -> tuple[dict, list[str]]:
     """Ask, check, and allow one repair round. Returns the spec and its remaining problems (empty = valid).
-    version=2 (opt-in) adds the proxy's management projections to the facts and asks for spec v2."""
+    version=2 (opt-in) adds the proxy's management projections to the facts and asks for spec v2.
+    probe (opt-in): a function spec -> list of problems, e.g. a trial render, so the repair round also sees layouts
+    the renderer cannot draw."""
     if version == 2:
         task = dict(task, facts=v2_facts(task, proxy_text))
     build = spec_prompt_v2 if version == 2 else spec_prompt
@@ -299,6 +377,10 @@ def make_spec(task: dict, pack: str | None, ask, firm: str = "Kestrel Lane Advis
         try:
             spec = llm.extract_json(ask(prompt))
             probs = check(spec, task["facts"])
+            if version == 2 and spec.get("spec") != 2:
+                probs.append('the reply must be slide spec v2 ("spec": 2)')
+            if probe and not probs:
+                probs = probe(spec)
         except (ValueError, TypeError, AttributeError) as e:
             spec, probs = {}, [f"not a valid spec: {e}"]
         if not probs:

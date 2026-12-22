@@ -83,8 +83,10 @@ def _tables(n, version):
 
 def test_v1_still_rejects_a_fourth_panel_and_v2_allows_up_to_six():
     assert any("more than 3 panels" in p for p in check(_tables(4, 1), FACTS))
-    assert check(_tables(4, 2), FACTS) == []
-    assert check(_tables(6, 2), FACTS) == []
+    rowed = lambda n: {**_tables(n, 2), "slides": [{"layout": "tables", "title": "T", "panels": [
+        dict(p, row=1 + i // 3) for i, p in enumerate(_tables(n, 2)["slides"][0]["panels"])]}]}
+    assert check(rowed(4), FACTS) == []
+    assert check(rowed(6), FACTS) == []
     assert any("more than 6 panels" in p for p in check(_tables(7, 2), FACTS))
 
 
@@ -130,8 +132,53 @@ def test_v1_prompt_is_unchanged_and_v2_is_opt_in_with_projections_and_anatomy():
     assert v1.endswith(SCHEMA) and "spec v2" not in v1 and "projections build" not in v1
     asked = []
     proxy = "Certain Financial Projections\n($mm)\n2026E\n2027E\n2028E\nRevenue\n2,636\t\n2,858\t\n3,109\t\nEBITDA\n414\t\n445\t\n515\t\nOpinion of X"
-    make_spec(task, None, lambda p: asked.append(p) or json.dumps(_spec()), version=2, proxy_text=proxy)
+    make_spec(task, None, lambda p: asked.append(p) or json.dumps(_spec(spec=2)), version=2, proxy_text=proxy)
     assert "slide spec v2" in asked[0] and "projections build table" in asked[0] and "Revenue | 2,636 | 2,858" in asked[0]
     asked.clear()
     make_spec(task, None, lambda p: asked.append(p) or json.dumps(_spec()))
     assert asked[0] == v1
+
+
+def test_v2_request_rejects_a_v1_reply_and_unlabelled_or_unrowed_panels():
+    task = {"company": "Acme", "slide_type": "DCF", "audience": "board", "facts": FACTS}
+    _, probs = make_spec(task, None, lambda p: json.dumps(_spec()), version=2)
+    assert any('"spec": 2' in p for p in probs)
+    s = _tables(4, 2)
+    assert any("explicit rows" in p for p in check(s, FACTS))
+    s["slides"][0]["panels"] = [_grid([["$8.64", "$9.00"]], row=1), {"kind": "labelled", "title": "l", "rows": [{"cells": ["x"]}]}]
+    s["slides"][0]["panels"][0]["rows"][0]["label"] = ""
+    probs = " | ".join(check(s, FACTS))
+    assert "needs a label" in probs and "two cells" in probs
+
+
+def test_role_warnings_flag_a_right_number_with_the_wrong_role():
+    from firm_memory.spec import role_warnings
+    facts = "The unaffected share price was $4.91. The merger consideration is $9.00 per share."
+    s = _spec()
+    s["slides"][0]["lines"] = [{"label": "Offer price", "value": "4.91"}, {"label": "Unaffected price", "value": "4.91"},
+                               {"label": "Offer price", "value": "9.00"}, {"label": "Street median", "value": "9.00"}]
+    w = role_warnings(s, facts)
+    assert len(w) == 1 and "'Offer price' shows '4.91'" in w[0] and "unaffected" in w[0]
+
+
+def test_role_warnings_take_the_specific_role_of_a_mixed_label():
+    from firm_memory.spec import role_warnings
+    facts = "applied such range to the closing share price on October 9, 2026, of $2.54. Consideration of $25.00 per share."
+    s = _spec()
+    s["slides"][0]["lines"] = [{"label": "Unaffected close", "value": "2.54"}, {"label": "Offer", "value": "25.00"}]
+    w = role_warnings(s, facts)
+    assert len(w) == 1 and "Unaffected close" in w[0]
+
+
+def test_make_spec_feeds_probe_problems_into_the_repair_round():
+    asked = []
+    task = {"company": "Acme", "slide_type": "football field", "audience": "board", "facts": FACTS}
+    probe = lambda spec: [] if len(asked) > 1 else ["render: text does not fit 9.28in x 0.25in: 'subtitle'"]
+    spec, probs = make_spec(task, None, lambda p: asked.append(p) or json.dumps(_spec()), probe=probe)
+    assert probs == [] and len(asked) == 2 and "does not fit" in asked[1]
+
+
+def test_v2_strip_values_must_not_crowd():
+    s = _spec(spec=2)
+    s["slides"][0]["strip"] = {"header": "Share price", "values": ["8.64", "9.00"], "rows": [{"label": "P", "cells": ["83%", "83%"]}]}
+    assert any("overprint" in p for p in check(s, FACTS))

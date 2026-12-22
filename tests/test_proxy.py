@@ -220,3 +220,12 @@ def test_projections_rows_join_split_negatives_and_unit_suffixes():
     from firm_memory.proxy import _rows
     assert _rows(["Capital Expenditures", "(249", ")", "$20.0k", "$\t", "1,234"]) == [
         ["Capital Expenditures", "(249)", "$20.0k", "1,234"]]
+
+
+def test_projections_header_without_label_and_prose_that_starts_like_a_heading():
+    from firm_memory.proxy import projections
+    text = "\n".join(["Certain Financial Projections", "2026E", "2027E", "2028E", "Revenue", "1.0\t", "2.0\t", "3.0\t",
+                      "The Merger Agreement contains provisions that matter here", "EBITDA", "4.0\t", "5.0\t", "6.0\t",
+                      "Opinion of Bank", "9.9%"])
+    got = projections(text)
+    assert "EBITDA | 4.0 | 5.0 | 6.0" in got and "9.9%" not in got
