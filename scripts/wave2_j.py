@@ -75,7 +75,7 @@ def sets():
         yield sid, C_FAMILY[task], C_STYLE.get(task.split("-")[0]), json.loads(f.read_text())["slides"][0]
 
 
-def build(out: Path, dry=False):
+def build(out: Path, dry=False, respec=False):
     out.mkdir(parents=True, exist_ok=True)
     manifest = []
     for content, fam, _, slide in sets():
@@ -91,6 +91,9 @@ def build(out: Path, dry=False):
             for j, c in enumerate(res["picked"], 1):
                 vid = f"{sid}-{j}"
                 spec = {"spec": 2, "deck": rc.DECK, "slides": [c["slide"]]}
+                (out / f"{vid}.spec.json").write_text(json.dumps(spec, indent=1))
+                if respec:  # rewrite the specs only; compose is deterministic, so the variants are the same
+                    continue
                 pptx = out / f"{vid}.pptx"
                 rp.render(spec, pptx, size, style=style)
                 png = rp.to_png(pptx, out, width=size[0])[0]
@@ -99,7 +102,8 @@ def build(out: Path, dry=False):
                                  "size": size, "family_layout": c["family"], "png": str(png), "hand": c["score"],
                                  "terms": {k: v for k, v in c["terms"].items()},
                                  "features": rank.features(m, c["slide"], c["terms"])})
-            (out / f"{vid}.spec.json").write_text(json.dumps(spec, indent=1))
+    if respec:
+        return
     (out / "variants.json").write_text(json.dumps(manifest, indent=1))
     by = {}
     for v in manifest:
@@ -180,11 +184,13 @@ def fit(out: Path):
     for v in vs.values():  # recompute from the saved specs, so features added after the build are present
         sl = json.loads((out / f"{v['vid']}.spec.json").read_text())["slides"][0]
         m = cp.measure(sl, v["style"], tuple(v["size"]))
-        v["features"] = rank.features(m, sl, cp.score(m, v["style"], 7.0, sl, **cp.STRICT)[1])
+        f = rank.features(m, sl, cp.score(m, v["style"], 7.0, sl, **cp.STRICT)[1])
+        assert all(abs(f[k] - v["features"][k]) < 1e-9 for k in rank.FEATURES), v["vid"]  # same variant as judged
+        v["features"] = f
     report = {"primary": rank.analyse(vs, js), "secondary_readability": rank.analyse(vs, js, rank.FEATURES + rank.READ)}
     (out / "analysis.json").write_text(json.dumps(report, indent=1))
     print(json.dumps(report, indent=1))
 
 
 if __name__ == "__main__":
-    {"dry": lambda o: build(o, dry=True), "build": build, "pairs": pairs, "judge": judge, "fit": fit}[sys.argv[1]](Path(sys.argv[2]))
+    {"dry": lambda o: build(o, dry=True), "build": build, "respec": lambda o: build(o, respec=True), "pairs": pairs, "judge": judge, "fit": fit}[sys.argv[1]](Path(sys.argv[2]))

@@ -1,0 +1,470 @@
+[
+ {
+  "id": 64,
+  "left": "SOHO2.5@1600_mo-1",
+  "right": "SOHO2.5@1600_mo-2",
+  "repeat_of": null
+ },
+ {
+  "id": 68,
+  "left": "GS-DCF-v2@1056_mo-2",
+  "right": "GS-DCF-v2@1056_mo-1",
+  "repeat_of": 20
+ },
+ {
+  "id": 58,
+  "left": "SOHO1.5@1600_ci-1",
+  "right": "SOHO1.5@1600_ci-2",
+  "repeat_of": null
+ },
+ {
+  "id": 73,
+  "left": "SOHO2.5@1600-3",
+  "right": "SOHO2.5@1600-1",
+  "repeat_of": 62
+ },
+ {
+  "id": 43,
+  "left": "MQ-DCF-v2@1056_jp-1",
+  "right": "MQ-DCF-v2@1056_jp-2",
+  "repeat_of": null
+ },
+ {
+  "id": 22,
+  "left": "GS-DCF-v2@1600_jp-2",
+  "right": "GS-DCF-v2@1600_jp-1",
+  "repeat_of": null
+ },
+ {
+  "id": 18,
+  "left": "GS-DCF-v2@1056_go-1",
+  "right": "GS-DCF-v2@1056_go-2",
+  "repeat_of": null
+ },
+ {
+  "id": 20,
+  "left": "GS-DCF-v2@1056_mo-1",
+  "right": "GS-DCF-v2@1056_mo-2",
+  "repeat_of": null
+ },
+ {
+  "id": 6,
+  "left": "CV-DCF-v2@1056_ci-2",
+  "right": "CV-DCF-v2@1056_ci-1",
+  "repeat_of": null
+ },
+ {
+  "id": 40,
+  "left": "MQ-DCF-v2@1056-3",
+  "right": "MQ-DCF-v2@1056-2",
+  "repeat_of": null
+ },
+ {
+  "id": 72,
+  "left": "MO-DCF-v2@1600_ci-2",
+  "right": "MO-DCF-v2@1600_ci-1",
+  "repeat_of": 39
+ },
+ {
+  "id": 32,
+  "left": "KR-COMPS-v2@1056_mo-1",
+  "right": "KR-COMPS-v2@1056_mo-2",
+  "repeat_of": null
+ },
+ {
+  "id": 14,
+  "left": "GS-DCF-v2-s2@1056_mo-1",
+  "right": "GS-DCF-v2-s2@1056_mo-2",
+  "repeat_of": null
+ },
+ {
+  "id": 33,
+  "left": "KR-COMPS-v2@1600-1",
+  "right": "KR-COMPS-v2@1600-2",
+  "repeat_of": null
+ },
+ {
+  "id": 52,
+  "left": "MS9@1056_jp-1",
+  "right": "MS9@1056_jp-2",
+  "repeat_of": null
+ },
+ {
+  "id": 29,
+  "left": "GS-FF-v2@1056_ci-2",
+  "right": "GS-FF-v2@1056_ci-1",
+  "repeat_of": null
+ },
+ {
+  "id": 54,
+  "left": "MS9@1600_jp-1",
+  "right": "MS9@1600_jp-2",
+  "repeat_of": null
+ },
+ {
+  "id": 65,
+  "left": "SOHO3.5@1056_ci-2",
+  "right": "SOHO3.5@1056_ci-1",
+  "repeat_of": null
+ },
+ {
+  "id": 34,
+  "left": "KR-COMPS-v2@1600_ci-1",
+  "right": "KR-COMPS-v2@1600_ci-2",
+  "repeat_of": null
+ },
+ {
+  "id": 49,
+  "left": "MS9@1056-1",
+  "right": "MS9@1056-2",
+  "repeat_of": null
+ },
+ {
+  "id": 63,
+  "left": "SOHO2.5@1600_go-1",
+  "right": "SOHO2.5@1600_go-2",
+  "repeat_of": null
+ },
+ {
+  "id": 45,
+  "left": "MQ-DCF-v2@1600-3",
+  "right": "MQ-DCF-v2@1600-2",
+  "repeat_of": null
+ },
+ {
+  "id": 41,
+  "left": "MQ-DCF-v2@1056_ci-1",
+  "right": "MQ-DCF-v2@1056_ci-2",
+  "repeat_of": null
+ },
+ {
+  "id": 55,
+  "left": "SOHO1.5@1056_ci-2",
+  "right": "SOHO1.5@1056_ci-1",
+  "repeat_of": null
+ },
+ {
+  "id": 0,
+  "left": "CITI14.a@1056_mo-1",
+  "right": "CITI14.a@1056_mo-2",
+  "repeat_of": null
+ },
+ {
+  "id": 62,
+  "left": "SOHO2.5@1600-1",
+  "right": "SOHO2.5@1600-3",
+  "repeat_of": null
+ },
+ {
+  "id": 9,
+  "left": "CV-DCF-v2@1600-1",
+  "right": "CV-DCF-v2@1600-2",
+  "repeat_of": null
+ },
+ {
+  "id": 24,
+  "left": "GS-FF-v2-s3@1056_ci-2",
+  "right": "GS-FF-v2-s3@1056_ci-1",
+  "repeat_of": null
+ },
+ {
+  "id": 61,
+  "left": "SOHO2.5@1056_mo-2",
+  "right": "SOHO2.5@1056_mo-1",
+  "repeat_of": null
+ },
+ {
+  "id": 46,
+  "left": "MQ-DCF-v2@1600_ci-3",
+  "right": "MQ-DCF-v2@1600_ci-2",
+  "repeat_of": null
+ },
+ {
+  "id": 60,
+  "left": "SOHO2.5@1056_go-2",
+  "right": "SOHO2.5@1056_go-1",
+  "repeat_of": null
+ },
+ {
+  "id": 75,
+  "left": "GS-FF-v2-s4@1056-1",
+  "right": "GS-FF-v2-s4@1056-2",
+  "repeat_of": 26
+ },
+ {
+  "id": 8,
+  "left": "CV-DCF-v2@1056_mo-2",
+  "right": "CV-DCF-v2@1056_mo-1",
+  "repeat_of": null
+ },
+ {
+  "id": 38,
+  "left": "MO-DCF-v2@1600-2",
+  "right": "MO-DCF-v2@1600-1",
+  "repeat_of": null
+ },
+ {
+  "id": 7,
+  "left": "CV-DCF-v2@1056_go-3",
+  "right": "CV-DCF-v2@1056_go-2",
+  "repeat_of": null
+ },
+ {
+  "id": 37,
+  "left": "MO-DCF-v2@1056_mo-1",
+  "right": "MO-DCF-v2@1056_mo-2",
+  "repeat_of": null
+ },
+ {
+  "id": 47,
+  "left": "MQ-DCF-v2@1600_go-1",
+  "right": "MQ-DCF-v2@1600_go-3",
+  "repeat_of": null
+ },
+ {
+  "id": 48,
+  "left": "MQ-DCF-v2@1600_mo-1",
+  "right": "MQ-DCF-v2@1600_mo-2",
+  "repeat_of": null
+ },
+ {
+  "id": 4,
+  "left": "CV-DCF-v2-s2@1600-1",
+  "right": "CV-DCF-v2-s2@1600-2",
+  "repeat_of": null
+ },
+ {
+  "id": 77,
+  "left": "GS-FF-v2@1056_ci-1",
+  "right": "GS-FF-v2@1056_ci-2",
+  "repeat_of": 29
+ },
+ {
+  "id": 76,
+  "left": "CV-DCF-v2@1056_mo-1",
+  "right": "CV-DCF-v2@1056_mo-2",
+  "repeat_of": 8
+ },
+ {
+  "id": 3,
+  "left": "CV-DCF-v2-s2@1056_go-1",
+  "right": "CV-DCF-v2-s2@1056_go-2",
+  "repeat_of": null
+ },
+ {
+  "id": 42,
+  "left": "MQ-DCF-v2@1056_go-3",
+  "right": "MQ-DCF-v2@1056_go-1",
+  "repeat_of": null
+ },
+ {
+  "id": 53,
+  "left": "MS9@1056_mo-1",
+  "right": "MS9@1056_mo-2",
+  "repeat_of": null
+ },
+ {
+  "id": 59,
+  "left": "SOHO2.5@1056_ci-1",
+  "right": "SOHO2.5@1056_ci-2",
+  "repeat_of": null
+ },
+ {
+  "id": 27,
+  "left": "GS-FF-v2-s4@1056_ci-1",
+  "right": "GS-FF-v2-s4@1056_ci-2",
+  "repeat_of": null
+ },
+ {
+  "id": 56,
+  "left": "SOHO1.5@1056_mo-1",
+  "right": "SOHO1.5@1056_mo-2",
+  "repeat_of": null
+ },
+ {
+  "id": 16,
+  "left": "GS-DCF-v2-s2@1600_jp-2",
+  "right": "GS-DCF-v2-s2@1600_jp-1",
+  "repeat_of": null
+ },
+ {
+  "id": 21,
+  "left": "GS-DCF-v2@1600_ci-1",
+  "right": "GS-DCF-v2@1600_ci-2",
+  "repeat_of": null
+ },
+ {
+  "id": 66,
+  "left": "SOHO3.5@1056_mo-2",
+  "right": "SOHO3.5@1056_mo-1",
+  "repeat_of": null
+ },
+ {
+  "id": 51,
+  "left": "MS9@1056_go-1",
+  "right": "MS9@1056_go-2",
+  "repeat_of": null
+ },
+ {
+  "id": 1,
+  "left": "CITI14.a@1600_mo-1",
+  "right": "CITI14.a@1600_mo-2",
+  "repeat_of": null
+ },
+ {
+  "id": 67,
+  "left": "SOHO3.5@1600_mo-1",
+  "right": "SOHO3.5@1600_mo-2",
+  "repeat_of": null
+ },
+ {
+  "id": 71,
+  "left": "GS-DCF-v2-s2@1056-2",
+  "right": "GS-DCF-v2-s2@1056-3",
+  "repeat_of": 12
+ },
+ {
+  "id": 44,
+  "left": "MQ-DCF-v2@1056_mo-2",
+  "right": "MQ-DCF-v2@1056_mo-1",
+  "repeat_of": null
+ },
+ {
+  "id": 5,
+  "left": "CV-DCF-v2@1056-1",
+  "right": "CV-DCF-v2@1056-2",
+  "repeat_of": null
+ },
+ {
+  "id": 2,
+  "left": "CV-DCF-v2-s2@1056_ci-1",
+  "right": "CV-DCF-v2-s2@1056_ci-2",
+  "repeat_of": null
+ },
+ {
+  "id": 19,
+  "left": "GS-DCF-v2@1056_jp-1",
+  "right": "GS-DCF-v2@1056_jp-2",
+  "repeat_of": null
+ },
+ {
+  "id": 17,
+  "left": "GS-DCF-v2@1056-2",
+  "right": "GS-DCF-v2@1056-1",
+  "repeat_of": null
+ },
+ {
+  "id": 13,
+  "left": "GS-DCF-v2-s2@1056_jp-1",
+  "right": "GS-DCF-v2-s2@1056_jp-2",
+  "repeat_of": null
+ },
+ {
+  "id": 70,
+  "left": "GS-DCF-v2@1056-1",
+  "right": "GS-DCF-v2@1056-2",
+  "repeat_of": 17
+ },
+ {
+  "id": 57,
+  "left": "SOHO1.5@1600-4",
+  "right": "SOHO1.5@1600-2",
+  "repeat_of": null
+ },
+ {
+  "id": 23,
+  "left": "GS-FF-v2-s2@1056_ci-1",
+  "right": "GS-FF-v2-s2@1056_ci-2",
+  "repeat_of": null
+ },
+ {
+  "id": 74,
+  "left": "GS-FF-v2-s4@1056_ci-2",
+  "right": "GS-FF-v2-s4@1056_ci-1",
+  "repeat_of": 27
+ },
+ {
+  "id": 15,
+  "left": "GS-DCF-v2-s2@1600_ci-2",
+  "right": "GS-DCF-v2-s2@1600_ci-1",
+  "repeat_of": null
+ },
+ {
+  "id": 25,
+  "left": "GS-FF-v2-s3@1056_mo-1",
+  "right": "GS-FF-v2-s3@1056_mo-2",
+  "repeat_of": null
+ },
+ {
+  "id": 39,
+  "left": "MO-DCF-v2@1600_ci-1",
+  "right": "MO-DCF-v2@1600_ci-2",
+  "repeat_of": null
+ },
+ {
+  "id": 50,
+  "left": "MS9@1056_ci-2",
+  "right": "MS9@1056_ci-1",
+  "repeat_of": null
+ },
+ {
+  "id": 30,
+  "left": "KR-COMPS-v2@1056-1",
+  "right": "KR-COMPS-v2@1056-3",
+  "repeat_of": null
+ },
+ {
+  "id": 28,
+  "left": "GS-FF-v2-s4@1056_mo-2",
+  "right": "GS-FF-v2-s4@1056_mo-1",
+  "repeat_of": null
+ },
+ {
+  "id": 35,
+  "left": "MO-DCF-v2@1056_ci-1",
+  "right": "MO-DCF-v2@1056_ci-2",
+  "repeat_of": null
+ },
+ {
+  "id": 69,
+  "left": "KR-COMPS-v2@1600-2",
+  "right": "KR-COMPS-v2@1600-1",
+  "repeat_of": 33
+ },
+ {
+  "id": 10,
+  "left": "CV-DCF-v2@1600_ci-2",
+  "right": "CV-DCF-v2@1600_ci-1",
+  "repeat_of": null
+ },
+ {
+  "id": 11,
+  "left": "EV-PREC-v2.a@1600_mo-1",
+  "right": "EV-PREC-v2.a@1600_mo-4",
+  "repeat_of": null
+ },
+ {
+  "id": 31,
+  "left": "KR-COMPS-v2@1056_jp-2",
+  "right": "KR-COMPS-v2@1056_jp-1",
+  "repeat_of": null
+ },
+ {
+  "id": 36,
+  "left": "MO-DCF-v2@1056_go-2",
+  "right": "MO-DCF-v2@1056_go-3",
+  "repeat_of": null
+ },
+ {
+  "id": 12,
+  "left": "GS-DCF-v2-s2@1056-3",
+  "right": "GS-DCF-v2-s2@1056-2",
+  "repeat_of": null
+ },
+ {
+  "id": 26,
+  "left": "GS-FF-v2-s4@1056-2",
+  "right": "GS-FF-v2-s4@1056-1",
+  "repeat_of": null
+ }
+]
