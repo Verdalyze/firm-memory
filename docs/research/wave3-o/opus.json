@@ -1,0 +1,73 @@
+{
+ "pairs": 19,
+ "calls": 39,
+ "banker": {
+  "agree": 12,
+  "decisive": 17,
+  "ties_or_errors": 2,
+  "p": 0.0717315673828125,
+  "ci": [
+   0.4404172812456627,
+   0.8968644856296799
+  ],
+  "p_holm": 0.143463134765625,
+  "same_as_wave2j": [
+   14,
+   17
+  ],
+  "mcnemar_vs_wave2j": {
+   "new_only": 2,
+   "old_only": 1,
+   "p_two_sided": 1.0
+  }
+ },
+ "describe": {
+  "agree": 12,
+  "decisive": 19,
+  "ties_or_errors": 0,
+  "p": 0.1796417236328125,
+  "ci": [
+   0.3835779233144052,
+   0.8371141278449004
+  ],
+  "p_holm": 0.1796417236328125,
+  "same_as_wave2j": [
+   18,
+   18
+  ],
+  "mcnemar_vs_wave2j": {
+   "new_only": 0,
+   "old_only": 0,
+   "p_two_sided": 1.0
+  }
+ },
+ "wave2j": {
+  "agree": 11,
+  "decisive": 18,
+  "ties_or_errors": 1,
+  "p": 0.2403411865234375,
+  "ci": [
+   0.35745120589306256,
+   0.827014145210248
+  ]
+ },
+ "banker_vs_describe_same": [
+  14,
+  17
+ ],
+ "position_A_share": {
+  "banker": [
+   11,
+   17
+  ],
+  "describe": [
+   13,
+   19
+  ],
+  "wave2j": [
+   13,
+   18
+  ]
+ },
+ "rules_source": "fallback"
+}
