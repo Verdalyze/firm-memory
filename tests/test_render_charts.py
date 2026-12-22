@@ -177,3 +177,66 @@ def test_a_chart_panel_stacks_under_a_wide_table(tmp_path):
     render(_deck(wide, COLUMNS), out)
     xml = _slide(out, 1)
     assert "Table: Wide" in xml and "Columns: " in xml
+
+
+# --- HOR-r2 vertical-ff: floating range columns (opt-in `range` on a columns panel) ---------------------------
+RANGE = {"kind": "columns", "range": True, "title": "", "format": "$0.00",
+         "categories": ["52-week range", "Brokers", "DCF"], "basis": ["High / low", "Price per share", "Management"],
+         "series": [{"name": "Low", "values": ["3.28", "6.00", "6.80"]}, {"name": "High", "values": ["8.04", "17.00", "9.90"]}],
+         "markers": [[{"label": "Current", "value": "8.29"}, {"label": "30-Jan-26", "value": "7.99"}],
+                     [{"label": "Broker A", "value": "17.00"}, {"label": "Broker B", "value": "10.00"},
+                      {"label": "Broker C", "value": "9.00"}, {"label": "Broker D", "value": "8.50"}], []],
+         "lines": [{"label": "Offer price", "value": "8.50", "emphasis": True}]}
+
+
+def _texts(xml):
+    return re.findall(r"<a:t>([^<]*)</a:t>", xml)
+
+
+def test_range_columns_float_from_low_to_high_with_values_at_both_ends(tmp_path):
+    out = tmp_path / "r.pptx"
+    render(_deck(RANGE), out)
+    xml = _slide(out, 1)
+    cols = {n: _shape(xml, f"Range column: {n}") for n in RANGE["categories"]}
+    x, y, w, h = cols["Brokers"]
+    assert h > cols["DCF"][3] > 0                               # 6.00-17.00 is taller than 6.80-9.90
+    assert y < cols["DCF"][1]                                   # and reaches higher
+    lo, hi = _shape(xml, "Range low: Brokers"), _shape(xml, "Range high: Brokers")
+    assert hi[1] + hi[3] <= y + 1 and lo[1] >= y + h - 1        # high over the column, low under it
+    t = _texts(xml)
+    assert "$17.00" in t and "$6.00" in t and "$3.28" in t
+    assert not [n for n in t if n.strip() in ("$0.00", "$2.00", "$18.00")]   # no axis ticks
+    assert "Gridline" not in xml
+
+
+def test_range_columns_reference_line_is_horizontal_dashed_and_labelled_at_its_left_end(tmp_path):
+    out = tmp_path / "r.pptx"
+    render(_deck(RANGE), out)
+    xml = _slide(out, 1)
+    lx, ly, lw, lh = _shape(xml, "Range line: Offer price")
+    assert lh == 0 and lw > 0 and 'prstDash val="dash"' in re.search(r'name="Range line: Offer price".*?</p:cxnSp>', xml, re.S).group(0)
+    tx, ty, tw, th = _shape(xml, "Range line label: Offer price")
+    assert tx + tw <= lx + 1 and ty <= ly <= ty + th             # left of the line, level with it
+    assert "$8.50" in _texts(xml)
+
+
+def test_range_columns_markers_are_diamonds_with_a_key_or_side_labels(tmp_path):
+    out = tmp_path / "r.pptx"
+    render(_deck(RANGE), out)
+    xml = _slide(out, 1)
+    assert xml.count('prst="diamond"') >= 6
+    assert re.search(r'name="Range key: Current"', xml)          # three or fewer per column: a key
+    assert re.search(r'name="Range marker label: Broker B"', xml)  # more: labelled beside the diamond
+    from firm_memory import collide
+    assert not collide.collisions(xml)
+
+
+def test_range_columns_check():
+    from firm_memory.render_charts import check as ccheck
+    assert ccheck(RANGE) == []
+    bad = copy.deepcopy(RANGE)
+    bad["series"][0]["values"][0] = "9.00"                      # low above high
+    assert ccheck(bad)
+    bad = copy.deepcopy(RANGE)
+    bad["series"] = bad["series"][:1]
+    assert ccheck(bad)

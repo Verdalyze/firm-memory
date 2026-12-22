@@ -229,6 +229,8 @@ def _columns(s, p, x, y, w, h, pt):
     Opt-in (wave 4 V): `"verbatim": true` prints each value exactly as written in the spec ("$2,991", "9.6x");
     `lines` [{"label", "value"}] are dashed reference lines (a peer median) labelled right of the plot, drawn behind
     the bars, with value labels knocked out over them."""
+    if p.get("range"):
+        return _range_columns(s, p, x, y, w, h, pt)
     t, cats, series = rp.THEME, p["categories"], p["series"]
     stacked = bool(p.get("stacked"))
     f = _fmt(p.get("format"), "0")
@@ -313,6 +315,94 @@ def _columns(s, p, x, y, w, h, pt):
                    totals[i].strip() if p.get("verbatim") else f(value(totals[i])), pt)
         rp.text(s, f"Column category: {cats[i]}", x + i * slot + 0.03 * IN, base + 0.06 * IN, slot - 0.06 * IN,
                 len(cl[i]) * lh, cl[i], pt, t["text"], bold=True, algn="ctr")
+    _clash(boxes)
+
+
+def _range_columns(s, p, x, y, w, h, pt):
+    """Opt-in (HOR-r2): a vertical football field (J.P. Morgan img005). One floating column per category from its low
+    (series 0) to its high (series 1), coloured per category, under a header pill with the category and its `basis`;
+    the high printed over the column, the low under it; `markers` [[{label, value}]] per category as diamonds, keyed
+    at the left when a column has three or fewer, else labelled beside the diamond on alternating sides; reference
+    `lines` horizontal and dashed across the plot, labelled at their left end. No axis, ticks or gridlines: every
+    number printed is a value from the panel. The scale runs over the data, not over a spec axis."""
+    t, cats = rp.THEME, p["categories"]
+    f = _fmt(p.get("format"), "0.00")
+    lows, highs = ([value(v) for v in sr["values"]] for sr in p["series"][:2])
+    marks = p.get("markers") or [[] for _ in cats]
+    refs = [(r, value(r["value"])) for r in p.get("lines") or []]
+    pal = _palette()
+    colour = [pal[i % len(pal)] for i in range(len(cats))]
+    lh, nc = pt * rp.LINE * rp.PT, len(cats)
+    keyed = [i for i, m in enumerate(marks) if 0 < len(m) <= 3]
+    key = [(m["label"], f(value(m["value"])), c) for i in keyed for m, c in zip(marks[i], (t["text"], t["grey"], t["grey_light"]))]
+    dia = 0.09 * IN
+    gut = max([rp.text_w(f"{r['label']}:", pt, True) for r, _ in refs]
+              + [dia + 0.05 * IN + rp.text_w(f"{a}: {b}", pt) for a, b, _ in key] + [0]) + 0.1 * IN
+    if gut > 0.3 * w:
+        raise ValueError("range labels are too wide")
+    px, pw = x + gut, w - gut
+    slot = pw / nc
+    heads = [rp._wrap(c, pt, slot - 0.16 * IN, True) for c in cats]
+    basis = [rp._wrap(b, pt, slot - 0.1 * IN) for b in (p.get("basis") or [""] * nc)]
+    if not all(heads) or max(len(hd) for hd in heads) > 3 or not all(basis) or max(len(b) for b in basis) > 2:
+        raise ValueError("range column headers do not fit")
+    hh = max(len(hd) for hd in heads) * lh + 0.08 * IN
+    bh = max(len(b) for b in basis) * lh if any(p.get("basis") or []) else 0
+    top = y + hh + bh + 0.08 * IN + lh + 0.1 * IN           # room for the high label (and a diamond) at the top
+    base = y + h - lh - 0.12 * IN
+    vals = [v for v in lows + highs + [value(m["value"]) for ms in marks for m in ms] + [v for _, v in refs] if v is not None]
+    lo, hi = min(vals), max(vals)
+    if hi <= lo or base - top < 6 * lh:
+        raise ValueError("range plot is too short")
+    Y = lambda v: base - (v - lo) / (hi - lo) * (base - top)
+    boxes = []
+    for i, c in enumerate(cats):
+        sx = px + i * slot
+        rp.shape(s, f"Range header: {c}", sx + 0.04 * IN, y, slot - 0.08 * IN, hh, fill=colour[i],
+                 paras=[rp._p([rp._run(ln_, pt, _ink(colour[i]), True)], "ctr", pt) for ln_ in heads[i]], anchor="ctr")
+        if bh:
+            rp.text(s, f"Range basis: {c}", sx + 0.04 * IN, y + hh + 0.03 * IN, slot - 0.08 * IN, bh, basis[i], pt,
+                    colour[i], algn="ctr")
+    for r, v in refs:  # behind the columns
+        color, lpt, dash = rp._line_style(r.get("emphasis"))
+        ly = Y(v)
+        rp.line(s, f"Range line: {r['label']}", px, ly, x + w, ly, color, lpt, dash or "dash")
+        rp.text(s, f"Range line label: {r['label']}", x, ly - lh, gut - 0.08 * IN, 2 * lh,
+                [f"{r['label']}:", f(v)], pt, color, bold=True, algn="r", fill=t["white"])
+        boxes.append((f"line {r['label']}", x, ly - lh, gut - 0.08 * IN, 2 * lh))
+    bw = float(p.get("width") or 0.6) * slot
+    for i, c in enumerate(cats):
+        cx = px + (i + 0.5) * slot
+        if lows[i] is None or highs[i] is None:
+            continue
+        y1, y0 = Y(highs[i]), Y(lows[i])
+        rp.shape(s, f"Range column: {c}", cx - bw / 2, y1, bw, max(y0 - y1, 0.02 * IN), fill=colour[i])
+        mys = [Y(value(m["value"])) for m in marks[i]]
+        up, dn = min([y1] + [m - dia / 2 for m in mys]), max([y0] + [m + dia / 2 for m in mys])  # clear of diamonds
+        for nm, yy, v in (("high", up - lh - 0.02 * IN, highs[i]), ("low", dn + 0.02 * IN, lows[i])):
+            _label(s, boxes, f"Range {nm}: {c}", cx, yy, f(v), pt)
+        side = 1
+        for j, m in enumerate(sorted(marks[i], key=lambda m: -value(m["value"]))):
+            my = Y(value(m["value"]))
+            fill = (t["text"], t["grey"], t["grey_light"])[marks[i].index(m)] if i in keyed else colour[i]
+            rp.shape(s, f"Range marker: {c} {m['label']}", cx - dia / 2, my - dia / 2, dia, dia, fill=fill,
+                     line=rp._ln(t["white"], 0.5), prst="diamond")
+            if i in keyed:
+                continue
+            txt = [m["label"], f(value(m["value"]))]
+            mw = max(rp.text_w(a, pt) for a in txt) + 0.02 * IN
+            mx = cx + bw / 2 + 0.04 * IN if side > 0 else cx - bw / 2 - 0.04 * IN - mw
+            rp.text(s, f"Range marker label: {m['label']}", mx, my - lh, mw, 2 * lh, txt, pt, colour[i],
+                    algn="l" if side > 0 else "r")
+            boxes.append((f"marker {m['label']}", mx, my - lh, mw, 2 * lh))
+            side = -side
+    ky = top
+    for a, b, c in key:  # the key sits in the gutter, over the plot's first lines
+        rp.shape(s, f"Range key marker: {a}", x, ky + (lh - dia) / 2, dia, dia, fill=c, prst="diamond")
+        kw = rp.text_w(f"{a}: {b}", pt) + 0.02 * IN
+        rp.text(s, f"Range key: {a}", x + dia + 0.05 * IN, ky, kw, lh, [f"{a}: {b}"], pt, t["text"])
+        boxes.append((f"key {a}", x + dia + 0.05 * IN, ky, kw, lh))
+        ky += lh + 0.02 * IN
     _clash(boxes)
 
 
@@ -730,6 +820,16 @@ def check(p) -> list[str]:
             if not (br.get("label") and type(br.get("from")) is int and type(br.get("to")) is int
                     and 0 <= br["from"] <= br["to"] < len(steps)):
                 probs.append(f"bridge {name!r}: bracket {br.get('label')!r} is outside the steps")
+    elif kind == "columns" and p.get("range"):
+        cats, series = p.get("categories") or [], p.get("series") or []
+        if not cats or len(series) != 2 or any(len(sr.get("values") or []) != len(cats) for sr in series):
+            return [f"columns {name!r}: a range needs categories and two series (low, high), one value each"]
+        for c, a, b in zip(cats, *(sr["values"] for sr in series)):
+            if not (bare(a) and bare(b)) or value(a) > value(b):
+                probs.append(f"columns {name!r}: {c!r} needs a low <= high, as numbers in strings")
+        ms = p.get("markers")
+        if ms is not None and (len(ms) != len(cats) or not all(bare(m.get("value")) and m.get("label") for mm in ms for m in mm)):
+            probs.append(f"columns {name!r}: markers need one list per category, each with a label and a number")
     elif kind == "columns":
         cats, series = p.get("categories") or [], p.get("series") or []
         if not cats or not series or any(not sr.get("name") for sr in series):
