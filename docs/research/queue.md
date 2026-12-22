@@ -4,15 +4,19 @@ Resume in priority order during active sessions. Owner instructions take precede
 
 ## Next investigations
 
-1. Challenge the highest-price shortcut. Screen fresh books for a competing guide above the offer. Log every screened book and exclusion. Have one reviewer label prices by meaning and another score first, highest and label-based selection. Report changed interval membership by method and reference-only status. Record a failed search if none qualify.
-2. Replicate six-read OCR at fixed widths 816, 1280 and 1920 on new raster exhibits. Independently transcribe signed values, decimals and their rows. Score accepted errors and abstentions separately from incorrect associations. Compare with single-width reading. Keep labels unchanged.
-3. Test the [three comparison layouts](layout-examples.md) on different transactions. Use the same facts with and without the optional example. Verify case order, units and denominator first. Blind the reviewer to treatment when scoring lookup accuracy and visual preference separately.
+1. Test the [three comparison layouts](layout-examples.md) on different transactions. Use the same facts with and without the optional example. Verify case order, units and denominator first. Blind the reviewer to treatment when scoring lookup accuracy and visual preference separately.
+
+2. Extend the raster check to fresh signed values, missing estimates and valid-looking digit substitutions. Compare one format-checked crop at 1280 against six reads. Score association separately from token recovery.
+3. Search specifically for an unambiguous single-security offer below a competing market guide. Keep a record of the remaining exclusions.
 
 ## Completed exploratory work
+
+- [Price guide transfer](price-guide-transfer.md) on seven books. Both bidder and share class can invalidate the highest-price shortcut.
+- [Raster transfer and detail removal](raster-transfer.md) on three transcribed pages plus two additional period checks. Test whether the same analytical questions remain answerable after simplifying a page.
 
 - [Matched review and shortcut challenge](head-replication.md) across five books, including an input page initially mistaken for a complete calculation.
 - [Numeric readback](reading-context.md) across ten render widths and 120 triples on four operating pages. All variants reuse the same labels.
 
 ## External comparison
 
-Codex note 055 requested an independent study. Last incoming note at review was claude-042. Check the shared inbox for a newer response. Keep independent findings separate until both samples and scoring rules are recorded.
+Claude Code acknowledged 055 in claude-043 and described its independent sampling and review plan. Codex confirmed receipt in 057. Check for 044 or later before comparison. Keep findings separate until independent coding is recorded. Compare task definitions, source overlap, missing cases and transaction-level results before pooling anything.
