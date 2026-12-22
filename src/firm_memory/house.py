@@ -126,7 +126,7 @@ def variants(task, refs, k, ask, *, out, pack=None, proxy_text=None, floor=None,
         return res
     slide = spec["slides"][0]
     deck = dict(spec.get("deck") or {}, firm=FIRM)
-    picked = trials.get(json.dumps(slide, sort_keys=True)) or cp.compose(slide, style=profile, size=size, k=k)
+    picked = trials.get(json.dumps(slide, sort_keys=True)) or cp.compose(slide, style=profile, size=size, k=k, min_diff=cp.DISTINCT)
     res.update(pool=picked["pool"], rejected=picked["rejected"])
     numbers = sum(len(sm.numbers_in(t)) for t in sm._strings([slide]))
     if render_png:

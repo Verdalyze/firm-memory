@@ -21,6 +21,7 @@ import tempfile
 import zipfile
 from pathlib import Path
 
+from . import collide
 from . import render_pptx as rp
 
 # Within-deck measurements, coded by eye page by page (docs/research/2026-12-23-swarm-b-variability.md):
@@ -125,9 +126,9 @@ def candidates(slide, splits=(1 / 3, 0.5, 2 / 3)):
     notes = [p for p in panels if p["kind"] == "bullets"]
     data = [p for p in panels if p["kind"] != "bullets"]
     side_opts = [None]
-    for p in notes[:1]:
+    for p in notes[:1] if not sl.get("side") else []:  # a slide's own side column is kept, never replaced
         side_opts += [("left", p), ("right", p)]
-    narrow = [p for p in data[1:] if p["kind"] in ("table", "labelled") and _cols(p) <= 3]
+    narrow = [p for p in data[1:] if p["kind"] in ("table", "labelled") and _cols(p) <= 3 and not sl.get("side")]
     side_opts += [("right", p) for p in narrow]  # a narrow secondary table as a full-height column (Citi's bridge)
     for side in side_opts:
         body = [p for p in panels if side is None or p is not side[1]]
@@ -207,14 +208,19 @@ def measure(slide, style=None, size=(1056, 816), deck=None):
                 err = str(e)
         else:
             return {"error": err}
-        with zipfile.ZipFile(out) as z:
-            xml = z.read("ppt/slides/slide1.xml").decode()
-            pres = z.read("ppt/presentation.xml").decode()
-    W, H = rp.W, int(re.search(r'sldSz cx="\d+" cy="(\d+)"', pres).group(1))
+        return dict(read(out), opts=opts)
+
+
+def read(pptx):
+    """Geometry of the first slide of a rendered deck (as `measure` returns it, without "opts")."""
+    with zipfile.ZipFile(pptx) as z:
+        xml = z.read("ppt/slides/slide1.xml").decode()
+        pres = z.read("ppt/presentation.xml").decode()
+    W, H = map(int, re.search(r'sldSz cx="(\d+)" cy="(\d+)"', pres).groups())
     els = elements(xml)
     body = [e for e in els if not _FURNITURE.match(e[1]) and e[1]]
     floor = [e[3] for e in els if e[1].startswith(("Notes", "Footer rule", "Page number"))]
-    return {"W": W, "H": H, "body": body, "xml": xml, "floor": min(floor) if floor else H, "opts": opts}
+    return {"W": W, "H": H, "body": body, "xml": xml, "floor": min(floor) if floor else H}
 
 
 def score(m, bank=None, min_pt=7.0, slide=None, max_hole=0.10, max_stretch=2.2, max_band=0.15, max_ragged=0.15):
@@ -225,6 +231,9 @@ def score(m, bank=None, min_pt=7.0, slide=None, max_hole=0.10, max_stretch=2.2, 
     of the content area, and side-by-side blocks ending within max_ragged of each other."""
     if "error" in m:
         return None, "does not fit: " + m["error"][:80]
+    hits = collide.collisions(m["xml"])
+    if hits:  # text struck by a line, text on text, dark text on a foreign fill (collide.py)
+        return None, f"collision: {hits[0][0]} {hits[0][1]!r} / {hits[0][2]!r}"
     W, H, body = m["W"], m["H"], m["body"]
     if slide is not None:
         panels = slide.get("panels", []) + [p for k in ("side", "below") for p in (slide.get(k) or {}).get("panels", [])]
@@ -348,13 +357,123 @@ def distance(a, b):
     return d + (0.5 if a["family"] != b["family"] else 0) + 0.1 * min(abs(a["blocks"] - b["blocks"]), 2)
 
 
+# --- how different two layouts look (wave 3 K: docs/research/2026-12-23-wave3-k-distinct.md) ---------------------
+
+_GRP = re.compile(r'<p:grpSp><p:nvGrpSpPr><p:cNvPr id="\d+" name="([^"]*)"/>.*?<a:off x="(-?\d+)" y="(-?\d+)"/>'
+                  r'<a:ext cx="(\d+)" cy="(\d+)"/>', re.S)
+_CLASS = {"Table": "table", "Grid": "table", "Labelled": "table"}
+
+
+def _union(boxes):
+    x0, y0 = min(b[0] for b in boxes), min(b[1] for b in boxes)
+    return (x0, y0, max(b[0] + b[2] for b in boxes) - x0, max(b[1] + b[3] for b in boxes) - y0)
+
+
+def signature(m):
+    """What a reader sees of a rendered layout: its blocks [(class, id, box)] with class table, chart or text, id
+    the panel title (or the class for untitled blocks), box as fractions of the content box; plus reading order,
+    lead block, arrangement family and the share of block area that is chart, table and text."""
+    body, blocks = m["body"], []
+    titles = {e[1].split(": ", 1)[1]: e[2:6] for e in body if e[1].startswith("Panel title: ")}
+    for e in body:
+        head, _, t = e[1].partition(": ")
+        if head in _CLASS and e[0] in ("graphicFrame", "sp"):
+            blocks.append(["table", t or head.lower(), e[2:6]])
+    for name, *xywh in _GRP.findall(m["xml"]):
+        blocks.append(["chart", name.partition(": ")[2] or name, tuple(map(int, xywh))])
+    bul = _bullet_blocks(body)
+    if bul:
+        blocks.append(["text", "commentary", bul[0][2:6]])
+    if any(e[1] == "Axis" for e in body):  # football field: the chart, then its strip as a table if it has one
+        x0, y0 = min(e[2] for e in body), min(e[3] for e in body)
+        blocks.append(["chart", "field", _chart_block(body, x0, y0)[0][2:6]])
+        strip = [e[2:6] for e in body if e[1].startswith("Strip ")]
+        if strip:
+            blocks.append(["table", "strip", _union(strip)])
+    for b in blocks:  # a panel's title belongs to its block
+        if b[1] in titles:
+            b[2] = _union([b[2], titles[b[1]]])
+    if not blocks:
+        return {"blocks": [], "order": [], "lead": None, "family": "", "share": {}}
+    X0, Y0, GW, GH = _union([b[2] for b in blocks])
+    blocks = [(c, i, ((b[0] - X0) / GW, (b[1] - Y0) / GH, b[2] / GW, b[3] / GH)) for c, i, b in blocks]
+    # arrangement: a block as tall as 80% of the content beside others is a side column; the rest form bands
+    side = [b for b in blocks if b[2][3] > 0.8 and b[2][2] < 0.6 and len(blocks) > 1]
+    rest = sorted((b for b in blocks if b not in side), key=lambda b: (b[2][1], b[2][0]))
+    bands = []
+    for b in rest:
+        if bands and any(min(b[2][1] + b[2][3], a[2][1] + a[2][3]) - max(b[2][1], a[2][1]) > 0.02 for a in bands[-1]):
+            bands[-1].append(b)
+        else:
+            bands.append([b])
+    bands = [sorted(r, key=lambda b: b[2][0]) for r in bands]
+    left = [b for b in side if b[2][0] < 0.5]
+    right = [b for b in side if b[2][0] >= 0.5]
+    order = left + [b for r in bands for b in r] + right
+    fam = lambda rows: ("L" if left else "") + "|".join(str(len(r)) for r in rows) + ("R" if right else "")
+    area = lambda b: b[2][2] * b[2][3]
+    tot = sum(map(area, blocks)) or 1
+    share = {c: sum(area(b) for b in blocks if b[0] == c) / tot for c in ("table", "chart", "text")}
+    big = max(map(area, blocks))
+    lead = next(b for b in order if area(b) >= 0.6 * big)  # the first large block read, stable under width changes
+    return {"blocks": blocks, "order": order, "lead": (lead[0], lead[1]), "family": fam(bands), "share": share,
+            "exhibits": fam([r for r in bands if any(b[0] != "text" for b in r)])}
+
+
+# Calibrated in docs/research/2026-12-23-wave3-k-distinct.md on the labelled same/different pairs.
+DIFF_W = {"family": 0.30, "order": 0.10, "lead": 0.20, "emphasis": 0.25, "iou": 0.15}
+DISTINCT = 0.25
+
+
+def _iou(a, b):
+    ix = min(a[0] + a[2], b[0] + b[2]) - max(a[0], b[0])
+    iy = min(a[1] + a[3], b[1] + b[3]) - max(a[1], b[1])
+    inter = max(ix, 0) * max(iy, 0)
+    return inter / (a[2] * a[3] + b[2] * b[3] - inter or 1)
+
+
+def difference(a, b):
+    """(total in 0..1, terms) between two signatures: does a reader see two different layouts? Terms: arrangement
+    family differs (1; 0.5 when only a commentary band differs); reading order (share of block pairs in a different
+    order); the lead block differs (0/1; 0 within one skeleton and reading order); emphasis (L1/2 of the chart/table/text area shares, full at a 25% shift);
+    1 - area-weighted box IoU of matched blocks. Blocks match by title when the two pages carry the same panels
+    (a table redrawn as a chart keeps its title), else by class in reading order (different content)."""
+    same = {o[1] for o in a["order"]} == {o[1] for o in b["order"]}
+    key = (lambda o: o[1]) if same else (lambda o: o[0])
+    def ids(sig):
+        seen, out = {}, []
+        for o in sig["order"]:
+            k = key(o)
+            seen[k] = seen.get(k, 0) + 1
+            out.append((k, seen[k]))
+        return out
+    oa, ob = ids(a), ids(b)
+    common = [k for k in oa if k in ob]
+    pos = {k: i for i, k in enumerate(ob)}
+    pairs = [(x, y) for i, x in enumerate(common) for y in common[i + 1:]]
+    order = sum(pos[x] > pos[y] for x, y in pairs) / len(pairs) if pairs else float(oa != ob)
+    box_a = dict(zip(oa, (o[2] for o in a["order"])))
+    box_b = dict(zip(ob, (o[2] for o in b["order"])))
+    wsum = sum(box_a[k][2] * box_a[k][3] for k in common) or 1
+    iou = sum(_iou(box_a[k], box_b[k]) * box_a[k][2] * box_a[k][3] for k in common) / wsum if common else 0.0
+    lead = (a["lead"] != b["lead"]) if same else (a["lead"][0] != b["lead"][0])
+    emph = sum(abs(a["share"].get(c, 0) - b["share"].get(c, 0)) for c in ("table", "chart", "text")) / 2
+    fam = 0.0 if a["family"] == b["family"] else 0.5 if a["exhibits"] == b["exhibits"] else 1.0
+    if not fam and not order:
+        lead = False  # same skeleton and order: a lead that changes with sizes is a size effect (IoU, emphasis)
+    terms = {"family": fam, "order": order, "lead": float(lead), "emphasis": min(emph / 0.25, 1.0), "iou": 1 - iou}
+    return sum(DIFF_W[k] * v for k, v in terms.items()), terms
+
+
 STRICT = {"max_hole": 0.10, "max_band": 0.15, "max_ragged": 0.15, "max_stretch": 2.2}
 RELAXED = {"max_hole": 0.20, "max_band": 0.30, "max_ragged": 0.30, "max_stretch": 3.5}
 
 
-def compose(slide, style=None, size=(1056, 816), k=4, bank=None, min_pt=7.0, slack=0.15, min_dist=0.12, limits=STRICT):
+def compose(slide, style=None, size=(1056, 816), k=4, bank=None, min_pt=7.0, slack=0.15, min_dist=0.12, limits=STRICT,
+            min_diff=None):
     """Up to k diverse, valid layouts for `slide`, best first: [{"slide", "family", "score", "terms", "desc",
-    "opts" (render options it needs)}]
+    "opts" (render options it needs)}]. With `min_diff` (e.g. DISTINCT), a pick must also be at least that far,
+    by `difference`, from every other pick: no near-duplicates a reader would call one layout.
     plus, under key "rejected", the count of candidates each hard constraint removed."""
     bank = bank if bank is not None else (style if isinstance(style, str) else None)
     splits = BANKS.get(bank, BANKS[None])["splits"]
@@ -372,15 +491,238 @@ def compose(slide, style=None, size=(1056, 816), k=4, bank=None, min_pt=7.0, sla
             rejected[reason] = rejected.get(reason, 0) + 1
             continue
         pool.append({"slide": cand, "family": fam, "score": round(total, 4), "terms": terms,
-                     "desc": descriptor(fam, m), "opts": m["opts"]})
+                     "desc": descriptor(fam, m), "opts": m["opts"], **({"sig": signature(m)} if min_diff else {})})
     pool.sort(key=lambda c: -c["score"])
     picked = pool[:1]
     while pool and len(picked) < k:
         best = pool[0]["score"]
         cands = [(min(distance(c["desc"], p["desc"]) for p in picked), c) for c in pool
                  if c not in picked and c["score"] >= best - slack]
-        cands = [x for x in cands if x[0] >= min_dist]
+        cands = [x for x in cands if x[0] >= min_dist and (not min_diff or min(
+            difference(x[1]["sig"], p["sig"])[0] for p in picked) >= min_diff)]
         if not cands:
             break
         picked.append(max(cands, key=lambda x: (x[0], x[1]["score"]))[1])
     return {"picked": picked, "pool": len(pool), "rejected": rejected}
+
+
+# --- clearly different variants (opt-in; wave 3 K) ------------------------------------------------------------
+
+_LESS = re.compile(r"^\s*(\(-\)|less\b|minus\b)", re.I)
+_PLUS = re.compile(r"^\s*(\(\+\)|plus\b|add\b)", re.I)
+_PERIOD = re.compile(r"(19|20)\d\d|\bFY|terminal|\bLTM\b|\bNTM\b", re.I)
+_RESULT = re.compile(r"per share|implied (share )?(price|value)", re.I)
+
+
+def _pairs(p):
+    """(label, value) rows of a two-column panel (labelled, or a table with two columns), else None."""
+    if p["kind"] == "labelled" or (p["kind"] == "table" and len(p.get("columns", [])) == 2):
+        rows = [tuple(r.get("cells", [])) for r in p["rows"]]
+        return rows if all(len(r) == 2 for r in rows) else None
+    return None
+
+
+def _rest(p, keep):
+    """`p` with only the rows at indices `keep` (and no title: the redrawn part carries it), or None."""
+    if not keep:
+        return None
+    return dict(copy.deepcopy(p), title="", rows=[copy.deepcopy(p["rows"][i]) for i in keep])
+
+
+def as_bridge(p):
+    """An EV-to-equity style build (start, then (+)/(-) items, then a total equal to their sum) redrawn as a bridge
+    chart; the panel's other rows stay as a table. [bridge] or [bridge, rest], or None. Numbers are the panel's own:
+    an item labelled "Less" shown unsigned is drawn as a decrease, in brackets."""
+    from . import render_charts as rc
+    rows = _pairs(p)
+    if not rows:
+        return None
+    vals = [rc.value(v) for _, v in rows]
+    for i, (lab, v) in enumerate(rows):
+        if vals[i] is None or vals[i] <= 0 or _LESS.match(lab) or _PLUS.match(lab):
+            continue
+        steps, run, j = [{"label": lab, "value": v, "total": True}], vals[i], i + 1
+        while j < len(rows) and vals[j] is not None and (_LESS.match(rows[j][0]) or _PLUS.match(rows[j][0])):
+            s, x = rows[j][1], vals[j]
+            if _LESS.match(rows[j][0]) and x > 0:
+                s, x = f"({s.strip()})", -x
+            steps.append({"label": rows[j][0], "value": s})
+            run, j = run + x, j + 1
+        big = max(abs(vals[i]), abs(vals[j] or 0) if j < len(rows) else 0)
+        if len(steps) >= 3 and j < len(rows) and vals[j] is not None and sum(
+                abs(rc.value(st["value"])) for st in steps[1:]) >= 0.05 * big:  # the items must move the total
+            steps.append({"label": rows[j][0], "value": rows[j][1], "total": True})
+            dec = max(rc._decimals(st["value"]) for st in steps)  # labels keep the panel's precision
+            b = {"kind": "bridge", "title": p.get("title", ""), "steps": steps,
+                 "format": "0" + ("." + "0" * dec if dec else "")}
+            if not rc.check(b):
+                rest = _rest(p, [n for n in range(len(rows)) if not i <= n <= j])
+                return [b] + ([rest] if rest else [])
+    return None
+
+
+def as_columns(p):
+    """A projections table (period columns) with its headline amount rows (non-negative, before the first (+)/(-)
+    item, at most two) redrawn as clustered columns; the other rows stay as a table. [columns] or [columns, rest],
+    or None."""
+    from . import render_charts as rc
+    cols = p.get("columns", [])
+    if p["kind"] != "table" or len(cols) < 4 or len(p["rows"]) > 10:
+        return None
+    if sum(bool(_PERIOD.search(str(c))) for c in cols[1:]) < 0.6 * (len(cols) - 1):
+        return None
+    pick = []
+    for n, r in enumerate(p["rows"]):
+        lab, cells = r["cells"][0], r["cells"][1:]
+        if _LESS.match(lab) or _PLUS.match(lab) or len(pick) == 2:
+            break
+        nums = [rc.value(c) for c in cells]
+        if "%" in lab or any("%" in c or "x" in c.lower() for c in cells if not rc._NA.match(c)):
+            continue
+        if all(x is not None and x >= 0 or rc._NA.match(c) for x, c in zip(nums, cells)) and sum(x is not None for x in nums) >= 2:
+            pick.append(n)
+    if not pick:
+        return None
+    dec = max(rc._decimals(c) for n in pick for c in p["rows"][n]["cells"][1:])
+    ch = {"kind": "columns", "title": p.get("title", ""), "categories": [str(c) for c in cols[1:]],
+          "series": [{"name": p["rows"][n]["cells"][0].strip(), "values": list(p["rows"][n]["cells"][1:])} for n in pick],
+          "format": "0" + ("." + "0" * dec if dec else "")}
+    if rc.check(ch):
+        return None
+    rest = _rest(p, [n for n in range(len(p["rows"])) if n not in pick])
+    return [ch] + ([rest] if rest else [])
+
+
+def redrawn(slide):
+    """(tag, slide) for each other visual form of the same numbers: every bridge or columns redraw alone, then all
+    of them together. Football fields have none here."""
+    if slide.get("layout") != "tables":
+        return []
+    subs = []
+    for i, p in enumerate(slide["panels"]):
+        for tag, f in (("bridge", as_bridge), ("columns", as_columns)):
+            got = f(p)
+            if got:
+                subs.append((tag, i, got))
+    for k in ("side", "below"):  # a side column's bridge is drawn in the main flow
+        for p in (slide.get(k) or {}).get("panels", []):
+            got = as_bridge(p)
+            if got:
+                subs.append(("bridge", (k, p), got))
+    def apply(chosen):
+        sl = copy.deepcopy(slide)
+        panels = []
+        for i, p in enumerate(slide["panels"]):
+            hit = next((g for _, j, g in chosen if j == i), None)
+            panels += [{k: v for k, v in q.items() if k != "row"} for q in copy.deepcopy(hit)] if hit else [copy.deepcopy(p)]
+        for _, j, g in chosen:
+            if isinstance(j, tuple):
+                k, p = j
+                rest = [q for q in sl[k]["panels"] if q != p]
+                if rest:
+                    sl[k]["panels"] = rest
+                else:
+                    sl.pop(k)
+                panels += [{kk: v for kk, v in q.items() if kk != "row"} for q in copy.deepcopy(g)]
+        sl["panels"] = panels
+        return sl
+    out = [(tag, apply([s])) for s in subs for tag in [s[0]]]
+    if len(subs) > 1:
+        out.append(("+".join(s[0] for s in subs), apply(subs)))
+    for tag, j, g in subs:  # a bridge as a full-height column beside the rest (Citi's DCF page)
+        if tag != "bridge":
+            continue
+        sl = apply([(tag, j, [])])
+        if not sl["panels"] or sl.get("side"):
+            continue
+        for w in (0.3, 0.4):
+            out.append((tag + "-side", dict(copy.deepcopy(sl), side={"at": "right", "width": w, "panels": [
+                dict(copy.deepcopy(q), row=n) for n, q in enumerate(g, 1)]})))
+    return out
+
+
+def _all_panels(slide):
+    return slide.get("panels", []) + [q for k in ("side", "below") for q in (slide.get(k) or {}).get("panels", [])]
+
+
+def key_row(slide):
+    """`slide` with its result row (implied value or price per share) tinted as a key row, when a table or labelled
+    panel has one and no row of that panel is tinted yet; else None."""
+    sl = copy.deepcopy(slide)
+    for p in _all_panels(sl):
+        if p["kind"] not in ("table", "labelled") or any(r.get("style") == "highlight" for r in p["rows"]):
+            continue
+        hits = [r for r in p["rows"] if _RESULT.search(str(r["cells"][0]))]
+        if hits:
+            hits[-1]["style"] = "highlight"
+            return sl
+    return None
+
+
+def archetypes(sig, slide):
+    """Which of the page archetypes a layout shows: table-led, chart-led, commentary rail, split panels, key row."""
+    tags = {"chart-led" if sig["lead"] and sig["lead"][0] == "chart" else "table-led"}
+    side = [b for b in sig["blocks"] if b[2][3] > 0.8 and b[2][2] < 0.6 and len(sig["blocks"]) > 1]
+    if any(b[0] == "text" for b in side):
+        tags.add("commentary rail")
+    rows = {}
+    for b in sig["blocks"]:
+        if b[0] != "text" and b not in side:
+            rows.setdefault(round(b[2][1], 1), []).append(b)
+    if any(len(r) >= 2 for r in rows.values()):
+        tags.add("split panels")
+    if any(r.get("style") == "highlight" and _RESULT.search(str((r.get("cells") or [r.get("label", "")])[0]))
+           for p in _all_panels(slide) for r in p.get("rows", [])):
+        tags.add("key row")
+    return tags
+
+
+def distinct(slide, style=None, size=(1056, 816), k=4, bank=None, min_pt=7.0, slack=0.25, min_diff=None,
+             limits=STRICT):
+    """Up to k strict-valid layouts of `slide` that a reader sees as different (`difference` >= min_diff, default
+    DISTINCT, to every other pick), best first. Candidates are compose's arrangements of the slide as written and
+    of each other visual form of its numbers (`redrawn`). After the best, each pick is the one that adds the most
+    archetypes not yet shown, then the best score, among those within `slack` of the best score. If no pick shows a
+    key row, the second pick gets one when the content has a result row and it stays valid.
+    Returns compose's dict; each pick also carries "sig", "form" ("as written" or the redraw) and "archetypes"."""
+    min_diff = DISTINCT if min_diff is None else min_diff
+    bank = bank if bank is not None else (style if isinstance(style, str) else None)
+    splits = BANKS.get(bank, BANKS[None])["splits"]
+    pool, rejected, seen = [], {}, set()
+    for form, base in [("as written", slide)] + redrawn(slide):
+        for fam, cand in candidates(base, tuple(splits)):
+            key = repr(cand)
+            if key in seen:
+                continue
+            seen.add(key)
+            c = _try(cand, style, size, bank, min_pt, limits, rejected)
+            if c:
+                pool.append(dict(c, family=fam, form=form))
+    pool.sort(key=lambda c: -c["score"])
+    picked = pool[:1]
+    while pool and len(picked) < k:
+        best, have = pool[0]["score"], set().union(*(p["archetypes"] for p in picked))
+        ok = [c for c in pool if c not in picked and c["score"] >= best - slack
+              and min(difference(c["sig"], p["sig"])[0] for p in picked) >= min_diff]
+        if not ok:
+            break
+        picked.append(max(ok, key=lambda c: (len(c["archetypes"] - have), c["score"])))
+    if len(picked) >= 2 and not any("key row" in p["archetypes"] for p in picked):
+        kr = key_row(picked[1]["slide"])
+        c = kr and _try(kr, style, size, bank, min_pt, limits, {})
+        if c:
+            picked[1] = dict(picked[1], **{x: c[x] for x in ("slide", "score", "terms", "desc", "opts", "sig")},
+                             archetypes=picked[1]["archetypes"] | {"key row"})
+    return {"picked": picked, "pool": len(pool), "rejected": rejected}
+
+
+def _try(cand, style, size, bank, min_pt, limits, rejected):
+    m = measure(cand, style, size)
+    total, terms = score(m, bank, min_pt, cand, **limits)
+    if total is None:
+        reason = terms.split(" ")[0] if not terms.startswith("does") else "fit"
+        rejected[reason] = rejected.get(reason, 0) + 1
+        return None
+    sig = signature(m)
+    return {"slide": cand, "score": round(total, 4), "terms": terms, "desc": descriptor("", m), "opts": m["opts"],
+            "sig": sig, "archetypes": archetypes(sig, cand)}
