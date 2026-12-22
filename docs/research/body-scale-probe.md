@@ -28,7 +28,7 @@ Differences use unrounded values. Seam financial includes pages 5, 17, 23–28, 
 
 ## Reproduction
 
-Use the preserved EDGAR images and annotations under corpus/edgar, with source URLs and filing IDs in the local manifest. Of 234 selected annotations across the exact topic labels in the script, removing byte-identical images left 229 from 25 distinct CIKs. The financial group contains forecasts, projections and financial summaries. The context group contains transaction, industry, executive, situation and market overviews, timelines and next steps. Existing tags may contain errors. All 229 original images and Seam pages 3–30 were processed. One 10,200-pixel-high source triggered a Pillow image-size warning and decoded normally.
+Use the preserved EDGAR images and annotations under corpus/edgar, with source URLs and filing IDs in the local manifest. Of 230 selected annotations across the exact topic labels in the script, removing byte-identical images left 229 from 25 distinct CIKs. The financial group contains forecasts, projections and financial summaries. The context group contains transaction, industry, executive, situation and market overviews, timelines and next steps. Existing tags may contain errors. All 229 original images and Seam pages 3–30 were processed. One 10,200-pixel-high source triggered a Pillow image-size warning and decoded normally.
 
 Run from the repo root with Poppler, Pillow, Python 3.12 and Tesseract 5.5.2. Use a fresh cache when changing OCR versions or settings.
 
