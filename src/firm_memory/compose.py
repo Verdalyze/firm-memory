@@ -548,9 +548,13 @@ def as_bridge(p):
                 s, x = f"({s.strip()})", -x
             steps.append({"label": rows[j][0], "value": s})
             run, j = run + x, j + 1
-        if len(steps) >= 3 and j < len(rows) and vals[j] is not None:
+        big = max(abs(vals[i]), abs(vals[j] or 0) if j < len(rows) else 0)
+        if len(steps) >= 3 and j < len(rows) and vals[j] is not None and sum(
+                abs(rc.value(st["value"])) for st in steps[1:]) >= 0.05 * big:  # the items must move the total
             steps.append({"label": rows[j][0], "value": rows[j][1], "total": True})
-            b = {"kind": "bridge", "title": p.get("title", ""), "steps": steps}
+            dec = max(rc._decimals(st["value"]) for st in steps)  # labels keep the panel's precision
+            b = {"kind": "bridge", "title": p.get("title", ""), "steps": steps,
+                 "format": "0" + ("." + "0" * dec if dec else "")}
             if not rc.check(b):
                 rest = _rest(p, [n for n in range(len(rows)) if not i <= n <= j])
                 return [b] + ([rest] if rest else [])

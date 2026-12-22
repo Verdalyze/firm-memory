@@ -195,8 +195,14 @@ def test_a_bridge_redraw_keeps_every_number_and_adds_up():
     assert bridge["kind"] == "bridge" and not rc.check(bridge)
     assert [s["value"] for s in bridge["steps"]] == ["$1,618", "(537)", "46", "(13)", "$1,114"]  # "Less" drawn as a fall
     assert [r["cells"] for r in rest["rows"]] == [["Implied value per share", "$12.41"]]
-    assert _nums(got) == _nums(EV_BRIDGE)
+    assert sorted(n for n in _nums(got) if n != "0") == _nums(EV_BRIDGE)  # "0" is the label format
     assert cp.as_bridge(dict(EV_BRIDGE, rows=EV_BRIDGE["rows"][:2])) is None          # one item is not a bridge
+    shares = {"title": "Shares", "kind": "labelled", "rows": [{"cells": ["Basic", "26.2"]}, {"cells": ["Plus: RSUs", "1.3"]},
+                                                              {"cells": ["Plus: PSUs", "1.1"]}, {"cells": ["Total", "28.6"]}]}
+    assert cp.as_bridge(shares)[0]["format"] == "0.0"                                 # labels keep one decimal
+    tiny = copy.deepcopy(shares)
+    tiny["rows"][1]["cells"][1], tiny["rows"][2]["cells"][1], tiny["rows"][3]["cells"][1] = "0.3", "0.1", "26.6"
+    assert cp.as_bridge(tiny) is None                                     # items moving the total by 5% draw no bridge
 
 
 def test_a_projections_redraw_charts_the_headline_rows_and_keeps_the_rest():

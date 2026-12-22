@@ -175,6 +175,14 @@ SEED = 20261224
 PAGE = open(Path(__file__).with_name("wave3_k_board.html")).read() if Path(__file__).with_name("wave3_k_board.html").exists() else ""
 
 
+def axis(pr, picks):
+    """Which way the pair differs, most visible first: form (table vs chart vs bridge), lead block, arrangement, split."""
+    t = pr["terms"]
+    if picks[pr["a"]]["form"] != picks[pr["b"]]["form"]:
+        return "form"
+    return "lead" if t["lead"] > 0 else "arrangement" if t["family"] > 0 else "split"
+
+
 def board(out, repeats=6):
     """Blind board from OUT/chosen.json ([{"a", "b"}], looked at one by one): images renamed at random, sides at
     random, `repeats` pairs shown again later with sides swapped. Key written outside the board folder."""
@@ -196,18 +204,19 @@ def board(out, repeats=6):
     base = []
     for c in chosen:
         a, b = (c["a"], c["b"]) if rng.random() < 0.5 else (c["b"], c["a"])
-        base.append({"A": a, "B": b, "repeat_of": None, "d": pairs[tuple(sorted((c["a"], c["b"])))]["d"]})
+        pr = pairs[tuple(sorted((c["a"], c["b"])))]
+        base.append({"A": a, "B": b, "repeat_of": None, "d": pr["d"], "axis": axis(pr, picks)})
     rng.shuffle(base)
     order = list(base)
     for src in rng.sample(range(len(base) // 2), repeats):  # repeat a pair from the first half, at least 8 later
-        rep = {"A": base[src]["B"], "B": base[src]["A"], "repeat_of": src + 1, "d": base[src]["d"]}
+        rep = dict(base[src], A=base[src]["B"], B=base[src]["A"], repeat_of=src + 1)
         at = order.index(base[src]) + rng.randint(8, 14)
         order.insert(min(at, len(order)), rep)
     key, q = [], []
     for i, r in enumerate(order, 1):
         q.append({"q": i, "a": img[r["A"]], "b": img[r["B"]]})
         orig = order.index(base[r["repeat_of"] - 1]) + 1 if r["repeat_of"] else None
-        key.append({"q": i, "A": r["A"], "B": r["B"], "repeat_of_q": orig, "difference": r["d"],
+        key.append({"q": i, "A": r["A"], "B": r["B"], "repeat_of_q": orig, "difference": r["d"], "axis": r["axis"],
                     "content": picks[r["A"]]["content"], "style": picks[r["A"]]["style"],
                     "forms": [picks[r["A"]]["form"], picks[r["B"]]["form"]],
                     "families": [picks[r["A"]]["layout_family"], picks[r["B"]]["layout_family"]]})
