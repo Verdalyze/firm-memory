@@ -55,6 +55,11 @@ def variants(task, refs, k, ask, *, out, pack=None, proxy_text=None, floor=None,
     profile = se.renderable(se.extract(refs, slug="auto"), base="neutral")
 
     b = profile["body"]
+    # A chart fill can be much lighter than the text it sits behind.
+    accent = profile["palette"].get("accent")
+    if not profile.get("panel_title") and accent and se._lum(se._rgb(accent)) >= 170:
+        profile["panel_title"] = {"size": b["size"], "color": profile["palette"].get("text", "101010")}
+        profile["from_base"].append("panel_title")
     capacity = int((profile["notes"]["bottom"] - profile.get("content_top", 0.15)) / (b["size"] * b["row_pitch"]))
 
     no_subtitle = "This profile has no subtitle slot. Move any substantive qualifications into the body or notes and set subtitle to an empty string."

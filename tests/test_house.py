@@ -67,3 +67,13 @@ def test_unrenderable_subtitle_is_repaired_or_reported(tmp_path, monkeypatch):
     import zipfile
     with zipfile.ZipFile(result["variants"][0]["pptx"]) as deck:
         assert b"Includes contingent consideration" in deck.read("ppt/slides/slide1.xml")
+
+
+def test_light_chart_accent_is_not_reused_for_small_headings(tmp_path, monkeypatch):
+    refs = _refs(tmp_path)
+    profile = house.se.renderable(house.se.extract(refs), base="neutral")
+    profile["palette"] = {"accent": "9EBEFF", "text": "181818"}
+    monkeypatch.setattr(house.se, "renderable", lambda *args, **kwargs: profile)
+    result = house.variants(TASK, refs, 1, None, out=tmp_path / "out", spec=SPEC, render_png=False)
+    assert result["profile"]["panel_title"]["color"] == "181818"
+    assert result["profile"]["palette"]["accent"] == "9EBEFF"

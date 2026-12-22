@@ -16,7 +16,7 @@ _SKIP_KEYS = {"layout", "kind", "style", "align", "format", "axis", "emphasis", 
 
 
 def _value(s: str) -> float:
-    return float(s.replace(",", ""))
+    return float(s.replace(",", "").replace("−", "-"))
 
 
 def numbers_in(text: str) -> list[float]:
@@ -334,6 +334,20 @@ ANATOMY = {
 
 def anatomy(slide_type: str) -> str:
     t = slide_type.lower()
+    if t == "forecast revisions":
+        return (
+            'Compare estimates for the same fiscal year across observation dates. State the basis and any later '
+            'start dates. Preserve each metric, units and published changes. If useful, calculate the largest '
+            'dollar revision and show how implied margins changed. Label calculations based on rounded inputs. '
+            'When the first and last estimates differ and each endpoint can carry a distinct label, use a paired '
+            'slope chart for each applicable dollar metric, side by side. Show changes, margins and tied growth '
+            'estimates in one table below. Keep the title to a short topic without tags or vertical bars. '
+            'A tables slide also accepts {"kind":"line", "title":str, "row":1, "direct": true, '
+            '"x":["First","Latest"], "format":"$0", "series":[{"name":"forecast year", "values":["120","115"]}]}. '
+            'Replace the illustrative values. Use this only for two observations per named series. Do not interpolate '
+            'the path. Use a table for ties, missing observations or values indistinguishable at published precision. '
+            'Group related columns under spanners. Leave subtitle empty if the profile lacks a subtitle slot.'
+        )
     key = ("dcf" if "dcf" in t or "discounted" in t or "dividend" in t else "football" if "football" in t
            else "precedent" if "precedent" in t else "comps" if "comp" in t or "trading" in t
            else "premium" if "premium" in t else "summary")
