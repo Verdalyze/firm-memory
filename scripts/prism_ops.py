@@ -89,7 +89,7 @@ def segments(deck):
                     "Adjusted EBITDA",
                     "EBITDA margin",
                     "Float revenue",
-                    "Share of revenue",
+                    "Float / revenue",
                 ],
                 vals,
                 strict=True,
@@ -123,7 +123,9 @@ def segments(deck):
             mid = x + (90 + 180 * k if len(logos) == 2 else 180)
             f = MARKS / (logo.split()[0].lower() + ".png")
             pic = p.slide.shapes.add_picture(str(f), px(mid), px(717))
-            scale = min(px(100) / pic.width, px(48) / pic.height)
+            # Avoid enlarging the original deal marks at 1920-pixel presentation width.
+            max_width = pic.image.size[0] * deck.slide_width // 1920
+            scale = min(px(100) / pic.width, px(48) / pic.height, max_width / pic.width)
             pic.width, pic.height = round(pic.width * scale), round(pic.height * scale)
             pic.left, pic.top = px(mid) - pic.width // 2, px(743) - pic.height // 2
             pic._element.xpath(".//p:cNvPr")[0].set("descr", logo)

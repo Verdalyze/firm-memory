@@ -48,7 +48,7 @@ def bridge(start, end, opening, closing):
     return [y - x for x, y in zip(start, end, strict=True)] + [b - a]
 
 
-def render(path, hole=72, *, impress=False):
+def render(path, hole=72, *, impress=False, deck=None):
     from pptx import Presentation
     from pptx.chart.data import CategoryChartData
     from pptx.enum.chart import XL_CHART_TYPE
@@ -57,7 +57,9 @@ def render(path, hole=72, *, impress=False):
 
     from scripts.native_trends import label, paint, px, rgb
 
-    deck = Presentation()
+    if deck is None:
+        deck = Presentation()
+    offset = len(deck.slides)
     deck.slide_width, deck.slide_height = px(1320), px(1020)
 
     def bar(x, y, w, h, color):
@@ -74,8 +76,9 @@ def render(path, hole=72, *, impress=False):
         slide = deck.slides.add_slide(deck.slide_layouts[6])
         txt(38, 37, 1240, title, 37, "101D2A")
         bar(38, 953, 1244, 1.3, "00A8DF")
-        txt(38, 966, 600, "Priority Technology Holdings     •     Management forecasts, January 2026", 13)
-        txt(1250, 966, 30, n, 13, center=True)
+        footer = "January 2026" if offset else "Management forecasts, January 2026"
+        txt(38, 966, 600, "Priority Technology Holdings     •     " + footer, 13)
+        txt(1250, 966, 30, n + offset, 13, center=True)
 
     slide = None
     page(1, "Financial Breakdown by Segment")
@@ -143,7 +146,7 @@ def render(path, hole=72, *, impress=False):
         38,
         871,
         1244,
-        "Source  Barclays, Project Prism, pp. 20–21. Ring centers include corporate allocations. Segment mix, margins and growth exclude them.",
+        "Source  Barclays, Project Prism, pp. 20–21. Management forecasts. Ring centers include corporate allocations. Segment mix, margins and growth exclude them.",
         14,
     )
     txt(
@@ -161,7 +164,12 @@ def render(path, hole=72, *, impress=False):
         14,
     )
 
-    page(2, "Treasury Solutions accounts for 59% of 2027E segment EBITDA")
+    page(
+        2,
+        "Adjusted EBITDA by Segment and Corporate Allocations"
+        if offset
+        else "Treasury Solutions accounts for 59% of 2027E segment EBITDA",
+    )
     txt(38, 111, 790, "Change in adjusted EBITDA, 2023A to 2027E ($ in millions)", 18, BLUE, False, True)
     bar(38, 143, 792, 1, BLUE)
     cols = list(zip(*ROWS))
@@ -248,7 +256,8 @@ def render(path, hole=72, *, impress=False):
         "PF 2025E shows an alternative acquisition basis for 2025. The bridge uses the two endpoints only.",
         14,
     )
-    deck.save(path)
+    if path is not None:
+        deck.save(path)
 
 
 if __name__ == "__main__":

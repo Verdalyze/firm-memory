@@ -143,7 +143,7 @@ def summary(deck):
         ("Sum of the parts", 3.74, 9.70, "2025E and 2026E segment multiples"),
         ("Precedent transactions", 7.03, 16.10, "7.0x–10.0x LTM PF and 6.5x–9.5x NTM EBITDA"),
         ("Five-year DCF", 6.95, 12.62, "10.5%–14.0% WACC, 6.0x–7.5x exit, with NOLs"),
-        ("Five-year LBO", 5.58, 9.09, "4.5x leverage, 6.0x–7.5x exit, 20%–25% IRR"),
+        ("Five-year LBO", 5.68, 9.09, "4.5x leverage, 6.0x–7.5x exit, 20%–25% IRR"),
         ("Analyst targets", 6, 13, "Published broker price targets"),
         ("LTM trading range", 4.44, 12.47, "Twelve months through November 7, 2025"),
         ("Unaffected close premium", 6.09, 8.04, "25%–65% premium to the November 7 close"),
