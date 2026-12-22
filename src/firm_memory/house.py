@@ -43,14 +43,42 @@ def span(ref_feats, floor_feats, scale=fd.SCALE):
             "floor": _median(fd.set_distance(f, ref_feats, scale) for f in floor_feats)}
 
 
+TEARDOWN = {"body": 0.6, "notes": 0.5, "header_lines": 3}  # wave 4 Q: chosen on the 12 dev pages of the teardown
+MAX_GAP = 0.15  # tallest empty band a rendered page may show (share of page height)
+
+
+def teardown(profile, auto=True, subtotal_fill=None):
+    """`profile` with the wave 4 Q teardown fixes switched on, as profile fields the renderer reads
+    (docs/research/2026-12-23-wave4-q-teardown.md). Body and notes type may shrink to 60% and 50% of the house size
+    before a page "does not fit" (real dense pages run that far under the house's usual type); column headers may
+    wrap to 3 lines; table rows may stretch up to 3 em each to fill the page (`body.justify`) where the profile
+    names no limit. `auto` (a profile measured by style_extract): the body runs down to this page's own notes, not
+    to the median notes top of the reference pages; notes are set no larger than 0.8 of the body type and shrink
+    before they take more than 11% of the page height.
+    `subtotal_fill`: a tint behind subtotal rows, for houses that band their averages."""
+    p = json.loads(json.dumps(profile))
+    p["fit"] = {**TEARDOWN, **({"frame": "notes"} if auto else {}), **(p.get("fit") or {})}
+    if not p["body"].get("justify"):
+        p["body"]["justify"] = 3.0
+    if auto:
+        p["notes"]["size"] = min(p["notes"]["size"], 0.8 * p["body"]["size"])
+        p["notes"].setdefault("max_h", 0.11)  # notes shrink before they take a sixth of the page from the body
+    if subtotal_fill:
+        p["table"] = {**(p.get("table") or {}), "subtotal_fill": subtotal_fill}
+    return p
+
+
 def variants(task, refs, k, ask, *, out, pack=None, proxy_text=None, floor=None, scale=fd.SCALE, score_refs=None,
-             forbid=(), render_png=True, spec=None, fit=False):
+             forbid=(), render_png=True, spec=None, fit=False, teardown_fixes=False, max_gap=None):
     """k ranked variants of `task` in the house of `refs`. `ask(prompt) -> str` is the model. `floor`: feature
     dicts of other banks' real pages (style % is left out without it). `score_refs`: real pages of the same filing
     to score against (default `refs`). `forbid`: names that must not appear on the slide (real banks). `spec`: a
     checked spec from an earlier run, reused instead of asking again. `fit` (opt-in, wave 3 L): state the house's
     content budget as hard limits, tidy the source line and subtitle, and send measured failures (rows over, empty
     band, thin table, price role or date) back for up to two repairs; adds "attempts" (problems per attempt).
+    `teardown_fixes` (opt-in, wave 4 Q): draw in `teardown(profile)`. `max_gap` (opt-in, e.g. MAX_GAP): drop a
+    variant whose rendered page shows an empty band taller than that share of the page height (compose's band rule
+    reads shape boxes, so a tall box with little in it passes; this reads the pixels).
     Returns {"profile", "spec", "problems", "pool", "rejected", "variants": [best first]}."""
     out = Path(out)
     out.mkdir(parents=True, exist_ok=True)
@@ -63,6 +91,8 @@ def variants(task, refs, k, ask, *, out, pack=None, proxy_text=None, floor=None,
     if not profile.get("panel_title") and accent and se._lum(se._rgb(accent)) >= 170:
         profile["panel_title"] = {"size": b["size"], "color": profile["palette"].get("text", "101010")}
         profile["from_base"].append("panel_title")
+    if teardown_fixes:
+        profile = teardown(profile)
     capacity = int((profile["notes"]["bottom"] - profile.get("content_top", 0.15)) / (b["size"] * b["row_pitch"]))
 
     no_subtitle = "This profile has no subtitle slot. Move any substantive qualifications into the body or notes and set subtitle to an empty string."
@@ -142,6 +172,9 @@ def variants(task, refs, k, ask, *, out, pack=None, proxy_text=None, floor=None,
                 png = rp.to_png(pptx, out, width=size[0])[0]
                 png = png.rename(out / f"variant{i}.png")
                 f = fd.features(png)
+                if max_gap is not None and f["gap"] > max_gap:
+                    res["rejected"]["empty-band"] = res["rejected"].get("empty-band", 0) + 1
+                    continue
                 d = fd.set_distance(f, ref_f, scale)
                 v.update(png=png, gap=f["gap"], dark=f["dark"], distance=d,
                          style_pct=round(fd.progress(d, fc["ceiling"], fc["floor"]), 1) if fc else None)
