@@ -23,3 +23,8 @@ Registered 22 December 2026, before board 2 is built or shown to the owner. Noth
 - If H-banker is supported, a banker-persona Opus may *filter* candidates, never choose for the firm.
 - If H-type is supported, `type_spread` enters compose as a penalty.
 - If neither holds, model judges stay out of ranking, and human pairs remain the only ranking signal.
+
+## Amendment 1 (22 Dec, before board 2 is built or answered)
+- **Third pre-specified arm, H-gpt.** The OpenAI reviewer setup of R05 (docs/research/protocols/R05.md), run by Codex blind on the board-2 pairs after the owner's answers are frozen, agrees with the owner. One-sided exact binomial. Holm correction now covers 3 primary tests.
+- **Motivation, from aggregates already known:** on board 1, GPT matched the owner on 21/32 (p = 0.055) against Opus's 17/32, while the two models agreed with each other on 54/66.
+- **Axis of difference.** Each pair records which axis differs (form, lead, arrangement or split). An exploratory analysis reports owner consistency and model agreement per axis.
