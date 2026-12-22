@@ -366,6 +366,71 @@ def report(mode):
             print("  medians:", {k: med(k) for k in ("density", "gap", "body", "pitch", "lines", "layout_distance", "style_pct", "real_style_pct")})
 
 
+def compare():
+    """Before against after: per type, pages that had the defect and lost it, and pages that gained it; then the
+    pages measured both times (a page that only draws after has no before residuals to compare)."""
+    b, a = (json.loads((OUT / f"diff-{m}.json").read_text()) for m in ("before", "after"))
+    for name, keys in (("all", list(PAGES)), ("dev", DEV), ("test", TEST)):
+        both = [k for k in keys if "density" in b[k] and "density" in a[k]]
+        n = lambda rows, ks: sum(len([d for d in rows[k]["defects"] if d != "no-render"]) for k in ks)
+        med = lambda rows, f: round(median(rows[k][f] for k in both), 3)
+        lay = [(a[k]["layout_distance"] < b[k]["layout_distance"]) - (a[k]["layout_distance"] > b[k]["layout_distance"]) for k in both]
+        print(f"\n{name}: {len(keys)} pages; raised at house type {sum('no-render' in b[k]['defects'] for k in keys)} -> "
+              f"{sum('no-render' in a[k]['defects'] for k in keys)}; never drawn {sum('density' not in b[k] for k in keys)} -> "
+              f"{sum('density' not in a[k] for k in keys)}; defects (12 types, as registered) {n(b, keys)} -> {n(a, keys)}")
+        print(f"  measured both times ({len(both)}): defects {n(b, both)} -> {n(a, both)}; layout distance median "
+              f"{med(b, 'layout_distance')} -> {med(a, 'layout_distance')}, wins {lay.count(1)} losses {lay.count(-1)} ties {lay.count(0)}; "
+              f"style % median {med(b, 'style_pct')} -> {med(a, 'style_pct')} (real {med(a, 'real_style_pct')}); "
+              f"density median {med(b, 'density')} -> {med(a, 'density')}; gap median {med(b, 'gap')} -> {med(a, 'gap')}")
+        if name == "all":
+            for t in TYPES + ["no-render"]:
+                had = [k for k in keys if t in b[k]["defects"]]
+                print(f"  {t:13} had {len(had):2d}, lost {sum(t not in a[k]['defects'] for k in had):2d}, "
+                      f"gained {sum(t in a[k]['defects'] for k in keys if k not in had):2d} "
+                      f"(of which on pages newly drawn {sum(t in a[k]['defects'] for k in keys if 'density' not in b[k]):2d})")
+            for k in both:
+                print(f"  {k:10} layd {b[k]['layout_distance']:.2f} -> {a[k]['layout_distance']:.2f}  style {b[k]['style_pct']:5.0f} -> {a[k]['style_pct']:5.0f}  "
+                      f"dens {b[k]['density']:.2f} -> {a[k]['density']:.2f}  gap {b[k]['gap']:+.2f} -> {a[k]['gap']:+.2f}  defects {len(b[k]['defects'])} -> {len(a[k]['defects'])}")
+
+
+def holdout():
+    """Out of sample, no model call: the checked specs of wave 2 G and wave 3 L (generated content), the model's own
+    arrangement, in their auto profiles with the fixes off and on, against their real target pages."""
+    rows = {}
+    for root in (g.OUT, Path(str(g.OUT).replace("wave2-g", "wave3-l"))):
+        for d in sorted(x for x in root.iterdir() if (x / "spec.json").exists() and (x / "profile.json").exists() and (x / "real.jpg").exists()):
+            spec, prof = json.loads((d / "spec.json").read_text()), json.loads((d / "profile.json").read_text())
+            if not spec.get("slides"):
+                continue
+            key = f"{root.name[-1]}-{d.name}"
+            out = OUT / "holdout" / key
+            out.mkdir(parents=True, exist_ok=True)
+            size = house.size_of(d / "real.jpg")
+            real = measures(shutil.copy(d / "real.jpg", out / "real.jpg"))
+            spec = {"spec": 2, "deck": {"firm": house.FIRM}, "slides": spec["slides"][:1], "receipts": []}
+            row = {}
+            for mode, st in (("off", prof), ("on", house.teardown(prof))):
+                try:
+                    rp.render(spec, out / f"{mode}.pptx", size, style=st)
+                except (ValueError, KeyError, TypeError) as e:
+                    row[mode] = {"error": str(e)[:120]}
+                    continue
+                rp.to_png(out / f"{mode}.pptx", out, width=size[0])[0].rename(out / f"{mode}.png")
+                r = residuals(real, measures(out / f"{mode}.png"))
+                row[mode] = {k: r[k] for k in ("density", "gap", "gap_ours", "body", "layout_distance", "defects")}
+            rows[key] = row
+            print(key, {m: (v.get("error") or (round(v["density"], 2), round(v["gap_ours"], 3), round(v["layout_distance"], 2), len(v["defects"]))) for m, v in row.items()}, flush=True)
+    (OUT / "holdout.json").write_text(json.dumps(rows, indent=1))
+    both = [r for r in rows.values() if "error" not in r["off"] and "error" not in r["on"]]
+    med = lambda m, f: round(median(r[m][f] for r in both), 3)
+    lay = [(r["on"]["layout_distance"] < r["off"]["layout_distance"]) - (r["on"]["layout_distance"] > r["off"]["layout_distance"]) for r in both]
+    print(f"specs {len(rows)}; draw off {sum('error' not in r['off'] for r in rows.values())}, on {sum('error' not in r['on'] for r in rows.values())}; "
+          f"both {len(both)}: density {med('off', 'density')} -> {med('on', 'density')}, our gap {med('off', 'gap_ours')} -> {med('on', 'gap_ours')}, "
+          f"gap over {house.MAX_GAP}: {sum(r['off']['gap_ours'] > house.MAX_GAP for r in both)} -> {sum(r['on']['gap_ours'] > house.MAX_GAP for r in both)}, "
+          f"layout distance {med('off', 'layout_distance')} -> {med('on', 'layout_distance')} (wins {lay.count(1)}, losses {lay.count(-1)}, ties {lay.count(0)}), "
+          f"defects {sum(len(r['off']['defects']) for r in both)} -> {sum(len(r['on']['defects']) for r in both)}")
+
+
 # --- contact sheets -------------------------------------------------------------------------------------------
 def sheet(key, width=760):
     """real | before | after side by side (stdlib BMP, then sips to PNG)."""
@@ -405,6 +470,10 @@ if __name__ == "__main__":
                 render(k, args[0])
     elif cmd == "diff":
         diff(args[0], args[1:] or None)
+    elif cmd == "compare":
+        compare()
+    elif cmd == "holdout":
+        holdout()
     elif cmd == "report":
         report(args[0])
     elif cmd == "sheet":
