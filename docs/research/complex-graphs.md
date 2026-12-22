@@ -14,11 +14,11 @@ Microsoft documents [selection](https://learn.microsoft.com/en-us/office/dev/add
 
 ## Running the prototype
 
-Use a trusted saved XLSX with a visible literal rectangle. The header must be Date followed by two or three distinct series names. Use strictly increasing ISO date strings (text) and decimal values. Specify fraction, number or usd_m explicitly. Formula cells, Excel date serials and missing observations in the rectangle are unsupported. For a local test, configure an MCP stdio client to launch the following with an unused output path.
+Use a trusted saved XLSX with a visible literal rectangle. The header must be Date followed by two or three distinct series names. Use strictly increasing ISO date strings (text) and decimal values. Specify fraction, number or usd_m explicitly. Choose effective for a complete series of changes, or snapshot for individually observed points with no connecting path. Dense snapshots are rejected if their dates cannot all be labeled. Formula cells, Excel date serials and missing observations in the rectangle are unsupported. For a local test, configure an MCP stdio client to launch the following with an unused output path.
 
 ```sh
 PYTHONPATH=src .venv/bin/python -m firm_memory.chart_mcp Model.xlsx \
-  --sheet Estimates --range A1:D13 --units fraction \
+  --sheet Estimates --range A1:D13 --units fraction --timing effective \
   --title 'Gross margin estimates by fiscal year (illustrative)' --out Reviewed.pptx
 ```
 

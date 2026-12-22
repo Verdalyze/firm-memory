@@ -42,8 +42,10 @@ def _format(v, units):
     return ("-" if v < 0 else "") + ("$" if units == "usd_m" else "") + amount + ("%" if units == "fraction" else "")
 
 
-def render_series(rows, units, title, out):
-    """Write a fresh native-shape presentation. Each observation holds until the next date."""
+def render_series(rows, units, title, out, *, timing="effective"):
+    """Write a fresh native-shape presentation. Only effective changes hold until the next date."""
+    if timing not in ("effective", "snapshot"):
+        raise ValueError("unsupported date role")
     if units not in ("fraction", "usd_m", "number"):
         raise ValueError("unsupported units")
     if not isinstance(title, str) or not title.strip() or re.search(r"[\x00-\x1f]", title):
@@ -51,7 +53,7 @@ def render_series(rows, units, title, out):
     names, dates, values = _parse(rows)
     # Isolate chart math from model rounding and traps. Accepted literals span powers -55 to +28.
     with rp._RENDER_LOCK, localcontext(Context(prec=90)):
-        slide = _draw(rows, names, dates, values, units, title)
+        slide = _draw(rows, names, dates, values, units, title, timing)
         rp.write_package([rp.slide_xml(slide)], {}, rp.H, out)
 
 
@@ -87,7 +89,7 @@ def _fraction_table(s, margin, names, dates, values, xs, shown):
     rp.table(s, "Displayed observations", margin, 5.62 * IN, widths, rows)
 
 
-def _draw(rows, names, dates, values, units, title):
+def _draw(rows, names, dates, values, units, title, timing):
     s = rp._Slide()
     margin = 0.65 * IN
     width = rp.W - 2 * margin
@@ -138,6 +140,8 @@ def _draw(rows, names, dates, values, units, title):
         if i and i != len(xs) - 1 and min(x - xs[shown[-1]], right - x) < 1.1 * IN:
             continue
         shown.append(i)
+    if timing == "snapshot" and len(shown) != len(xs):
+        raise ValueError("snapshot dates too dense to label")
     if fraction:
         _fraction_table(s, margin, names, dates, values, xs, shown)
     else:
@@ -145,8 +149,42 @@ def _draw(rows, names, dates, values, units, title):
             x = xs[i]
             rp.text(s, "Date", x - 0.55 * IN, bottom + 0.23 * IN, 1.1 * IN, 0.24 * IN, [dates[i].isoformat()], 10, algn="ctr")
 
+    if timing == "effective":
+        _steps(s, names, values, xs, y, fraction, margin, width)
+    else:
+        for i in range(1, len(xs) - 1):
+            levels = [series[i] for series in values]
+            for level in sorted(set(levels)):
+                color = COLORS[levels.index(level)] if levels.count(level) == 1 else "313A45"
+                size = 0.11 * IN
+                rp.shape(s, "Observation", xs[i] - size/2, y(level) - size/2, size, size,
+                         fill=color, prst="ellipse")
+        note = "Points show observed estimates only."
+        if any(len(set(row)) < len(row) for row in list(zip(*values))[1:-1]):
+            note += " Dark points indicate equal estimates."
+        rp.text(s, "Timing note", margin, 7.04 * IN, width, 0.25 * IN, [note], 10, "313A45")
+    for side, (x, j, direction) in enumerate(((left, 0, -1), (right, -1, 1))):
+        # Ordered leaders keep endpoint identities visible even on tied observations.
+        previous = top - 0.45 * IN
+        order = sorted(range(len(names)), key=lambda i: y(values[i][j]))
+        for k, i in enumerate(order):
+            cy = y(values[i][j])
+            limit = bottom + 0.14 * IN - (len(names) - 1 - k) * 0.30 * IN
+            center = min(limit, max(cy, previous + 0.30 * IN))
+            previous = center
+            _seg(s, "Leader", x, cy, x + direction * 0.28 * IN, center, COLORS[i], 0.9)
+            rp.shape(s, "Endpoint", x - 0.055 * IN, cy - 0.055 * IN, 0.11 * IN, 0.11 * IN,
+                     fill="FFFFFF", line=rp._ln(COLORS[i], 1.2), prst="diamond")
+            tx = x + direction * 0.35 * IN - (label_w if not side else 0)
+            rp.text(s, "Endpoint: " + names[i], tx, center - 0.12 * IN, label_w, 0.24 * IN,
+                    [labels[side][i]], label_pt, COLORS[i], True, algn="l" if side else "r")
+    return s
+
+
+
+def _steps(s, names, values, xs, y, fraction, margin, width):
     for name, series, color in zip(names, values, COLORS):
-        pts = [(left, y(series[0]))]
+        pts = [(xs[0], y(series[0]))]
         for x, v in zip(xs[1:], series[1:]):
             pts.extend([(x, pts[-1][1]), (x, y(v))])
         _path(s, "Series: " + name, pts, color, 1.65 if fraction else 2)
@@ -169,19 +207,3 @@ def _draw(rows, names, dates, values, units, title):
         if rp.text_w(note, 10, False) > width:
             note = "Dark segments show where series overlap."
         rp.text(s, "Overlap note", margin, 7.04 * IN, width, 0.25 * IN, [note], 10, "313A45")
-    for side, (x, j, direction) in enumerate(((left, 0, -1), (right, -1, 1))):
-        # Ordered leaders keep endpoint identities visible even on tied observations.
-        previous = top - 0.45 * IN
-        order = sorted(range(len(names)), key=lambda i: y(values[i][j]))
-        for k, i in enumerate(order):
-            cy = y(values[i][j])
-            limit = bottom + 0.14 * IN - (len(names) - 1 - k) * 0.30 * IN
-            center = min(limit, max(cy, previous + 0.30 * IN))
-            previous = center
-            _seg(s, "Leader", x, cy, x + direction * 0.28 * IN, center, COLORS[i], 0.9)
-            rp.shape(s, "Endpoint", x - 0.055 * IN, cy - 0.055 * IN, 0.11 * IN, 0.11 * IN,
-                     fill="FFFFFF", line=rp._ln(COLORS[i], 1.2), prst="diamond")
-            tx = x + direction * 0.35 * IN - (label_w if not side else 0)
-            rp.text(s, "Endpoint: " + names[i], tx, center - 0.12 * IN, label_w, 0.24 * IN,
-                    [labels[side][i]], label_pt, COLORS[i], True, algn="l" if side else "r")
-    return s

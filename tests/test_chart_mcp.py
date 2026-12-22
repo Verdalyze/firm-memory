@@ -13,14 +13,15 @@ def call(server, name, **args):
 
 @pytest.fixture
 def pinned(tmp_path, monkeypatch):
-    def fake(rows, units, title, out):
+    def fake(rows, units, title, out, timing):
+        assert timing == "effective"
         assert rows[1][1] == "0.75" and units == "fraction"
         out.write(b"75%")
 
     monkeypatch.setattr(chart_mcp, "_render", fake)
     path = _book(tmp_path)
     target = tmp_path / "output.pptx"
-    server = chart_mcp.server(path, "Inputs", "B2:C3", "fraction", "Private title", target)
+    server = chart_mcp.server(path, "Inputs", "B2:C3", "fraction", "Private title", target, timing="effective")
     return server, target
 
 
@@ -84,11 +85,11 @@ def test_real_export_repin_and_excluded_cells(tmp_path):
 
     target = tmp_path / "chart.pptx"
     args = (save("0.74", "OutsideSelection"), "Inputs", "A1:C3", "fraction", "Margins", target)
-    original = chart_mcp.server(*args)
+    original = chart_mcp.server(*args, timing="snapshot")
     revision = json.loads(call(original, "chart_status"))["revision"]
     save("0.73", "OutsideSelection")
     assert call(original, "export_chart", revision=revision) == "changed"
-    current = chart_mcp.server(*args)
+    current = chart_mcp.server(*args, timing="snapshot")
     assert "bad value" in call(current, "export_chart", revision=revision)
     save("0.73", "OutsideSelectionEdited")
     fresh = json.loads(call(current, "chart_status"))["revision"]

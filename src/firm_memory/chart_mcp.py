@@ -10,12 +10,14 @@ from .chart_range import read_range
 from .mcp import Server
 
 
-def _render(rows, units, title, out):
+def _render(rows, units, title, out, timing):
     from .step_series import render_series
-    render_series(rows, units, title, out)
+    render_series(rows, units, title, out, timing=timing)
 
 
-def server(path, sheet, address, units, title, target):
+def server(path, sheet, address, units, title, target, *, timing):
+    if timing not in ("snapshot", "effective"):
+        raise ValueError("Specify the meaning of each date")
     path, target = Path(path).absolute(), Path(target).absolute()
     if path.suffix.lower() != ".xlsx" or target.suffix.lower() != ".pptx" or target.exists():
         raise ValueError("Expected a workbook and a new presentation")
@@ -39,7 +41,7 @@ def server(path, sheet, address, units, title, target):
         if read() != snapshot:
             return "changed"
         buf = io.BytesIO()
-        _render(snapshot, units, title, buf)
+        _render(snapshot, units, title, buf, timing)
         if read() != snapshot:
             return "changed"
         with target.open("xb") as stream:
@@ -49,7 +51,7 @@ def server(path, sheet, address, units, title, target):
     return Server("firm-memory-charts", "0.1", [
         dict(name="chart_status", description="Check whether the locally pinned selection is unchanged.",
              inputSchema=dict(type="object", properties={}, additionalProperties=False), fn=status),
-        dict(name="export_chart", description="Write the pinned step chart once to its approved local destination.",
+        dict(name="export_chart", description="Write the pinned chart once to its approved local destination.",
              inputSchema=dict(type="object", properties={"revision": {"type": "string"}},
                               required=["revision"], additionalProperties=False), fn=export),
     ])
@@ -61,6 +63,7 @@ def main():
     parser.add_argument("--sheet", required=True)
     parser.add_argument("--range", dest="address", required=True)
     parser.add_argument("--units", required=True, choices=("fraction", "usd_m", "number"))
+    parser.add_argument("--timing", required=True, choices=("snapshot", "effective"))
     parser.add_argument("--title", required=True)
     parser.add_argument("--out", dest="target", required=True)
     args = parser.parse_args()

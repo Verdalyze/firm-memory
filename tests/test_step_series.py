@@ -85,3 +85,18 @@ def test_shared_intervals_are_marked_without_moving_values(tmp_path, unit):
     assert len(marks) == 1
     assert "overlap" in "".join(root.itertext())
     assert "overlap" not in "".join(chart(tmp_path, ROWS, unit).itertext())
+
+
+def test_snapshot_dates_never_imply_persistence(tmp_path):
+    out = tmp_path / "snapshots.pptx"
+    render_series(ROWS, "fraction", "Snapshot estimates", out, timing="snapshot")
+    with ZipFile(out) as z:
+        xml = z.read("ppt/slides/slide1.xml")
+    root = ET.fromstring(xml)
+    assert not root.findall(".//{*}path")
+    assert b"Shared interval" not in xml
+    assert b"2025-01-02" in xml
+    assert xml.count(b'name="Observation') == 2
+    assert not collisions(xml)
+    with pytest.raises(ValueError):
+        render_series(ROWS, "fraction", "Broker reports", out, timing="publication")
