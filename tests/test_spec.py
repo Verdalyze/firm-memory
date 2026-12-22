@@ -94,3 +94,44 @@ def test_v2_grid_and_strip_numbers_need_receipts_like_any_other():
     assert any("84%" in p for p in check(s, FACTS))
     s["slides"][0]["strip"]["rows"][0]["cells"] = ["83%"]
     assert check(s, FACTS) == []
+
+
+def _grid(cells, cols=("12.2%", "13.5%"), **kw):
+    return {"kind": "grid", "title": "Value per share", "row_header": "WACC", "col_header": "g", "columns": list(cols),
+            "rows": [{"label": "12.2%", "cells": c} for c in cells], **kw}
+
+
+def test_v2_check_rejects_shapes_the_renderer_cannot_draw_and_empty_grids():
+    s = _tables(1, 2)
+    s["slides"][0]["panels"] = [
+        _grid([["$8.64", "$9.00"], ["$9.00"]]),
+        _grid([["n.a.", "n.a."], ["n.a.", "$9.00"]]),
+        _grid([["$8.64", "$9.00"]], base=[3, 0]),
+        {"kind": "table", "title": "t", "columns": ["A", "B"], "spanners": [{"label": "S", "from": 1, "to": 2}],
+         "rows": [{"cells": ["DCF", "$9.00"]}]},
+        {"kind": "chart", "title": "c"}]
+    probs = " | ".join(check(s, FACTS))
+    for needle in ("has 1 cells for 2 columns", "most cells are n.a.", "base [3, 0]", "spanner 'S'", "kind 'chart'"):
+        assert needle in probs
+    s["slides"][0]["panels"] = [_grid([["$8.64", "$9.00"], ["$10.30", "n.a."]], row=2)]
+    assert check(s, FACTS) == []
+
+
+def test_v2_strip_values_must_be_on_the_axis():
+    s = _spec(spec=2)
+    s["slides"][0]["strip"] = {"header": "Share price", "values": ["9", "12"], "rows": [{"label": "P", "cells": ["83%", "83%"]}]}
+    assert any("on the axis" in p for p in check(s, FACTS))
+
+
+def test_v1_prompt_is_unchanged_and_v2_is_opt_in_with_projections_and_anatomy():
+    from firm_memory.spec import SCHEMA, spec_prompt
+    task = {"company": "Acme", "slide_type": "DCF", "audience": "board", "facts": FACTS}
+    v1 = spec_prompt(task, None)
+    assert v1.endswith(SCHEMA) and "spec v2" not in v1 and "projections build" not in v1
+    asked = []
+    proxy = "Certain Financial Projections\n($mm)\n2026E\n2027E\n2028E\nRevenue\n2,636\t\n2,858\t\n3,109\t\nEBITDA\n414\t\n445\t\n515\t\nOpinion of X"
+    make_spec(task, None, lambda p: asked.append(p) or json.dumps(_spec()), version=2, proxy_text=proxy)
+    assert "slide spec v2" in asked[0] and "projections build table" in asked[0] and "Revenue | 2,636 | 2,858" in asked[0]
+    asked.clear()
+    make_spec(task, None, lambda p: asked.append(p) or json.dumps(_spec()))
+    assert asked[0] == v1
