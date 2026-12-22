@@ -1631,6 +1631,50 @@ def _slide_xml(sl, deck, page, h, horizontal_bands=False, column_fallback=False,
     top = _header(s, sl)
     bottom = _notes(s, sl) - (0 if STYLE and STYLE["body"].get("justify") else 0.12 * EMU_IN)  # justify: fill to the notes
     side, below = (sl.get("side"), sl.get("below")) if v2 else (None, None)
+    frame = sl.get("frame") if v2 else None
+    if frame:  # opt-in (wave 4 P): the body is drawn in boxes measured on a real page, not from the heading down
+        bx, by, bw, bh = frame["body"]
+        top, bottom = max(by * s.h, top), (by + bh) * s.h   # never above the heading as drawn
+        if frame.get("boxes") and sl["layout"] == "tables" and not side:
+            _framed(s, sl["panels"], frame["boxes"], top)
+            _footer(s, deck, page)
+            return slide_xml(s)
+        with _area(bx * W, bw * W):
+            return _slide_body(s, sl, deck, page, top, bottom, side, below, horizontal_bands, column_fallback, v2)
+    return _slide_body(s, sl, deck, page, top, bottom, side, below, horizontal_bands, column_fallback, v2)
+
+
+def _framed(s, panels, boxes, top=0):
+    """Spec v2 `frame.boxes` [{"x", "y", "w", "h" (page fractions), "panels": [indices]}]: each box's panels are
+    arranged inside that box as panel rows; the page shares the smallest body size any box needed. A box that
+    cannot hold its panels raises ValueError (the caller splits the content; nothing is shrunk below the floor)."""
+    if sorted(i for b in boxes for i in b["panels"]) != list(range(len(panels))):
+        raise ValueError("frame boxes must hold every panel exactly once")
+
+    def draw(t):
+        used = []
+        for b in boxes:
+            if not b["panels"]:
+                continue
+            with _area(b["x"] * W, b["w"] * W):
+                _panel_rows(t, [dict(panels[i]) for i in b["panels"]], max(b["y"] * t.h, top), (b["y"] + b["h"]) * t.h)
+            used += _USED
+        return used
+
+    t = s.trial()
+    used = draw(t)
+    if used and min(used) < BODY_PT and max(used) > min(used):
+        try:
+            with _type_cap(min(used)):
+                t2 = s.trial()
+                draw(t2)
+            t = t2
+        except ValueError:
+            pass
+    s.absorb(t)
+
+
+def _slide_body(s, sl, deck, page, top, bottom, side, below, horizontal_bands, column_fallback, v2):
     chart_type = _type_cap(8) if sl["layout"] == "football_field" else contextlib.nullcontext()
     if below and sl["layout"] == "football_field":  # v2: panels in a band under the chart
         cut = top + (bottom - top) * below["height"]
