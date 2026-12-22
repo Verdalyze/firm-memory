@@ -96,3 +96,82 @@ def test_table_fields_are_opt_in_and_change_only_what_they_name(tmp_path):
     assert ">(89)<" in b and ">$364<" in b and ">$1,124<" in b    # $ stays on the first and subtotal rows
     assert re.search(r'i="1"[^>]*>(?:(?!</a:r>).)*% Growth', a) and not re.search(r'i="1"[^>]*>(?:(?!</a:r>).)*% Growth', b)
     assert re.search(r'b="1"[^>]*>(?:(?!</a:r>).)*>EBITDA<', a) and not re.search(r'b="1"[^>]*>(?:(?!</a:r>).)*>EBITDA<', b)
+
+
+# --- HOR-r3: per-book table grammar (firm_memory.table_style) ------------------------------------------------------
+from firm_memory import table_style as ts  # noqa: E402
+
+_G = {"header_fill": "182040", "header_text": {"color": "FFFFFF", "bold": True},
+      "header_rule": {"form": "segments", "color": "4471C4", "pt": 1.5},
+      "body": {"rule": ["B0B0B0", 0.5]},
+      "summary": {"fill": "key", "rule_above": False, "box": "3055C7", "bold": True},
+      "numbers": "center"}
+
+
+def _texts(x):
+    return re.findall(r"<a:t>([^<]*)</a:t>", x)
+
+
+def test_no_grammar_changes_nothing(tmp_path):
+    prof = rp.load_style("jp-morgan")
+    assert ts.profile(prof, None) is prof
+    assert ts.grammar_for("/corpus/edgar/0000/not-a-book/p1.jpg") is None
+    rp.render(_spec(), tmp_path / "a.pptx", (1333, 749), style=prof)
+    before = (tmp_path / "a.pptx").read_bytes()
+    ts.post(tmp_path / "a.pptx", None)
+    assert (tmp_path / "a.pptx").read_bytes() == before
+
+
+def test_grammar_for_finds_the_book_of_a_page():
+    g = ts.grammar_for("/x/edgar/0001140361-26-045394/ny20083135x2_exc12/ny20083135x2_exc12img07.jpg")
+    assert g and g["book"] == "ny20083135x2_exc12" and g["trained_on"]
+    for book, g in ts.GRAMMARS.items():   # every grammar cites pages of its own accession and never a test page
+        assert g["book"] == book and g["trained_on"] and not set(g["trained_on"]) & set(ts.TEST_PAGES)
+
+
+def test_profile_sets_only_renderer_keys():
+    prof = rp.load_style("jp-morgan")
+    out = ts.profile(prof, _G)
+    t = out["table"]
+    assert t["header_fill"] == "182040" and t["header_color"] == "FFFFFF" and t["header_bold"] is True
+    assert t["header_rule"] is None                      # segments are drawn by post, not as a cell border
+    assert t["row_rule"] == ["B0B0B0", 0.5]
+    assert t["subtotal_fill"] == t["key_fill"] == prof["palette"]["tint"] and t["subtotal_bold"] is True
+    assert prof["table"].get("header_fill") != "182040"  # input not mutated
+    assert ts.profile(prof, dict(_G, body="none"))["table"]["row_rule"] is None
+    assert ts.profile(prof, dict(_G, summary={"fill": None}))["table"]["key_fill"] is None
+    keep = ts.profile(prof, {"book": "b"})                # absent fields keep the renderer's drawing
+    assert keep["table"] == prof["table"]
+
+
+def test_post_draws_segments_box_and_centres_without_touching_text(tmp_path):
+    prof = ts.profile(rp.load_style("jp-morgan"), _G)
+    p = tmp_path / "a.pptx"
+    rp.render(_spec(), p, (1333, 749), style=prof)
+    a = _xml(p)
+    ts.post(p, _G)
+    b = _xml(p)
+    assert _texts(a) == _texts(b)                         # never a cell's text
+    segs = re.findall(r'name="Header rule: [^"]*"', b)
+    assert len(segs) == 3 and "4471C4" in b                # one segment per non-blank header cell (3 columns)
+    tbl = b[b.index("<a:tbl>"):b.index("</a:tbl>")]
+    rows = re.findall(r"<a:tr .*?</a:tr>", tbl, re.S)
+    assert 'algn="r"' not in "".join(rows[1:]) and 'algn="ctr"' in rows[1]   # numbers centred
+    assert re.search(r'<a:pPr algn="l"', rows[1])            # labels stay left
+    last = rows[-1]                                          # the subtotal row: boxed, no separate rule above
+    assert last.count('<a:lnT w="19050"><a:solidFill><a:srgbClr val="3055C7"/>') == 3
+    assert '<a:lnL w="19050"><a:solidFill><a:srgbClr val="3055C7"/>' in last
+    assert '<a:lnR w="19050"><a:solidFill><a:srgbClr val="3055C7"/>' in last
+    ts.post(p, dict(_G, header_rule={"form": "continuous", "color": "000000", "pt": 0.75},
+                    summary={"rule_above": False}, numbers="right"))
+    c = _xml(p)
+    assert len(re.findall(r'name="Header rule: ', c)) == 3   # idempotent on a second pass: nothing added
+
+
+def test_post_removes_rule_above_summary(tmp_path):
+    g = {"summary": {"rule_above": False}}
+    p = tmp_path / "a.pptx"
+    rp.render(_spec(), p, (1333, 749), style=rp.load_style("jp-morgan"))
+    ts.post(p, g)
+    rows = re.findall(r"<a:tr .*?</a:tr>", _xml(p), re.S)
+    assert '<a:lnT w="0"><a:noFill/></a:lnT>' in rows[-1] and rows[-1].count("<a:lnT w=\"0\">") == 3
