@@ -9,6 +9,7 @@ from pathlib import Path
 from statistics import mean
 
 EDITIONS = {
+    "jpm": ["2026-Q1", "2026-Q2", "2026-Q3"],
     "cyber": ["2024-Q1", "2024-Q2", "2024-Q3", "2024-Q4", "2025-Q1", "2025-Q2", "2026-Q3"],
     "chemicals": ["2024-Q3", "2024-Q4", "2025-Q1", "2025-Q3", "2026-Q1", "2026-Q3"],
     "transport": ["2025 year in review", "Fall 2026"],
