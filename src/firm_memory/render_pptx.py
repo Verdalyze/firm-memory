@@ -463,6 +463,12 @@ def _use_style(st, h):
             "CELL_MX", "COL_AIR", "_AWB", "_AWTB", "_HEAD", "_AIR", "_TIGHT", "_CELL_LINES", "_PANELS", "_CONT",
             "_MIXED", "_LADDER")
     saved = {k: globals()[k] for k in keys}
+    for role in ("header", "band"):
+        colors = (st.get("grid") or {}).get(role)
+        if colors is not None and (not isinstance(colors, dict) or not all(
+                isinstance(colors.get(key), str) and re.fullmatch(r"[0-9A-Fa-f]{6}", colors[key])
+                for key in ("fill", "text"))):
+            raise ValueError(f"grid.{role} requires six-digit hex fill and text colors")
     face = _faces(st.get("font", "Arial"))
     notes_cal = ((st.get("fit") or {}).get("calib") or {}).get("notes")
     if notes_cal:  # opt-in (wave 5 AE): the notes at the house's measured anchor, type, leading, width and columns
@@ -1433,8 +1439,12 @@ def _grid_panel(s, p, x, y, w, h):
     if ((STYLE or {}).get("numbers") or {}).get("space"):
         rows = [dict(r, cells=[_spaced(c) for c in r["cells"]]) for r in rows]
     base = p.get("base") or [len(rows) // 2, len(cols) // 2]
-    base_fill = ((STYLE.get("grid") or {}).get("base_fill", t["tint"])) if STYLE else t["tint"]
-    base_bold = ((STYLE.get("grid") or {}).get("base_bold", True)) if STYLE else True
+    grid = (STYLE or {}).get("grid") or {}
+    base_fill = grid.get("base_fill", t["tint"])
+    base_bold = grid.get("base_bold", True)
+    default = {"fill": t["primary"], "text": t["white"]}
+    header = grid.get("header") or default
+    band = grid.get("band") or default
     band_w = 0.22 * EMU_IN
     tx, tw = x + band_w + 0.04 * EMU_IN, w - band_w - 0.04 * EMU_IN
     for pt in [BODY_PT - k * 0.5 for k in range(int((BODY_PT - BODY_FLOOR) * 2) + 1)]:
@@ -1455,12 +1465,12 @@ def _grid_panel(s, p, x, y, w, h):
         off = (tw - lw - cw * len(cols)) / 2
         x, tx = x + off, tx + off
     tw = lw + cw * len(cols)
-    shape(s, f"Grid header: {p.get('col_header', '')}", tx + lw, y, cw * len(cols), rh, fill=t["primary"],
-          anchor="ctr", paras=[_p([_run(p.get("col_header", ""), pt, t["white"], True)], "ctr", pt)])
+    shape(s, f"Grid header: {p.get('col_header', '')}", tx + lw, y, cw * len(cols), rh, fill=header["fill"],
+          anchor="ctr", paras=[_p([_run(p.get("col_header", ""), pt, header["text"], True)], "ctr", pt)])
     y += rh
     bpt, bl = fit(p.get("row_header", ""), len(rows) * rh - 0.04 * EMU_IN, band_w, pt, 6, bold=True)
-    shape(s, f"Grid band: {p.get('row_header', '')}", x, y + rh, band_w, len(rows) * rh, fill=t["primary"],
-          anchor="ctr", vert="vert270", paras=[_p([_run(ln, bpt, t["white"], True)], "ctr", bpt) for ln in bl])
+    shape(s, f"Grid band: {p.get('row_header', '')}", x, y + rh, band_w, len(rows) * rh, fill=band["fill"],
+          anchor="ctr", vert="vert270", paras=[_p([_run(ln, bpt, band["text"], True)], "ctr", bpt) for ln in bl])
     cell = lambda v, bold, algn, **kw: {"paras": [_p([_run(v, pt, t["primary"] if bold else t["text"], bold)], algn, pt)],
                                         **kw}
     trs = [{"h": rh, "cells": [cell("", False, "r")] + [cell(c, True, "ctr", bottom=(t["primary"], 1)) for c in cols]}]
