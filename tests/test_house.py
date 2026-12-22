@@ -77,3 +77,89 @@ def test_light_chart_accent_is_not_reused_for_small_headings(tmp_path, monkeypat
     result = house.variants(TASK, refs, 1, None, out=tmp_path / "out", spec=SPEC, render_png=False)
     assert result["profile"]["panel_title"]["color"] == "181818"
     assert result["profile"]["palette"]["accent"] == "9EBEFF"
+
+
+# --- wave 4 Q teardown fixes: all opt-in ----------------------------------------------------------------------
+def _dense(rows, cols=3, header="Metric"):
+    return {"spec": 2, "deck": {"firm": "Kestrel Lane Advisory"}, "slides": [{
+        "layout": "tables", "title": "Dense", "subtitle": "", "footnotes": [], "source": "",
+        "panels": [{"kind": "table", "title": "", "columns": ["Company"] + [header] * cols,
+                    "rows": [{"cells": [f"Peer {i}"] + ["1.0x"] * cols, **({"style": "subtotal"} if i == rows - 1 else {})}
+                             for i in range(rows)]}]}]}
+
+
+def _xml(pptx):
+    import re
+    import zipfile
+    xml = zipfile.ZipFile(pptx).read("ppt/slides/slide1.xml").decode()
+    return xml, sorted({int(v) / 100 for v in re.findall(r'sz="(\d+)"', xml)})
+
+
+def test_teardown_leaves_the_profile_alone_and_sets_only_opt_in_fields():
+    base = house.rp.load_style("jp-morgan")
+    before = json.dumps(base, sort_keys=True)
+    p = house.teardown(base, auto=False, subtotal_fill="D3EADB")
+    assert json.dumps(base, sort_keys=True) == before
+    assert p["fit"] == house.TEARDOWN and p["body"]["justify"] == 3.0 and p["table"]["subtotal_fill"] == "D3EADB"
+    assert p["notes"]["size"] == base["notes"]["size"] and p["font"] == base["font"]
+    auto = house.teardown(dict(base, notes=dict(base["notes"], size=0.03)))
+    assert auto["fit"]["frame"] == "notes" and auto["notes"]["size"] == pytest.approx(0.8 * base["body"]["size"])
+    assert auto["notes"]["max_h"] == base["notes"]["max_h"]  # a measured limit stays
+    ms = house.rp.load_style("morgan-stanley")
+    assert house.teardown(ms, auto=False)["body"]["justify"] == ms["body"]["justify"]  # a house's own limit stays
+
+
+def test_fit_floor_draws_a_dense_page_the_house_floor_refuses(tmp_path):
+    spec, base = _dense(52), house.rp.load_style("jp-morgan")
+    with pytest.raises(ValueError):
+        house.rp.render(spec, tmp_path / "a.pptx", (1333, 749), style=base)
+    house.rp.render(spec, tmp_path / "b.pptx", (1333, 749), style=house.teardown(base, auto=False))
+    body = [v for v in _xml(tmp_path / "b.pptx")[1] if v < 10]
+    assert 5 <= min(body) < 6  # under the house floor (the 7 pt body less 2, at least 6), never under 5 pt
+
+
+def test_justify_spreads_a_short_table_down_the_page(tmp_path):
+    spec, base = _dense(8), house.rp.load_style("jp-morgan")
+    heights = []
+    for name, st in (("a", base), ("b", house.teardown(base, auto=False))):
+        house.rp.render(spec, tmp_path / f"{name}.pptx", (1333, 749), style=st)
+        m = house.cp.read(tmp_path / f"{name}.pptx")
+        heights.append(next(e[5] for e in m["body"] if e[0] == "graphicFrame") / m["H"])
+    assert heights[0] < 0.2 and heights[1] > 2 * heights[0]
+
+
+def test_three_line_headers_and_subtotal_fill_are_opt_in(tmp_path):
+    spec, base = _dense(6, cols=16, header="Enterprise value over EBITDA"), house.rp.load_style("jp-morgan")
+    with pytest.raises(ValueError):
+        house.rp.render(spec, tmp_path / "a.pptx", (1333, 749), style=dict(base, fit={"body": 1.0}))
+    house.rp.render(spec, tmp_path / "b.pptx", (1333, 749), style=dict(base, fit={"body": 1.0, "header_lines": 3}))
+    house.rp.render(_dense(6), tmp_path / "c.pptx", (1333, 749), style=base)
+    house.rp.render(_dense(6), tmp_path / "d.pptx", (1333, 749), style=house.teardown(base, auto=False, subtotal_fill="D3EADB"))
+    assert "D3EADB" not in _xml(tmp_path / "c.pptx")[0] and "D3EADB" in _xml(tmp_path / "d.pptx")[0]
+
+
+def test_frame_notes_lets_the_body_run_down_to_the_pages_own_notes(tmp_path):
+    base = dict(house.rp.load_style("jp-morgan"), content_bottom=0.6)
+    spec = _dense(30)
+    with pytest.raises(ValueError):
+        house.rp.render(spec, tmp_path / "a.pptx", (1333, 749), style=base)
+    house.rp.render(spec, tmp_path / "b.pptx", (1333, 749), style=dict(base, fit={"frame": "notes"}))
+
+
+@pytest.mark.skipif(not (shutil.which("soffice") or shutil.os.path.exists("/opt/homebrew/bin/soffice")),
+                    reason="LibreOffice not installed")
+def test_max_gap_drops_a_variant_with_an_empty_band(tmp_path):
+    refs = _refs(tmp_path)
+    floor = [house.fd.features(_bmp(tmp_path / "f.bmp", lambda px: None))]
+    kept = house.variants(TASK, refs, 2, lambda p: json.dumps(SPEC), out=tmp_path / "a", floor=floor)
+    none = house.variants(TASK, refs, 2, lambda p: json.dumps(SPEC), out=tmp_path / "b", floor=floor, max_gap=0.0)
+    assert kept["variants"] and not none["variants"] and none["rejected"]["empty-band"] == len(kept["variants"])
+
+
+def test_fit_keeps_the_house_size_when_the_rows_fit_at_it(tmp_path):
+    spec, base = _dense(6), house.rp.load_style("jp-morgan")
+    one = spec["slides"][0]["panels"][0]
+    spec["slides"][0]["panels"] = [dict(one, row=1), dict(one, row=2, title="Second")]
+    for name, st in (("a", base), ("b", house.teardown(base, auto=False))):
+        house.rp.render(spec, tmp_path / f"{name}.pptx", (1333, 749), style=st)
+    assert min(_xml(tmp_path / "a.pptx")[1]) == min(_xml(tmp_path / "b.pptx")[1])  # the low floor is not used

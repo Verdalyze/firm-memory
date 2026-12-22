@@ -409,13 +409,15 @@ def _use_style(st, h):
     face = _faces(st.get("font", "Arial"))
     pt = lambda frac: round(frac * h / PT * 2) / 2           # profile sizes are fractions of page height (em)
     mx = round(st.get("margin", 0.057) * W)
-    body = pt(st["body"]["size"])
+    body, note = pt(st["body"]["size"]), pt(st["notes"]["size"])
+    shrink = st.get("fit") or {}  # opt-in: how far type may shrink before "does not fit" (shares of the house size)
     globals().update(
         STYLE=st, THEME={**THEME, **face.pop("theme"), **st.get("palette", {})}, MX=mx, CW=W - 2 * mx, **face,
         TITLE_PT=pt(st["title"]["size"]), TITLE_FLOOR=pt(st["title"]["size"]) - 4,
         SUB_PT=pt(st.get("subtitle", st["title"])["size"]), SUB_FLOOR=pt(st.get("subtitle", st["title"])["size"]) - 2,
-        BODY_PT=body, BODY_FLOOR=max(body - 2, 6), NOTE_PT=pt(st["notes"]["size"]),
-        NOTE_FLOOR=max(pt(st["notes"]["size"]) - 1.5, 5),
+        BODY_PT=body, NOTE_PT=note,
+        BODY_FLOOR=min(body, max(round(body * shrink["body"] * 2) / 2, 5)) if "body" in shrink else max(body - 2, 6),
+        NOTE_FLOOR=min(note, max(round(note * shrink["notes"] * 2) / 2, 5)) if "notes" in shrink else max(note - 1.5, 5),
         CELL_MY=round(max((st["body"]["row_pitch"] - LINE) * body * PT / 2, 0.003 * EMU_IN)))
     return saved
 
@@ -522,6 +524,8 @@ def _styled_notes(s, sl):
     notes.bottom; returns the content bottom."""
     nt = STYLE["notes"]
     floor = STYLE.get("content_bottom", nt["bottom"]) * s.h
+    if (STYLE.get("fit") or {}).get("frame") == "notes":  # opt-in: the body runs down to this page's own notes
+        floor = nt["bottom"] * s.h
     src, notes = _source_notes(sl)
     paras = (["Source: " + src] if src else []) + notes
     if not paras:
@@ -1128,7 +1132,7 @@ def _table_layout(cols, rows, w, h, my=None):
         if None in heads or any(None in r for r in body):
             continue  # a word wider than its column (bold highlight cells are measured regular in _natural)
         lines = [max(len(c) for c in r) for r in body]
-        if max(len(hh) for hh in heads) > 2 or (lines and max(lines) > 3):
+        if max(len(hh) for hh in heads) > ((STYLE or {}).get("fit") or {}).get("header_lines", 2) or (lines and max(lines) > 3):
             continue
         head_h = max(len(hh) for hh in heads) * lh + 2 * CELL_MY + 0.04 * EMU_IN
         pad = 2 * CELL_MY + 0.03 * EMU_IN if my is None else 2 * my + 0.01 * EMU_IN
@@ -1172,8 +1176,6 @@ def _table_panel(s, p, x, y, w, h, v2=False):
     right = x + w
     if tb.get("align") == "center":
         x += (w - sum(widths)) / 2
-    if STYLE:
-        my = round(max(min(row_hs) - pt * LINE * PT, 0) / 2)
     sst = tb.get("spanner") or {}  # profile: label colour and weight, rule colour, weight and dash (Citi dotted)
     s_c, s_b = sst.get("color", t["primary"]), sst.get("bold", True)
     for sp in spanners:  # spec v2: a bold label over a group of columns with a rule under it (Premium Paid, ...)
@@ -1201,6 +1203,9 @@ def _table_panel(s, p, x, y, w, h, v2=False):
             and any(_is_num(r["cells"][j]) and r["cells"][j].rstrip().endswith(")") for r in rows)}
     paren = 333 / 1000 * pt * PT                  # Arial ")" advance: positives hang so digits align
     for i, (r, cells, rh) in enumerate(zip(rows, body, row_hs)):
+        if STYLE:
+            # Wrapped lines already occupy row height, even when every label wraps.
+            my = round(max(rh - max(map(len, cells)) * pt * LINE * PT, 0) / 2)
         sub, hil = r.get("style") == "subtotal", r.get("style") == "highlight"
         last, ital = i == len(rows) - 1, r.get("_ratio", False)
         color = (tb.get("key_color") or t["text"]) if sub or hil else t["text"]
@@ -1208,7 +1213,7 @@ def _table_panel(s, p, x, y, w, h, v2=False):
         trs.append({"h": rh, **({"my": my} if my is not None else {}), "cells": [
             {"paras": [_p([_run(ln, pt, color, sub or hil, ital)], al(align[j]) if not (j and _is_num(c))
                           else "r", pt, IND if ital and not j else 0, mr(j, c)) for ln in cells[j]],
-             "fill": (tb["key_fill"] if "key_fill" in tb else t["tint"]) if hil else None,
+             "fill": (tb["key_fill"] if "key_fill" in tb else t["tint"]) if hil else tb.get("subtotal_fill") if sub else None,
              "top": (dark if sub and not (i and rows[i - 1].get("style") == "subtotal")
                      else hil_rule if hil else None),
              "bottom": last_rule if last else hil_rule if hil and hil_rule and hil_rule[0] else row_rule}
@@ -1394,6 +1399,25 @@ def _need(p, pt=BODY_PT):
 
 
 def _panel_rows(s, panels, top, bottom):
+    """Spec v2 panel rows (_panel_rows_at). With a profile `fit` (opt-in) the page is laid out at the largest single
+    body size at which every row fits, tried from the house size down: a low floor must not let one row claim its
+    height at the smallest type and squeeze the others."""
+    if not (STYLE or {}).get("fit") or BODY_PT == BODY_FLOOR:
+        return _panel_rows_at(s, panels, top, bottom)
+    err = None
+    for pt in [BODY_PT - k * 0.5 for k in range(int((BODY_PT - BODY_FLOOR) * 2) + 1)]:
+        t = s.trial()
+        try:
+            with _type_cap(pt, exact=True):
+                _panel_rows_at(t, panels, top, bottom)
+        except ValueError as e:
+            err = e
+            continue
+        return s.absorb(t)
+    raise err
+
+
+def _panel_rows_at(s, panels, top, bottom):
     """Spec v2: panels with the same `row` sit side by side (widths by content); rows stack top-down. Each row gets
     the least height it can be drawn in (found on a scratch slide), plus a share of what is left in proportion to
     that minimum."""
@@ -1607,6 +1631,50 @@ def _slide_xml(sl, deck, page, h, horizontal_bands=False, column_fallback=False,
     top = _header(s, sl)
     bottom = _notes(s, sl) - (0 if STYLE and STYLE["body"].get("justify") else 0.12 * EMU_IN)  # justify: fill to the notes
     side, below = (sl.get("side"), sl.get("below")) if v2 else (None, None)
+    frame = sl.get("frame") if v2 else None
+    if frame:  # opt-in (wave 4 P): the body is drawn in boxes measured on a real page, not from the heading down
+        bx, by, bw, bh = frame["body"]
+        top, bottom = max(by * s.h, top), (by + bh) * s.h   # never above the heading as drawn
+        if frame.get("boxes") and sl["layout"] == "tables" and not side:
+            _framed(s, sl["panels"], frame["boxes"], top)
+            _footer(s, deck, page)
+            return slide_xml(s)
+        with _area(bx * W, bw * W):
+            return _slide_body(s, sl, deck, page, top, bottom, side, below, horizontal_bands, column_fallback, v2)
+    return _slide_body(s, sl, deck, page, top, bottom, side, below, horizontal_bands, column_fallback, v2)
+
+
+def _framed(s, panels, boxes, top=0):
+    """Spec v2 `frame.boxes` [{"x", "y", "w", "h" (page fractions), "panels": [indices]}]: each box's panels are
+    arranged inside that box as panel rows; the page shares the smallest body size any box needed. A box that
+    cannot hold its panels raises ValueError (the caller splits the content; nothing is shrunk below the floor)."""
+    if sorted(i for b in boxes for i in b["panels"]) != list(range(len(panels))):
+        raise ValueError("frame boxes must hold every panel exactly once")
+
+    def draw(t):
+        used = []
+        for b in boxes:
+            if not b["panels"]:
+                continue
+            with _area(b["x"] * W, b["w"] * W):
+                _panel_rows(t, [dict(panels[i]) for i in b["panels"]], max(b["y"] * t.h, top), (b["y"] + b["h"]) * t.h)
+            used += _USED
+        return used
+
+    t = s.trial()
+    used = draw(t)
+    if used and min(used) < BODY_PT and max(used) > min(used):
+        try:
+            with _type_cap(min(used)):
+                t2 = s.trial()
+                draw(t2)
+            t = t2
+        except ValueError:
+            pass
+    s.absorb(t)
+
+
+def _slide_body(s, sl, deck, page, top, bottom, side, below, horizontal_bands, column_fallback, v2):
     chart_type = _type_cap(8) if sl["layout"] == "football_field" else contextlib.nullcontext()
     if below and sl["layout"] == "football_field":  # v2: panels in a band under the chart
         cut = top + (bottom - top) * below["height"]

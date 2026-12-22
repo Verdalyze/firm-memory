@@ -78,13 +78,13 @@ def _label(slide, label, value, x, y, w, h, size, minimum, color, align='l', bol
     ppt.text(slide, label, x*PT, y*PT, w*PT, h*PT, lines, pt, color, bold, align, 'ctr', title=label=='Title')
 
 
-def _company(slide, pictures, logos, row, x, y, w, h):
+def _company(slide, pictures, logos, row, x, y, w, h, *, max_height=23):
     if not logos or not row.get('asset_id'):
         _label(slide, 'Company', row['name'], x,y,w,h,11,7,'192F45','ctr',True)
-        return
+        return x+w
     data = marks.resolve(logos, row['asset_id'])
     width, height = struct.unpack('>II',data[16:24])
-    scale = min((w-6)/width, min(23,h-6)/height)
+    scale = min((w-6)/width, min(max_height,h-6)/height)
     dx, dy = width*scale, height*scale
     pos = ppt._xfrm((x+(w-dx)/2)*PT,(y+(h-dy)/2)*PT,dx*PT,dy*PT)
     pictures.append(data)
@@ -93,6 +93,7 @@ def _company(slide, pictures, logos, row, x, y, w, h):
               f'<p:blipFill><a:blip r:embed="rId{1+len(pictures)}"/><a:stretch><a:fillRect/>'
               f'</a:stretch></p:blipFill><p:spPr>{pos}<a:prstGeom prst="rect"><a:avLst/>'
               '</a:prstGeom></p:spPr></p:pic>')
+    return x+(w+dx)/2
 
 
 def _draw(fields, rows, others, title, note, logos, ink, size):

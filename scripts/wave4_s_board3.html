@@ -1,0 +1,63 @@
+<!DOCTYPE html><html><head><meta charset="utf-8"><title>Pages 3: would it go in the book?</title>
+<style>
+body{font:15px -apple-system,Helvetica,Arial,sans-serif;margin:0;background:#f4f4f2;color:#1a1a1a}
+header{position:sticky;top:0;background:#fff;border-bottom:1px solid #ddd;padding:10px 20px;display:flex;gap:20px;align-items:center;z-index:2;flex-wrap:wrap}
+header b{font-size:17px} .prog{color:#666}
+main{padding:12px 20px;display:grid;grid-template-columns:minmax(0,1fr) 300px;gap:18px;align-items:start}
+.page{background:#fff;border:1px solid #ddd;border-radius:6px;padding:8px;text-align:center}
+.page img{max-width:100%;max-height:calc(100vh - 110px);display:block;margin:0 auto;border:1px solid #e3e3e3}
+.side{position:sticky;top:64px;display:flex;flex-direction:column;gap:10px}
+button{font:inherit;padding:8px 12px;border:1px solid #bbb;border-radius:5px;background:#fff;cursor:pointer;text-align:left}
+button.on{background:#1a6fd1;color:#fff;border-color:#1a6fd1}
+.verdict button{display:block;width:100%;margin-bottom:6px;font-size:16px}
+.verdict button.no.on{background:#b3261e;border-color:#b3261e}
+.verdict button.fix.on{background:#b07b00;border-color:#b07b00}
+.reasons{display:flex;flex-wrap:wrap;gap:5px}
+.reasons button{padding:4px 8px;font-size:13px}
+textarea.note{font:inherit;width:100%;box-sizing:border-box;height:70px;padding:6px;border:1px solid #bbb;border-radius:5px}
+.nav{display:flex;gap:8px}
+.help{color:#666;font-size:13px}
+textarea#out{width:100%;box-sizing:border-box;height:110px;font:12px monospace}
+</style></head><body>
+<header><b>Would this page go in the book as-is?</b><span class="prog" id="prog"></span>
+<span class="help">Keys: Y = as-is · F = with small fixes · N = no · Enter or → next · ← back</span></header>
+<main>
+<div class="page"><img id="img" alt="page"></div>
+<div class="side">
+<div class="verdict">
+<button id="vyes">Y · Yes, as-is</button>
+<button id="vfix" class="fix">F · Yes, with small fixes</button>
+<button id="vno" class="no">N · No</button>
+</div>
+<div class="help">Main reason (optional, for fixes or no):</div>
+<div class="reasons" id="reasons"></div>
+<textarea class="note" id="note" placeholder="Optional: what you would change, in a few words"></textarea>
+<div class="nav"><button id="prev">← Back</button><button id="next">Next →</button></div>
+<button id="exp">Export answers</button>
+<p class="help">One page at a time. Judge it as a page in a bank's board book; the figures come from public filings, so there is no need to check the arithmetic. Answers save in this browser automatically. When done (or any time), click Export and paste the text back to Claude.</p>
+<textarea id="out" style="display:none" readonly></textarea>
+</div>
+</main>
+<script>
+const Q=__Q__;const R=__R__;const K='fm-board3-v1';
+let st=JSON.parse(localStorage.getItem(K)||'{}');let i=Math.min(+(st._i||0),Q.length-1);
+const $=id=>document.getElementById(id);
+R.forEach((r,k)=>{const b=document.createElement('button');b.textContent=r;b.dataset.r=r;b.onclick=()=>{const a=cur();a.reason=a.reason===r?undefined:r;save();show()};$('reasons').appendChild(b)});
+function save(){st._i=i;localStorage.setItem(K,JSON.stringify(st))}
+function cur(){return st[Q[i].q]||(st[Q[i].q]={})}
+function show(){const q=Q[i],a=cur();$('img').src='img/'+q.img+'.png';
+['yes','fix','no'].forEach(v=>$('v'+v).classList.toggle('on',a.v===v));
+document.querySelectorAll('#reasons button').forEach(b=>b.classList.toggle('on',a.reason===b.dataset.r));
+$('note').value=a.note||'';
+const done=Q.filter(x=>st[x.q]&&st[x.q].v).length;$('prog').textContent=`Page ${i+1} of ${Q.length} · ${done} answered`;save()}
+function go(d){const j=i+d;if(j>=0&&j<Q.length){i=j;show();window.scrollTo(0,0)}}
+function pick(v){cur().v=v;save();show();if(v==='yes')setTimeout(()=>go(1),250)}
+$('vyes').onclick=()=>pick('yes');$('vfix').onclick=()=>pick('fix');$('vno').onclick=()=>pick('no');
+$('note').oninput=e=>{cur().note=e.target.value;save()};
+$('prev').onclick=()=>go(-1);$('next').onclick=()=>go(1);
+$('exp').onclick=()=>{const o=Q.map(x=>Object.assign({q:x.q},st[x.q]||{}));$('out').style.display='block';$('out').value=JSON.stringify(o);$('out').select();try{navigator.clipboard.writeText($('out').value)}catch(e){}};
+document.onkeydown=e=>{if(e.target.tagName==='TEXTAREA')return;const k=e.key.toLowerCase();
+if(k==='y')pick('yes');else if(k==='f')pick('fix');else if(k==='n')pick('no');
+else if(e.key==='ArrowRight'||e.key==='Enter')go(1);else if(e.key==='ArrowLeft')go(-1)};
+show();
+</script></body></html>
