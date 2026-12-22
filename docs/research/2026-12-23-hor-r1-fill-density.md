@@ -21,7 +21,7 @@ The fill rescues frames and adds variety, but it does not bring short pages to r
 | 2. At least 5 of the 8 centring-rescue frames get a valid page with no empty band under the title | 6 of 8 get a valid, non-framed page. By eye, 4 are clean. The other 2 keep visible mid-page bands. | **FAIL (4/8)** |
 | 3. No added item is redundant filler | 0 repeats and 0 restatements of the page (enforced by the check). But by my reading, about 58 of 421 items (14%) are generic disclaimer or "professional judgment" boilerplate, and 7 assumption boxes have a single trivial row. | **partly** |
 | 4. 0 unmatched numbers | 0 foreign tokens on 152 fill-arm pages; 0 fill numbers missing from the facts | PASS |
-| 5. Golden test green; full suite passes | golden test green; full suite 1286 passed, 6 skipped (after merging research/benchmark-validity fc90a30) | PASS |
+| 5. Golden test green; full suite passes | golden test green; full suite 1286 passed, 6 skipped (after merging research/benchmark-validity at 30ed350) | PASS |
 | 6. Policy frame counts no worse than AG best (214 / 164 / 129) | **169 / 192 / 135**: 45 frames gained, 0 lost | PASS |
 
 **The drift control matches AG exactly.** Today's re-run of AG best gives 214 / 164 / 129, AG's recorded numbers.
