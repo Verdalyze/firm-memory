@@ -259,3 +259,14 @@ def test_process_brief_keeps_bidder_identity_and_conditions(tmp_path):
         assert "bidder columns" not in brief
     enhance = _call(tools, "work_brief", topic="process", stage="design", mode="enhance")
     assert "bidder columns" in enhance and "stable cohort" in enhance
+
+
+@pytest.mark.parametrize("topic", ["operations", "pricing", "process"])
+def test_independent_exhibit_focus(tmp_path, topic):
+    tools = serve.tools_for(tmp_path, None)
+    design = _call(tools, "work_brief", topic=topic, stage="design", mode="independent")
+    review = _call(tools, "work_brief", topic=topic, stage="review", mode="independent")
+    assert "one primary exhibit" in design and "exact lookup" in design
+    assert "align" in design and "additional panel" in design
+    assert "missing cases" in review and "Hide each panel" in review
+    assert "one primary exhibit" not in _call(tools, "work_brief", topic=topic, stage="design", mode="house")

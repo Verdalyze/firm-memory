@@ -428,3 +428,28 @@ def test_panels_on_one_page_share_one_body_size(tmp_path):
     size = lambda name: {int(v) for v in re.findall(r'sz="(\d+)"', re.search(
         rf'name="Table: {name}".*?</p:graphicFrame>', xml, re.S).group(0))}
     assert size("Dense") == size("Light") and max(size("Dense")) < 900   # the dense table shrank; the light one follows
+
+
+@pytest.mark.parametrize("role,changed,other", [
+    ("header", "Grid header: Growth", "Grid band: WACC"),
+    ("band", "Grid band: WACC", "Grid header: Growth"),
+])
+def test_grid_label_colours_are_independent(tmp_path, role, changed, other):
+    from xml.etree import ElementTree
+
+    grid = {"title": "g", "kind": "grid", "row_header": "WACC", "col_header": "Growth",
+            "columns": ["1%", "2%"], "rows": [{"label": f"{w}%", "cells": ["1", "2"]} for w in (9, 10, 11)], "row": 1}
+
+    def shapes(label, settings):
+        output = tmp_path / f"{label}.pptx"
+        render(_tables(grid), output, style={**STYLE, "grid": settings})
+        root = ElementTree.fromstring(_slide(output, 1))
+        return {s.find(".//{*}cNvPr").get("name"): s for s in root.findall(".//{*}sp")}
+
+    original = shapes("before", {})
+    revised = shapes("after", {role: {"fill": "E2E6F2", "text": "1E2746"}})
+    assert [c.get("val") for c in revised[changed].iterfind(".//{*}srgbClr")] == ["E2E6F2", "1E2746"]
+    assert ElementTree.tostring(original[other]) == ElementTree.tostring(revised[other])
+    for bad in ({"fill": "ABCDEF"}, {"fill": "invalid", "text": "112233"}):
+        with pytest.raises(ValueError, match="grid"):
+            shapes("bad", {role: bad})
