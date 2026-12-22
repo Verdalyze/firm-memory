@@ -149,12 +149,9 @@ def _draw(a):
     cand = aa._cands(job)[ci]
     d = OUT / "eye"
     res = {}
-    for tag, (s_, sty) in (("before", (cand, st)), ("after", None)):
-        if tag == "after":
-            b = cp.distribute(cand, st, z)
-            s_, sty, opts = b["slide"], b["style"], b["m"]["opts"]
-        else:
-            opts = cp.measure(cand, st, z)["opts"]
+    b = cp.distribute(cand, st, z)
+    for tag, s_, sty, opts in (("before", cand, st, cp.measure(cand, st, z)["opts"]),
+                               ("after", b["slide"], b["style"], b["m"]["opts"])):
         pptx = d / f"{name}-{tag}.pptx"
         rp.render({"spec": 2, "deck": y.DECK, "slides": [s_]}, pptx, z, style=sty, **opts)
         res[tag] = str(rp.to_png(pptx, d, width=1200)[0])
