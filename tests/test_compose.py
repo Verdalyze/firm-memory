@@ -260,3 +260,23 @@ def test_strict_y1_is_opt_in_and_counts_text_inside_a_table(monkeypatch):
     total, why = cp.score(m, "morgan-stanley", **dict(cp.RELAXED, tables=True))
     assert total is None and why.startswith("collision: table")
     assert cp.CALIBRATIONS["strict"] is cp.STRICT and cp.STRICT_Y1["tables"]
+
+
+def _two_blocks(gap_top, gap_bottom, last_bottom, floor, H=1200):
+    """A measured page with two tables: rows 0..gap_top and gap_bottom..last_bottom, notes at `floor`."""
+    t = lambda name, y, h: ("graphicFrame", f"Table: {name}", 0, y, 1000, h, [9.0])
+    return {"W": 1000, "H": H, "xml": "", "floor": floor,
+            "body": [t("A", 0, gap_top), t("B", gap_bottom, last_bottom - gap_bottom)]}
+
+
+def test_band_positions_tell_a_gap_between_exhibits_from_space_above_the_notes(monkeypatch):
+    monkeypatch.setattr(cp.collide, "collisions", lambda xml, tables=False: [])
+    mid = cp.rule_values(_two_blocks(300, 600, 1000, 1100))
+    assert [b[0] for b in mid["bands"]] == ["mid"] and 0.24 < mid["bands"][0][2] < 0.31
+    tail = cp.rule_values(_two_blocks(300, 330, 650, 1100))
+    assert [b[0] for b in tail["bands"]] == ["tail"] and tail["bands"][0][2] > 0.3
+    # gap: a mid band over max_mid fails; the same height above the notes passes; STRICT fails both
+    assert cp.score(_two_blocks(300, 600, 1000, 1100), **cp.GAP)[1].startswith("orphan band (mid)")
+    assert cp.score(_two_blocks(300, 330, 830, 1100), **cp.GAP)[0] is not None
+    assert cp.score(_two_blocks(300, 330, 830, 1100), **cp.STRICT)[0] is None
+    assert cp.CALIBRATIONS["gap"] is cp.GAP

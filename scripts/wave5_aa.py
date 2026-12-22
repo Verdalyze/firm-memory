@@ -147,5 +147,142 @@ def bands(only=None):
                 print(n, flush=True)
 
 
+
+# --- the registered rule G (docs/research/protocols/AA-gap-position.md) -----------------------------------------------
+def exhibit_below(b):
+    return b["below_ink"] >= 0.09 and (b["below_rule"] >= 0.40 or b["below_tall"] >= 0.05)
+
+
+def pix_bands(f):
+    """[(position, height)] with mid bands that have no exhibit below re-labelled tail; lead bands dropped."""
+    out = []
+    for b in f["bands"]:
+        pos = b["pos"]
+        if pos == "mid" and not exhibit_below(b):
+            pos = "tail"
+        if pos != "lead":
+            out.append((pos, b["h"]))
+    return out
+
+
+def g_fires(bands_, max_mid, max_tail):
+    return [f"{p} {h:.3f}" for p, h in bands_ if h > (max_mid if p == "mid" else max_tail)]
+
+
+def _rows():
+    return [r for r in map(json.loads, (OUT / "bands.jsonl").read_text().splitlines()) if r["f"]]
+
+
+def fit():
+    rows = _rows()
+    cal = [pix_bands(r["f"]) for r in rows if r["set"] == "real" and r["half"] == "cal"]
+    def smallest(pos, lo):
+        t = lo
+        while sum(any(p == pos and h > t for p, h in bs) for bs in cal) / len(cal) > 0.025:
+            t = round(t + 0.01, 2)
+        return t
+    lim = {"max_mid": smallest("mid", 0.10), "max_tail": smallest("tail", 0.15)}
+    lim["shape_max_mid"] = max(0.10, round(lim["max_mid"] - 0.03, 2))
+    lim["shape_max_tail"] = max(0.10, round(lim["max_tail"] - 0.03, 2))
+    lim["n_cal"] = len(cal)
+    lim["cal_mid_rate"] = sum(any(p == "mid" and h > lim["max_mid"] for p, h in bs) for bs in cal) / len(cal)
+    lim["cal_tail_rate"] = sum(any(p == "tail" and h > lim["max_tail"] for p, h in bs) for bs in cal) / len(cal)
+    print(json.dumps(lim, indent=1))
+    (OUT / "fit.json").write_text(json.dumps(lim, indent=1))
+
+
+def _shape_bands(pptx):
+    from firm_memory import compose as cp
+    return cp.rule_values(cp.read(pptx))["bands"]
+
+
+def test():
+    lim = json.loads((OUT / "fit.json").read_text())
+    rows = _rows()
+    out = {"limits": lim}
+    hold = [r for r in rows if r["set"] == "real" and r["half"] == "hold"]
+    fires = [r for r in hold if g_fires(pix_bands(r["f"]), lim["max_mid"], lim["max_tail"])]
+    by = {}
+    for r in hold:
+        b = by.setdefault(r["accession"], [0, 0])
+        b[0] += 1
+        b[1] += r in fires
+    out["T1 holdout"] = {"n": len(hold), "fires": len(fires), "rate": round(len(fires) / len(hold), 4),
+                         "mid": sum(any(p == "mid" and h > lim["max_mid"] for p, h in pix_bands(r["f"])) for r in hold),
+                         "tail": sum(any(p == "tail" and h > lim["max_tail"] for p, h in pix_bands(r["f"])) for r in hold),
+                         "by filing": by, "pages": [r["key"] for r in fires]}
+    calr = [r for r in rows if r["set"] == "real" and r["half"] == "cal"]
+    out["cal fires"] = sum(bool(g_fires(pix_bands(r["f"]), lim["max_mid"], lim["max_tail"])) for r in calr)
+    # STRICT's band rule on the same held-out pages, for reference (Y: 61/257)
+    out["holdout strict band"] = sum(max([b["h"] for b in r["f"]["bands"]] or [0]) > 0.15 for r in hold)
+    mine = {}
+    for r in rows:
+        if r["set"] in ("y-admit", "s"):
+            key = r["key"]
+            if r["set"] == "y-admit":
+                pptx = Path(r["path"]).with_name(Path(r["path"]).stem.rsplit("-", 1)[0] + ".pptx")
+            else:
+                pptx = S / "png" / (key[2:] + ".pptx")
+            sb = _shape_bands(pptx)
+            mine[key] = {"fine": r.get("fine"), "defect": r.get("defect"),
+                         "pixel": g_fires(pix_bands(r["f"]), lim["max_mid"], lim["max_tail"]),
+                         "shape": g_fires([(p, h) for p, _, h in sb if p != "lead"], lim["shape_max_mid"],
+                                          lim["shape_max_tail"]),
+                         "shape bands": [[p, round(t, 3), round(h, 3)] for p, t, h in sb]}
+    bad = {k: v for k, v in mine.items() if k.startswith("Y:") and not v["fine"]}
+    fine = {k: v for k, v in mine.items() if k.startswith("Y:") and v["fine"]}
+    out["T2 bad admits caught (shape)"] = f"{sum(bool(v['shape']) for v in bad.values())}/{len(bad)}"
+    out["T2 bad admits caught (pixel)"] = f"{sum(bool(v['pixel']) for v in bad.values())}/{len(bad)}"
+    out["fine admits flagged (shape)"] = f"{sum(bool(v['shape']) for v in fine.values())}/{len(fine)}"
+    band = {k: v for k, v in mine.items() if k.startswith("S:") and v["defect"] == "band"}
+    out["T3 seeded band caught (shape)"] = f"{sum(bool(v['shape']) for v in band.values())}/{len(band)}"
+    out["seeded sparse caught (shape)"] = sum(bool(v["shape"]) for k, v in mine.items() if v["defect"] == "sparse")
+    out["S clean flagged (shape)"] = sum(bool(v["shape"]) for k, v in mine.items() if v["defect"] == "clean")
+    out["S other seeds flagged (shape)"] = {k: v["shape"] for k, v in mine.items()
+                                            if k.startswith("S:") and v["defect"] not in ("band", "sparse", "clean")
+                                            and v["shape"]}
+    out["T1 pass"] = out["T1 holdout"]["rate"] <= 0.05
+    out["T2 pass"] = sum(bool(v["shape"]) for v in bad.values()) >= 8
+    out["T3 pass"] = sum(bool(v["shape"]) for v in band.values()) == 3
+    out["pages"] = mine
+    (OUT / "test.json").write_text(json.dumps(out, indent=1))
+    print(json.dumps({k: v for k, v in out.items() if k != "pages"} | {"T1 holdout": {
+        k: v for k, v in out["T1 holdout"].items() if k != "pages"}}, indent=1))
+    for k, v in mine.items():
+        print(k, v["fine"], v["defect"], "pix", v["pixel"], "shape", v["shape"], v["shape bands"])
+
+
+# --- the sweep (wave 3 K's 478 frames, Y's driver) with band positions --------------------------------------------------
+def _sweep_one(job):
+    import wave4_y_validator as y
+    from firm_memory import compose as cp
+    sid, fam, i, st, z, sl = job
+    bank = st if isinstance(st, str) else None
+    splits = cp.BANKS.get(bank, cp.BANKS[None])["splits"]
+    seen, cands = set(), []
+    for fi, (form, base) in enumerate([("as written", sl)] + cp.redrawn(sl)):
+        for ci, (fam_, cand) in enumerate(cp.candidates(base, tuple(splits))):
+            key = repr(cand)
+            if key in seen:
+                continue
+            seen.add(key)
+            m = cp.measure(cand, st, z)
+            v = y.values(m, cand)
+            bands_ = [] if v.get("fit") else [[p, round(t, 4), round(h, 4)] for p, t, h in cp.rule_values(m)["bands"]]
+            cands.append({"form": form, "fi": fi, "ci": ci, "fam": fam_, **v, "bands": bands_})
+    return {"frame": y._fid(job), "content": sid, "family": fam, "i": i, "size": list(z), "cands": cands}
+
+
+def sweep():
+    import wave4_y_validator as y
+    jobs = y._frames()
+    print(len(jobs), "frames", flush=True)
+    with multiprocessing.Pool(8) as pool, open(OUT / "sweep.jsonl", "w") as f:
+        for n, r in enumerate(pool.imap_unordered(_sweep_one, jobs), 1):
+            f.write(json.dumps(r) + "\n")
+            f.flush()
+            print(n, r["frame"], len(r["cands"]), flush=True)
+
+
 if __name__ == "__main__":
-    {"bands": bands}[sys.argv[1]](*sys.argv[2:])
+    {"bands": bands, "fit": fit, "test": test, "sweep": sweep}[sys.argv[1]](*sys.argv[2:])
