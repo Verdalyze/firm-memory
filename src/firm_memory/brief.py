@@ -63,6 +63,8 @@ def instructions(args, rules, failed):
         approved = rules({})
         if approved == failed:
             return failed
+        parts.append("Keep an extra comparison, calculation basis or breakpoint only if removing it would hide "
+                     "information needed to make or verify the decision. Link it directly to the affected figure.")
         parts.append(approved)
         if args.get("mode") == "enhance":
             parts.append("Optional visual if consistent with house rules. " + visual)

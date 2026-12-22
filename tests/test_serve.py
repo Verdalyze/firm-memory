@@ -234,3 +234,17 @@ def test_independent_work_brief_needs_no_visual_or_exemplar(tmp_path):
     assert "topic titles" in _call(tools, "work_brief", topic="process", stage="design", mode="independent")
     (tmp_path / "exports/2/standard.md").write_text("tampered")
     assert _call(tools, "work_brief", topic="process", stage="review", mode="independent") == serve.FAILED
+
+
+@pytest.mark.parametrize("mode", ["house", "enhance", "independent"])
+def test_brief_requires_a_decision_reason_for_extra_detail(tmp_path, mode):
+    tools = serve.tools_for(tmp_path, None)
+    for stage in ("evidence", "analysis", "design", "review"):
+        brief = _call(tools, "work_brief", topic="operations", stage=stage, mode=mode)
+        if stage in ("design", "review"):
+            assert "comparison, calculation basis or breakpoint" in brief
+            assert "only if removing it" in brief
+            assert "make or verify the decision" in brief
+            assert "Link it directly to the affected figure" in brief
+        else:
+            assert "only if removing it" not in brief
