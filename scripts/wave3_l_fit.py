@@ -31,11 +31,13 @@ TASKS = {
     "EV-PREM": "0001140361-25-040576-ny20057455x1_exc10img35",
     "MQ-SUM": "0001193125-25-310152-g63318page104", "MQ-PREC": "0001193125-25-310152-g63318page107",
     "KR-PREC2": "0001213900-25-115118-exc-2_019", "KR-COMPS2": "0001213900-25-115118-exc-2_020",
+    "KR-SUM": "0001213900-25-102147-ex99c1_012",  # added after the GuideCap filing gave fewer than 3 reference pages
     # wave 2 G's three tasks with no survivor, re-run
     "KR-PREC": g.TASKS["KR-PREC"], "EV-COMPS": g.TASKS["EV-COMPS"], "CV-PREC": g.TASKS["CV-PREC"],
 }
 RERUN = {"KR-PREC", "EV-COMPS", "CV-PREC"}
 _lock, _calls = threading.Lock(), [0]
+REPROBE = "--reprobe" in sys.argv
 
 
 def ask(prompt):
@@ -71,7 +73,9 @@ def run(key):
     floor, scale = g.floor_and_scale(t["bank"])
     proxy = (g.CORPUS / "edgar" / t["accession"] / "proxy.txt").read_text()
     old = out / "result.json"
-    reuse = json.loads((out / "spec.json").read_text()) if old.exists() and json.loads(old.read_text())["valid"] else None
+    prev = json.loads(old.read_text()) if old.exists() else {}
+    # a valid spec is reused; with --reprobe an invalid one is re-checked by the current probe, with no call
+    reuse = json.loads((out / "spec.json").read_text()) if prev.get("valid") or (prev and REPROBE) else None
     asked = []
     res = house.variants(t, refs, K, lambda p: asked.append(1) or ask(p), out=out, pack=g.PACK, proxy_text=proxy,
                          floor=floor, scale=scale, score_refs=score_refs, forbid=g.FORBID, spec=reuse, fit=True)
@@ -79,11 +83,12 @@ def run(key):
     shutil.copy(real, out / "real.jpg")
     rm = measure(real)
     facts = sm.v2_facts(t, proxy)
-    prev = json.loads(old.read_text()) if old.exists() else {}
+    attempts = (prev.get("attempts") or []) + ([res["problems"]] if REPROBE and not prev.get("valid") else []) \
+        if reuse else res["attempts"]
     row = {"key": key, "bank": t["bank"], "slide_type": t["slide_type"], "target": t["slide"], "refs": refs,
            "calls": len(asked) + prev.get("calls", 0) * bool(reuse), "valid": not res["problems"],
-           "attempts": prev.get("attempts") if reuse else res["attempts"],
-           "attempt_kinds": [sorted({kind(p) for p in a}) for a in (prev.get("attempts") if reuse else res["attempts"])],
+           "attempts": attempts, "attempt_kinds": [sorted({kind(p) for p in a}) for a in attempts],
+           "reprobed": bool(reuse) and not prev.get("valid") or prev.get("reprobed", False),
            "problems": res["problems"][:10], "pool": res["pool"], "rejected": res["rejected"],
            "budget": ft.budget(res["profile"], house.size_of(refs[0])),
            "render_errors": res.get("render_errors", []), "template": res.get("template"),
@@ -154,7 +159,7 @@ if __name__ == "__main__":
             except Exception as e:  # one task's failure must not stop the batch
                 print(key, "failed:", repr(e)[:300], file=sys.stderr, flush=True)
         with ThreadPoolExecutor(4) as ex:
-            list(ex.map(safe, sys.argv[2:] or TASKS))
+            list(ex.map(safe, [a for a in sys.argv[2:] if not a.startswith("--")] or TASKS))
         print("calls so far:", _calls[0])
     elif sys.argv[1] == "baseline":
         baseline()

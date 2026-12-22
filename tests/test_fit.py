@@ -140,3 +140,33 @@ def test_house_default_path_is_unchanged(tmp_path):
     house.variants(TASK, _refs(tmp_path), 1, lambda p: prompts.append(p) or json.dumps(SPEC), out=tmp_path / "o",
                    render_png=False)
     assert "Hard limits" not in prompts[0]
+
+
+def test_explain_turns_a_render_error_into_lines_per_row():
+    b = fit.budget(CV, SIZE)
+    s = _slide(dict(_table(14), row=1), dict(_table(9, title="Implied value"), row=2))
+    msg = fit.explain(s, b, "the renderer cannot draw this spec: panel rows do not fit the slide; shorten that text")
+    assert "row 1: 16, row 2: 11" in msg and f"holds {b['rows'] + 2}" in msg and f"remove about {27 - b['rows'] - 2} rows" in msg
+
+
+def test_trial_keeps_the_models_own_arrangement_when_it_passes(monkeypatch):
+    b = fit.budget(CV, SIZE)
+    monkeypatch.setattr(fit.cp, "compose", lambda *a, **k: {"picked": [], "pool": 0, "rejected": {"fit": 3}})
+    notes = ["(1) " + "word " * (b["notes_chars"] // 10)]
+    picked, probs = fit.trial(_slide(_table(b["rows"]), footnotes=notes), CV, SIZE, b)
+    assert probs == [] and picked["picked"][0]["family"] == "own"
+
+
+def test_thin_accepts_the_combined_page_it_asks_for():
+    s = _slide(_table(2), {"kind": "labelled", "title": "Peers", "rows": [{"cells": ["Peer A", "8.0x"]}]})
+    assert fit.thin(s, "trading comps") == []
+
+
+def test_bank_names_match_whole_words_only(tmp_path):
+    spec = json.loads(json.dumps(SPEC))
+    spec["slides"][0]["footnotes"] = ["(1) Includes subsequent purchases."]
+    res = house.variants(TASK, _refs(tmp_path), 1, None, out=tmp_path / "o", spec=spec, forbid=["UBS"], render_png=False)
+    assert not any("UBS" in p for p in res["problems"])
+    spec["slides"][0]["footnotes"] = ["(1) Per UBS research."]
+    res = house.variants(TASK, _refs(tmp_path), 1, None, out=tmp_path / "p", spec=spec, forbid=["UBS"], render_png=False)
+    assert any("UBS" in p for p in res["problems"])

@@ -69,7 +69,8 @@ def variants(task, refs, k, ask, *, out, pack=None, proxy_text=None, floor=None,
 
     def probe(spec):
         probs = [f"do not name {n} anywhere on the slide; it is prepared by {FIRM}: {t!r}"
-                 for t in sm._strings(spec.get("slides", [])) for n in forbid if n.lower() in t.lower()]
+                 for t in sm._strings(spec.get("slides", [])) for n in forbid
+                 if re.search(rf"(?<!\w){re.escape(n)}(?!\w)", t, re.I)]  # "UBS" is not in "subsequent"
         if not spec.get("slides"):
             return ["Provide a slide in the slides list."]
         if not profile.get("subtitle") and any(str(sl.get("subtitle") or "").strip() for sl in spec["slides"]):
@@ -104,7 +105,8 @@ def variants(task, refs, k, ask, *, out, pack=None, proxy_text=None, floor=None,
             probs = (ft.over(sl, b) + ft.thin(sl, task.get("slide_type", "")) + sm.role_warnings(spec, facts)
                      + ft.date_warnings(spec, facts))
             # the measured limits say more than the renderer's error, so that error is left out when they fire
-            probs += [p for p in plain(spec) if not (probs and p.startswith("the renderer cannot draw"))]
+            probs += [p if not p.startswith("the renderer cannot draw") else ft.explain(sl, b, p)
+                      for p in plain(spec) if not (probs and p.startswith("the renderer cannot draw"))]
             if probs:
                 return probs
             picked, probs = ft.trial(sl, profile, size, b, k=k)

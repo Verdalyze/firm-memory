@@ -113,14 +113,32 @@ def over(slide, b) -> list[str]:
     return out
 
 
-def _stacked_lines(slide):
-    """Lines the panels need stacked as written: per row, the tallest panel plus its title and header."""
+def _by_row(slide):
+    """Lines each row of panels needs as written: the tallest panel in the row plus its title and header."""
     by_row = {}
     for p in slide.get("panels") or []:
         need = _table_rows(p) + (2 if p.get("kind") in ("table", "grid") else 1)
         r = p.get("row", 1)
         by_row[r] = max(by_row.get(r, 0), need)
-    return sum(by_row.values())
+    return dict(sorted(by_row.items()))
+
+
+def _stacked_lines(slide):
+    return sum(_by_row(slide).values())
+
+
+def explain(slide, b, err):
+    """A renderer error made precise: the lines each row of panels needs against what the page holds."""
+    if slide.get("layout") != "tables":
+        return err
+    rows, cap = _by_row(slide), b["rows"] + 2
+    need = sum(rows.values())
+    each = ", ".join(f"row {r}: {n}" for r, n in rows.items())
+    tail = (f"remove about {need - cap} rows (drop or merge rows) or put a small panel beside another" if need > cap
+            else "the lines fit, so a row of panels is too wide: put the widest table alone in its row, drop columns "
+                 "or shorten long cells")
+    return (f"{err.split(';')[0]}; measured: the panels need {need} lines stacked as written ({each}, panel title and "
+            f"header included) and this page holds {cap}: {tail}")
 
 
 def trial(slide, profile, size, b, k=3):
@@ -128,14 +146,16 @@ def trial(slide, profile, size, b, k=3):
     picked = cp.compose(slide, style=profile, size=size, k=k)
     if picked["picked"]:
         return picked, []
-    rej = ", ".join(f"{k}: {v}" for k, v in sorted(picked["rejected"].items(), key=lambda kv: -kv[1]))
-    probs = [f"trial layout: none of the arrangements of this content passes the house's layout rules ({rej})"]
     m = cp.measure(slide, profile, size)
     total, why = cp.score(m, None, 7.0, slide, **cp.STRICT)
+    if total is not None:  # compose's rearrangements fail but the model's own passes the same hard rules: keep it
+        own = {"slide": slide, "family": "own", "score": round(total, 4), "terms": why,
+               "desc": cp.descriptor("own", m), "opts": m["opts"]}
+        return dict(picked, picked=[own], pool=1), []
+    rej = ", ".join(f"{k}: {v}" for k, v in sorted(picked["rejected"].items(), key=lambda kv: -kv[1]))
+    probs = [f"trial layout: none of the arrangements of this content passes the house's layout rules ({rej})"]
     lines = _stacked_lines(slide)
     cap = b["rows"] + 2
-    if total is not None:
-        return picked, probs
     if why.startswith("does not fit"):
         msg = f"your arrangement does not fit: {why[len('does not fit: '):]}"
         if slide.get("layout") == "tables":
@@ -202,7 +222,7 @@ def thin(slide, slide_type) -> list[str]:
     if not _PEER_TYPES.search(slide_type or "") or slide.get("layout") != "tables":
         return []
     tables = [p for p in slide.get("panels") or [] if p.get("kind") == "table"]
-    if not tables:
+    if not tables or any(p.get("kind") == "labelled" for p in slide.get("panels") or []):  # the combined page
         return []
     main = max(tables, key=_table_rows)
     na = lambda r: sum(bool(sm._NA.match(str(c))) for c in (r.get("cells") or [])[1:]) * 2 > len(r.get("cells") or [])
