@@ -11,10 +11,17 @@ INDEPENDENT = {
     "design": "Use the approved rules for style. Derive the exhibit from the decision and the available evidence. "
               "Consider two ways to show the comparison. Choose the one that makes the decisive relationship "
               "easiest to verify. Specify the title, units, labels, assumptions and sources. "
+              "Build one primary exhibit around that comparison and an exact lookup. First identify the "
+              "supported cases, benchmarks and exceptions the reader needs. For each additional panel, "
+              "state what it reveals and align shared entities, periods or scenarios. Use common scales "
+              "for like quantities. Move independent questions to separate pages when possible. "
               "Do not import a prior deal's facts or require an example page.",
     "review": "Rebuild the conclusion from the current evidence. Test the strongest competing explanation and "
               "check that the reader can trace each assumption to its effect. Inspect the rendered exhibit for "
-              "misleading scales, overlap, repeated layouts and deviations from approved rules.",
+              "misleading scales, overlap, repeated layouts and deviations from approved rules. "
+              "Check for missing cases and benchmarks against the evidence. Hide each panel in turn. "
+              "If the comparison and exact lookup remain equally clear, merge or remove redundant material. "
+              "Preserve necessary definitions, exceptions and source notes.",
 }
 
 # A question, a guard against a misleading conclusion, and an optional layout.
