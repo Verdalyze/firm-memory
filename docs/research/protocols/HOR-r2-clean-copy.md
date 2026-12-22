@@ -157,3 +157,17 @@ These sit in `firm-memory-hor/r2-clean-copy/`:
 - contact sheets `sheet-proxy-*.png` and `sheet-sample-*.png` (before | after | real);
 - `manifest.json` as `[{page, ours_png, real_png}]` for round-3 scoring with the graded scorer. Real pages are as in
   r1's `proxy-index.json`.
+
+## Results (appended 22 December 2026; the rules above are unchanged)
+
+Full write-up: [../2026-12-23-hor-r2-clean-copy.md](../2026-12-23-hor-r2-clean-copy.md). 11 model calls, $0.33.
+
+| criterion | result | |
+|---|---|---|
+| 1 | 708 → 5 primary tells (−99.3%); 273 / 275 pages cleared | PASS |
+| 2 | 0 foreign tokens on 687 after pages; 0 fill numbers outside the facts; `check_fill` clean | PASS |
+| 3 | clean policy 175 / 189 / 135 (vs 169 / 192 / 135); cbest 219 / 158 / 129 (vs 214 / 164 / 129) | **FAIL** |
+| 4 | 1 page with a visible gap from a removal (2 counting a borderline page); 3 read emptier | PASS |
+| 5 | golden test and full suite green | PASS |
+
+**Not supported as registered:** criterion 3 fails.
