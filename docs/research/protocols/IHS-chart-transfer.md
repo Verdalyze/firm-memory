@@ -1,0 +1,5 @@
+# Operating charts | Reference fidelity and financial meaning
+
+Exploratory open-reference trial. Use the complete Project Mango book dated 16 February 2026 in the IHS Towers archive, image 4 (printed page 3). Check management data against image 7. The earlier native renderer supports valuation tables and football fields. Its defaults remain unchanged.
+
+Extract the chart values from the filed text and match the series to the page manually. Preserve the source headline, legend, size relationship, note scope and page dimensions. Compare a first-pass editable chart layout with one using the source chart spacing. The baseline is the first run of this new renderer, with the same financial content. It is not a blind generation score. Score bar position, baseline, width, height and number of detected bars independently. Check the rate panels, amount precision, text legibility, anchors and embedded workbooks separately. No inferred precision. Reject wrong order, stale embedded values and changed denominators. Try a shorter forecast from the same evidence without touching coordinates. Keep case exports local.
