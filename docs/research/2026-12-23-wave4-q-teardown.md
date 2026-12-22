@@ -17,10 +17,10 @@ judge call. Fixes frozen at commit `f6b0143`, before the 8 test pages had an aft
    notes. Ours kept the house row pitch and left the rest empty (JPM comps: empty band 0.39 of the page; Centerview
    comps 0.38). The renderer already had the knob (`body.justify`); only 3 of the 4 hand profiles set it and no
    auto profile did.
-3. **Auto profiles describe a smaller page than the bank uses.** On 6 of 8 auto pages the profile's content
-   bottom sat 0.05 to 0.15 of the page height above the target page's own notes (it is the median notes top of
+3. **Auto profiles describe a smaller page than the bank uses.** On 5 of the 6 auto pages that carry notes the profile's
+   content bottom sat 0.05 to 0.15 of the page height above the target page's own notes (it is the median notes top of
    the reference pages, so one reference page with long notes shrinks every page). Notes type came out at 1.1 to
-   1.5 times the body type on 3 of 5 filings.
+   1.5 times the body type on 2 of the 5 auto filings (Kroll, Moelis).
 4. **Opt-in fixes** (profile field `fit`, `table.subtotal_fill`, `house.teardown`, `house.variants(max_gap=)`):
    pages that raise fall from 11 to 5 of 20, pages that never draw from 7 to 3, and the layout distance to the
    original falls on the pages measured both times (median 0.239 to 0.196; 6 better, 2 worse, 5 unchanged).
@@ -34,7 +34,7 @@ judge call. Fixes frozen at commit `f6b0143`, before the 8 test pages had an aft
 ## Pages and transcription
 
 20 pages, 8 banks (Goldman Sachs, Morgan Stanley, Citi, J.P. Morgan with bundled profiles; Centerview, Evercore,
-Kroll, Moelis with auto profiles), 6 DCF, 3 comps, 4 precedents, 4 football fields, 3 premiums. Dev 12, test 8,
+Kroll, Moelis with auto profiles), 7 DCF, 3 comps, 3 precedents, 4 football fields, 3 premiums. Dev 12, test 8,
 split by the registered seed.
 
 - 20 specs in 21 calls (one schema repair, GS-DCF). Shape checks passed on all 20.
@@ -93,7 +93,7 @@ those three are one defect (a shrunken table in a corner).
 **Known suspects, checked:**
 - *Density at 0.7×:* median 0.82 on the 13 measured pages; it is not the leading cause.
 - *Empty bands passing the strict rules:* compose's band rule reads shape boxes. `house.variants(max_gap=)` now
-  reads the pixels. At `MAX_GAP` 0.15 all 20 real pages pass and 2 of the 13 before-renders fail.
+  reads the pixels. At `MAX_GAP` 0.15 all 20 real pages pass, 3 of the 13 before-renders fail (JPM-COMPS, CV-COMPS, CV-PREC) and none of the 17 after-renders does.
 - *Squeezed tables that wrap labels and shrink the font:* confirmed as body-type (6 pages small) and lines. The
   transcriber reports 0 wrapped table labels on the 16 real table pages (wrapping only on football fields). Our
   wrap count was not measured directly.
@@ -101,7 +101,7 @@ those three are one defect (a shrunken table in a corner).
 - *J.P. Morgan frames leaving empty mid-page bands:* the J.P. Morgan profile had no `justify`, so a 14-row comps
   table stopped at 45% of the page. The frame itself matches the page (content top 0.18 against 0.18–0.21).
 
-## Fixes (all opt-in; the golden byte-identical test and the full suite are green: 1,052 passed, 5 skipped)
+## Fixes (all opt-in; the golden byte-identical test and the full suite are green: 1,075 passed, 5 skipped, after the last merge of the base)
 
 | fix | where | switch |
 |---|---|---|
