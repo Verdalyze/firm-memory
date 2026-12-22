@@ -1,0 +1,1054 @@
+{
+ "summary": {
+  "held": {
+   "same_form_rate": 0.338,
+   "repeat_nonparallel": 0.389,
+   "same_form_and_repeat": 0.14
+  },
+  "greedy": {
+   "same_form_rate": 0.6,
+   "d_same": 0.262,
+   "tv_bigrams": 0.474,
+   "repeat_nonparallel": [
+    7,
+    14
+   ],
+   "repeat_rate": 0.5,
+   "d_repeat": 0.111,
+   "same_form_and_repeat": 0.325,
+   "mean_score": 0.957
+  },
+  "dp": {
+   "same_form_rate": 0.575,
+   "d_same": 0.237,
+   "tv_bigrams": 0.474,
+   "repeat_nonparallel": [
+    7,
+    14
+   ],
+   "repeat_rate": 0.5,
+   "d_repeat": 0.111,
+   "same_form_and_repeat": 0.3,
+   "mean_score": 0.9567
+  },
+  "score_loss": 0.0003,
+  "dp_better": true
+ },
+ "explore": {
+  "citi@1056": {
+   "registered": {
+    "same_form_rate": 0.545,
+    "repeat_nonparallel": [
+     1,
+     4
+    ],
+    "mean_score": 0.9579,
+    "changed_vs_greedy": 0
+   },
+   "x3": {
+    "same_form_rate": 0.545,
+    "repeat_nonparallel": [
+     1,
+     4
+    ],
+    "mean_score": 0.9579,
+    "changed_vs_greedy": 0
+   },
+   "x10": {
+    "same_form_rate": 0.545,
+    "repeat_nonparallel": [
+     1,
+     4
+    ],
+    "mean_score": 0.9579,
+    "changed_vs_greedy": 0
+   },
+   "min_same": {
+    "same_form_rate": 0.364,
+    "repeat_nonparallel": [
+     1,
+     4
+    ],
+    "mean_score": 0.954,
+    "changed_vs_greedy": 3
+   },
+   "max_same": {
+    "same_form_rate": 0.818,
+    "repeat_nonparallel": [
+     1,
+     4
+    ],
+    "mean_score": 0.9512,
+    "changed_vs_greedy": 4
+   }
+  },
+  "morgan-stanley@1056": {
+   "registered": {
+    "same_form_rate": 0.5,
+    "repeat_nonparallel": [
+     4,
+     4
+    ],
+    "mean_score": 0.9621,
+    "changed_vs_greedy": 2
+   },
+   "x3": {
+    "same_form_rate": 0.5,
+    "repeat_nonparallel": [
+     4,
+     4
+    ],
+    "mean_score": 0.9621,
+    "changed_vs_greedy": 2
+   },
+   "x10": {
+    "same_form_rate": 0.5,
+    "repeat_nonparallel": [
+     4,
+     4
+    ],
+    "mean_score": 0.9621,
+    "changed_vs_greedy": 2
+   },
+   "min_same": {
+    "same_form_rate": 0.3,
+    "repeat_nonparallel": [
+     4,
+     4
+    ],
+    "mean_score": 0.9606,
+    "changed_vs_greedy": 3
+   },
+   "max_same": {
+    "same_form_rate": 0.8,
+    "repeat_nonparallel": [
+     4,
+     4
+    ],
+    "mean_score": 0.9619,
+    "changed_vs_greedy": 2
+   }
+  },
+  "default@1056": {
+   "registered": {
+    "same_form_rate": 0.6,
+    "repeat_nonparallel": [
+     1,
+     3
+    ],
+    "mean_score": 0.9547,
+    "changed_vs_greedy": 0
+   },
+   "x3": {
+    "same_form_rate": 0.6,
+    "repeat_nonparallel": [
+     1,
+     3
+    ],
+    "mean_score": 0.9547,
+    "changed_vs_greedy": 0
+   },
+   "x10": {
+    "same_form_rate": 0.6,
+    "repeat_nonparallel": [
+     1,
+     3
+    ],
+    "mean_score": 0.9547,
+    "changed_vs_greedy": 0
+   },
+   "min_same": {
+    "same_form_rate": 0.4,
+    "repeat_nonparallel": [
+     1,
+     3
+    ],
+    "mean_score": 0.9519,
+    "changed_vs_greedy": 1
+   },
+   "max_same": {
+    "same_form_rate": 0.8,
+    "repeat_nonparallel": [
+     2,
+     3
+    ],
+    "mean_score": 0.9542,
+    "changed_vs_greedy": 1
+   }
+  },
+  "citi@1600": {
+   "registered": {
+    "same_form_rate": 0.667,
+    "repeat_nonparallel": [
+     1,
+     3
+    ],
+    "mean_score": 0.9512,
+    "changed_vs_greedy": 0
+   },
+   "x3": {
+    "same_form_rate": 0.444,
+    "repeat_nonparallel": [
+     1,
+     3
+    ],
+    "mean_score": 0.9493,
+    "changed_vs_greedy": 1
+   },
+   "x10": {
+    "same_form_rate": 0.444,
+    "repeat_nonparallel": [
+     1,
+     3
+    ],
+    "mean_score": 0.9493,
+    "changed_vs_greedy": 1
+   },
+   "min_same": {
+    "same_form_rate": 0.444,
+    "repeat_nonparallel": [
+     1,
+     3
+    ],
+    "mean_score": 0.9493,
+    "changed_vs_greedy": 1
+   },
+   "max_same": {
+    "same_form_rate": 0.889,
+    "repeat_nonparallel": [
+     1,
+     3
+    ],
+    "mean_score": 0.9393,
+    "changed_vs_greedy": 4
+   }
+  }
+ },
+ "decks": {
+  "citi@1056": {
+   "greedy": {
+    "picks": [
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0
+    ],
+    "forms": [
+     "table",
+     "football_field",
+     "football_field",
+     "table",
+     "table",
+     "table",
+     "table",
+     "mixed",
+     "mixed",
+     "table",
+     "mixed",
+     "mixed"
+    ],
+    "scores": [
+     0.9698,
+     0.8728,
+     0.8868,
+     0.975,
+     0.9589,
+     0.9755,
+     0.9674,
+     0.9834,
+     0.9823,
+     0.9758,
+     0.9721,
+     0.9756
+    ],
+    "img_iou": [
+     0.542,
+     0.988,
+     0.9,
+     0.96,
+     0.602,
+     0.55,
+     0.62,
+     0.996,
+     0.996,
+     0.993,
+     0.993
+    ],
+    "repeats": [
+     false,
+     true,
+     true,
+     true,
+     false,
+     false,
+     false,
+     true,
+     true,
+     true,
+     true
+    ],
+    "parallel": [
+     false,
+     true,
+     false,
+     true,
+     false,
+     true,
+     false,
+     true,
+     true,
+     true,
+     true
+    ],
+    "same_form_rate": 0.5454545454545454,
+    "runs": [
+     1,
+     2,
+     4,
+     2,
+     1,
+     2
+    ],
+    "repeat_nonparallel": [
+     1,
+     4
+    ]
+   },
+   "dp": {
+    "picks": [
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0
+    ],
+    "forms": [
+     "table",
+     "football_field",
+     "football_field",
+     "table",
+     "table",
+     "table",
+     "table",
+     "mixed",
+     "mixed",
+     "table",
+     "mixed",
+     "mixed"
+    ],
+    "scores": [
+     0.9698,
+     0.8728,
+     0.8868,
+     0.975,
+     0.9589,
+     0.9755,
+     0.9674,
+     0.9834,
+     0.9823,
+     0.9758,
+     0.9721,
+     0.9756
+    ],
+    "img_iou": [
+     0.542,
+     0.988,
+     0.9,
+     0.96,
+     0.602,
+     0.55,
+     0.62,
+     0.996,
+     0.996,
+     0.993,
+     0.993
+    ],
+    "repeats": [
+     false,
+     true,
+     true,
+     true,
+     false,
+     false,
+     false,
+     true,
+     true,
+     true,
+     true
+    ],
+    "parallel": [
+     false,
+     true,
+     false,
+     true,
+     false,
+     true,
+     false,
+     true,
+     true,
+     true,
+     true
+    ],
+    "same_form_rate": 0.5454545454545454,
+    "runs": [
+     1,
+     2,
+     4,
+     2,
+     1,
+     2
+    ],
+    "repeat_nonparallel": [
+     1,
+     4
+    ]
+   },
+   "contents": [
+    "SOHO2.1",
+    "GS-FF-v1",
+    "GS-FF-v2",
+    "KR-COMPS-v1",
+    "KR-COMPS-v2",
+    "EV-PREC-v1",
+    "EV-PREC-v2",
+    "CV-DCF-v2",
+    "SOHO1.5",
+    "MO-DCF-v2",
+    "MQ-DCF-v2",
+    "SOHO2.5"
+   ],
+   "choices": [
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    4,
+    4,
+    3,
+    3,
+    2
+   ]
+  },
+  "morgan-stanley@1056": {
+   "greedy": {
+    "picks": [
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0
+    ],
+    "forms": [
+     "table",
+     "football_field",
+     "football_field",
+     "table",
+     "table",
+     "table",
+     "table",
+     "table",
+     "mixed",
+     "mixed",
+     "table"
+    ],
+    "scores": [
+     0.9146,
+     0.9526,
+     0.8613,
+     0.9799,
+     0.9917,
+     0.9799,
+     0.9924,
+     0.9923,
+     0.9781,
+     0.9821,
+     0.9724
+    ],
+    "img_iou": [
+     0.816,
+     0.972,
+     0.972,
+     1.0,
+     1.0,
+     0.997,
+     1.0,
+     1.0,
+     0.862,
+     0.859
+    ],
+    "repeats": [
+     true,
+     true,
+     true,
+     true,
+     true,
+     true,
+     true,
+     true,
+     true,
+     true
+    ],
+    "parallel": [
+     false,
+     true,
+     false,
+     true,
+     false,
+     false,
+     true,
+     true,
+     true,
+     true
+    ],
+    "same_form_rate": 0.6,
+    "runs": [
+     1,
+     2,
+     5,
+     2,
+     1
+    ],
+    "repeat_nonparallel": [
+     4,
+     4
+    ]
+   },
+   "dp": {
+    "picks": [
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     1,
+     1
+    ],
+    "forms": [
+     "table",
+     "football_field",
+     "football_field",
+     "table",
+     "table",
+     "table",
+     "table",
+     "table",
+     "mixed",
+     "table",
+     "mixed"
+    ],
+    "scores": [
+     0.9146,
+     0.9526,
+     0.8613,
+     0.9799,
+     0.9917,
+     0.9799,
+     0.9924,
+     0.9923,
+     0.9781,
+     0.9737,
+     0.967
+    ],
+    "img_iou": [
+     0.816,
+     0.972,
+     0.972,
+     1.0,
+     1.0,
+     0.997,
+     1.0,
+     1.0,
+     0.671,
+     0.671
+    ],
+    "repeats": [
+     true,
+     true,
+     true,
+     true,
+     true,
+     true,
+     true,
+     true,
+     false,
+     false
+    ],
+    "parallel": [
+     false,
+     true,
+     false,
+     true,
+     false,
+     false,
+     true,
+     true,
+     true,
+     true
+    ],
+    "same_form_rate": 0.5,
+    "runs": [
+     1,
+     2,
+     5,
+     1,
+     1,
+     1
+    ],
+    "repeat_nonparallel": [
+     4,
+     4
+    ]
+   },
+   "contents": [
+    "SOHO3.1",
+    "MS9",
+    "GS-FF-v1",
+    "KR-COMPS-v2",
+    "KR-COMPS-v1",
+    "SOHO1.4",
+    "CV-DCF-v2",
+    "MO-DCF-v2",
+    "SOHO1.5",
+    "MQ-DCF-v2",
+    "SOHO2.5"
+   ],
+   "choices": [
+    1,
+    2,
+    1,
+    2,
+    1,
+    1,
+    4,
+    4,
+    4,
+    3,
+    3
+   ]
+  },
+  "default@1056": {
+   "greedy": {
+    "picks": [
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0
+    ],
+    "forms": [
+     "football_field",
+     "football_field",
+     "table",
+     "table",
+     "table",
+     "table",
+     "mixed",
+     "table",
+     "mixed",
+     "mixed",
+     "mixed"
+    ],
+    "scores": [
+     0.8626,
+     0.875,
+     0.9838,
+     0.9833,
+     0.9638,
+     0.958,
+     0.9891,
+     0.9839,
+     0.9874,
+     0.9574,
+     0.9577
+    ],
+    "img_iou": [
+     0.976,
+     0.808,
+     0.593,
+     0.665,
+     0.937,
+     0.77,
+     0.774,
+     0.655,
+     0.51,
+     0.52
+    ],
+    "repeats": [
+     true,
+     true,
+     false,
+     false,
+     true,
+     false,
+     false,
+     false,
+     false,
+     false
+    ],
+    "parallel": [
+     true,
+     false,
+     true,
+     false,
+     true,
+     false,
+     true,
+     true,
+     true,
+     true
+    ],
+    "same_form_rate": 0.6,
+    "runs": [
+     2,
+     4,
+     1,
+     1,
+     3
+    ],
+    "repeat_nonparallel": [
+     1,
+     3
+    ]
+   },
+   "dp": {
+    "picks": [
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0
+    ],
+    "forms": [
+     "football_field",
+     "football_field",
+     "table",
+     "table",
+     "table",
+     "table",
+     "mixed",
+     "table",
+     "mixed",
+     "mixed",
+     "mixed"
+    ],
+    "scores": [
+     0.8626,
+     0.875,
+     0.9838,
+     0.9833,
+     0.9638,
+     0.958,
+     0.9891,
+     0.9839,
+     0.9874,
+     0.9574,
+     0.9577
+    ],
+    "img_iou": [
+     0.976,
+     0.808,
+     0.593,
+     0.665,
+     0.937,
+     0.77,
+     0.774,
+     0.655,
+     0.51,
+     0.52
+    ],
+    "repeats": [
+     true,
+     true,
+     false,
+     false,
+     true,
+     false,
+     false,
+     false,
+     false,
+     false
+    ],
+    "parallel": [
+     true,
+     false,
+     true,
+     false,
+     true,
+     false,
+     true,
+     true,
+     true,
+     true
+    ],
+    "same_form_rate": 0.6,
+    "runs": [
+     2,
+     4,
+     1,
+     1,
+     3
+    ],
+    "repeat_nonparallel": [
+     1,
+     3
+    ]
+   },
+   "contents": [
+    "GS-FF-v1",
+    "GS-FF-v2",
+    "KR-COMPS-v2",
+    "KR-COMPS-v1",
+    "SOHO1.4",
+    "SOHO2.4",
+    "CV-DCF-v2",
+    "MQ-DCF-v2",
+    "SOHO1.5",
+    "SOHO2.5",
+    "MO-DCF-v2"
+   ],
+   "choices": [
+    1,
+    1,
+    2,
+    1,
+    1,
+    1,
+    4,
+    4,
+    3,
+    3,
+    2
+   ]
+  },
+  "citi@1600": {
+   "greedy": {
+    "picks": [
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0
+    ],
+    "forms": [
+     "football_field",
+     "football_field",
+     "table",
+     "table",
+     "table",
+     "mixed",
+     "mixed",
+     "mixed",
+     "mixed",
+     "table"
+    ],
+    "scores": [
+     0.888,
+     0.9113,
+     0.9567,
+     0.9724,
+     0.9129,
+     0.9783,
+     0.9783,
+     0.9782,
+     0.9825,
+     0.9533
+    ],
+    "img_iou": [
+     0.964,
+     0.882,
+     0.578,
+     0.761,
+     0.387,
+     0.797,
+     0.663,
+     0.742,
+     0.406
+    ],
+    "repeats": [
+     true,
+     true,
+     false,
+     false,
+     false,
+     false,
+     false,
+     false,
+     false
+    ],
+    "parallel": [
+     true,
+     false,
+     true,
+     false,
+     false,
+     true,
+     true,
+     true,
+     true
+    ],
+    "same_form_rate": 0.6666666666666666,
+    "runs": [
+     2,
+     3,
+     4,
+     1
+    ],
+    "repeat_nonparallel": [
+     1,
+     3
+    ]
+   },
+   "dp": {
+    "picks": [
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0
+    ],
+    "forms": [
+     "football_field",
+     "football_field",
+     "table",
+     "table",
+     "table",
+     "mixed",
+     "mixed",
+     "mixed",
+     "mixed",
+     "table"
+    ],
+    "scores": [
+     0.888,
+     0.9113,
+     0.9567,
+     0.9724,
+     0.9129,
+     0.9783,
+     0.9783,
+     0.9782,
+     0.9825,
+     0.9533
+    ],
+    "img_iou": [
+     0.964,
+     0.882,
+     0.578,
+     0.761,
+     0.387,
+     0.797,
+     0.663,
+     0.742,
+     0.406
+    ],
+    "repeats": [
+     true,
+     true,
+     false,
+     false,
+     false,
+     false,
+     false,
+     false,
+     false
+    ],
+    "parallel": [
+     true,
+     false,
+     true,
+     false,
+     false,
+     true,
+     true,
+     true,
+     true
+    ],
+    "same_form_rate": 0.6666666666666666,
+    "runs": [
+     2,
+     3,
+     4,
+     1
+    ],
+    "repeat_nonparallel": [
+     1,
+     3
+    ]
+   },
+   "contents": [
+    "GS-FF-v1",
+    "GS-FF-v2",
+    "KR-COMPS-v2",
+    "KR-COMPS-v1",
+    "SOHO2.4",
+    "CV-DCF-v2",
+    "MO-DCF-v2",
+    "MQ-DCF-v2",
+    "SOHO2.5",
+    "GS-DCF-v2"
+   ],
+   "choices": [
+    1,
+    1,
+    2,
+    1,
+    1,
+    4,
+    4,
+    3,
+    3,
+    2
+   ]
+  }
+ }
+}

@@ -288,13 +288,142 @@ def stats(data):
             "ink_median": sorted(p["ink"] for p in pages)[len(pages) // 2]}
 
 
-if __name__ == "__main__":
-    cmd, out = sys.argv[1], Path(sys.argv[2])
-    if cmd == "books":
-        d = measure_books(out)
-        st = {"all": stats(d), "fit": stats(d[0::2]), "held": stats(d[1::2])}
-        (out / "stats.json").write_text(json.dumps(st, indent=1))
-        print(json.dumps(st["all"], indent=1))
+# --- step 3: whole-deck choice vs greedy (protocol part B) ---------------------------------------------------------
+
+SWEEP = ROOT / "firm-memory-wave3-k/sweep4/sweep.jsonl"
+FRAMES = [("citi", (1056, 816)), ("morgan-stanley", (1056, 816)), (None, (1056, 816)), ("citi", (1600, 900))]
+TYPES = [("overview", 1), ("football field", 2), ("comps", 2), ("precedents", 2), ("dcf", 5)]
+
+
+def page_type(slide):
+    t = slide.get("title", "")
+    if slide.get("layout") == "football_field":
+        return "football field"
+    for typ, pat in (("overview", r"Overview"), ("comps", r"Public Compan|Comparable"), ("precedents", r"Precedent"),
+                     ("dcf", r"Discounted Cash Flow")):
+        if re.search(pat, t):
+            return typ
+    return None
+
+
+def assemble():
+    """{frame name: [page {"content", "type", "parallel", "picks"}]} by protocol part B."""
+    rows = [json.loads(l) for l in SWEEP.read_text().splitlines()]
+    decks = {}
+    for style, size in FRAMES:
+        by = defaultdict(list)
+        for r in rows:
+            if r["style"] != style or tuple(r["size"]) != size or not r["picks"]:
+                continue
+            if re.search(r"-s\d|\.a$", r["content"]) or r["content"].startswith("G:"):
+                continue
+            typ = page_type(r["picks"][0]["slide"])
+            if typ:
+                by[typ].append(r)
+        pages = []
+        for typ, cap in TYPES:
+            for r in sorted(by[typ], key=lambda r: (-len(r["picks"]), r["content"]))[:cap]:
+                pages.append({"content": r["content"], "type": typ, "picks": r["picks"],
+                              "parallel": bool(pages) and pages[-1]["type"] == typ})
+        assert len(pages) >= 8, (style, size, len(pages))
+        decks[f"{style or 'default'}@{size[0]}"] = (style, size, pages)
+    return decks
+
+
+def _cand(job):
+    """Render one pick: its signature boxes (for the DP) and its PNG (for the image measure)."""
+    from firm_memory import compose as cp
+    from firm_memory import render_pptx as rp
+    from wave3_k import scrub
+    name, style, size, slide, opts, d = job
+    slide = scrub(slide)
+    m = cp.measure(slide, style, size)
+    pptx = Path(d) / f"{name}.pptx"
+    rp.render({"spec": 2, "deck": {"firm": "Kestrel Lane Advisory"}, "slides": [slide]}, pptx, tuple(size),
+              style=style, **opts)
+    png = rp.to_png(pptx, d, width=1200)[0]
+    target = Path(d) / f"{name}.png"
+    png.rename(target)
+    return name, [list(b) for b in __import__("firm_memory.deck", fromlist=["x"]).sig_boxes(cp.signature(m))], \
+        str(target), boxes(target)
+
+
+def run_decks(out: Path):
+    import multiprocessing
+    from firm_memory import deck as dk
+    out.mkdir(parents=True, exist_ok=True)
+    decks = assemble()
+    jobs = []
+    for dn, (style, size, pages) in decks.items():
+        (out / dn).mkdir(exist_ok=True)
+        for i, pg in enumerate(pages):
+            for k, p in enumerate(pg["picks"]):
+                jobs.append((f"p{i:02d}-{pg['content']}-{k}", style, size, p["slide"], p.get("opts") or {}, str(out / dn)))
+    with multiprocessing.Pool(6) as pool:
+        got = {(Path(j[5]).name, r[0]): r for j, r in zip(jobs, pool.map(_cand, jobs))}
+    report = {}
+    for dn, (style, size, pages) in decks.items():
+        dp_pages = []
+        for i, pg in enumerate(pages):
+            cands = []
+            for k, p in enumerate(pg["picks"]):
+                _, sb, png, ib = got[(dn, f"p{i:02d}-{pg['content']}-{k}")]
+                cands.append({"score": p["score"], "form": dk.form_of(p["slide"]), "boxes": sb, "png": png,
+                              "img_boxes": ib, "variant": p.get("form")})
+            dp_pages.append({"content": pg["content"], "type": pg["type"], "parallel": pg["parallel"],
+                             "candidates": cands})
+        res = {}
+        for meth, picks in (("greedy", dk.greedy(dp_pages)), ("dp", dk.choose(dp_pages))):
+            ch = [pg["candidates"][k] for pg, k in zip(dp_pages, picks)]
+            forms = [c["form"] for c in ch]
+            reps = [layout_iou(a["img_boxes"], b["img_boxes"]) >= REPEAT for a, b in zip(ch, ch[1:])]
+            par = [pg["parallel"] for pg in dp_pages[1:]]
+            res[meth] = {"picks": picks, "forms": forms, "scores": [c["score"] for c in ch],
+                         "img_iou": [round(layout_iou(a["img_boxes"], b["img_boxes"]), 3) for a, b in zip(ch, ch[1:])],
+                         "repeats": reps, "parallel": par, **dk.rhythm(forms, reps, par),
+                         "objective": round(dk.objective(dp_pages, picks), 4)}
+            sheet([(c["png"], f"{i + 1}. {pg['content']} {c['form']} ({c['variant']}) {c['score']:.3f}"
+                    + (" par" if pg["parallel"] else "") + (f" iou={res[meth]['img_iou'][i - 1]}" if i else ""),
+                    None) for i, (pg, c) in enumerate(zip(dp_pages, ch))],
+                  out / f"{dn}-{meth}.png", cols=4, cell=360)
+        res["choices"] = [len(pg["candidates"]) for pg in dp_pages]
+        res["contents"] = [pg["content"] for pg in dp_pages]
+        res["pages"] = dp_pages
+        report[dn] = res
+    (out / "decks.json").write_text(json.dumps(report, indent=1))
+    return report
+
+
+def score_decks(report, held):
+    """Protocol part B metrics, pooled over decks."""
+    from firm_memory import deck as dk
+    def bigrams(seqs):
+        c = Counter((a, b) for s in seqs for a, b in zip(s, s[1:]))
+        n = sum(c.values())
+        return {k: v / n for k, v in c.items()}
+    real = [[p["form"] for p in s] for s in seqs(held)]
+    st = stats(held)
+    r_np = st["repeat_nonparallel"][0] / st["repeat_nonparallel"][1]
+    out = {"held": {"same_form_rate": st["same_form_rate"], "repeat_nonparallel": round(r_np, 3),
+                    "same_form_and_repeat": st["same_form_and_repeat"]}}
+    rb = bigrams(real)
+    for meth in ("greedy", "dp"):
+        ds = [report[d][meth] for d in report if d not in ("summary", "explore")]
+        trans = sum(len(x["forms"]) - 1 for x in ds)
+        same = sum(x["same_form_rate"] * (len(x["forms"]) - 1) for x in ds) / trans
+        rep = [sum(x["repeat_nonparallel"][0] for x in ds), sum(x["repeat_nonparallel"][1] for x in ds)]
+        sfr = sum(x["same_form_and_repeat"] * (len(x["forms"]) - 1) for x in ds) / trans
+        mb = bigrams([x["forms"] for x in ds])
+        tv = sum(abs(mb.get(k, 0) - rb.get(k, 0)) for k in set(mb) | set(rb)) / 2
+        out[meth] = {"same_form_rate": round(same, 3), "d_same": round(abs(same - st["same_form_rate"]), 3),
+                     "tv_bigrams": round(tv, 3), "repeat_nonparallel": rep,
+                     "repeat_rate": round(rep[0] / rep[1], 3), "d_repeat": round(abs(rep[0] / rep[1] - r_np), 3),
+                     "same_form_and_repeat": round(sfr, 3),
+                     "mean_score": round(sum(s for x in ds for s in x["scores"]) / sum(len(x["scores"]) for x in ds), 4)}
+    out["score_loss"] = round(out["greedy"]["mean_score"] - out["dp"]["mean_score"], 4)
+    out["dp_better"] = (out["dp"]["d_same"] < out["greedy"]["d_same"] and out["dp"]["d_repeat"] <= out["greedy"]["d_repeat"]
+                        and out["score_loss"] <= 0.02)
+    return out
 
 
 def sheet(items, png, cols=4, cell=420, top=0.14, bottom=0.10):
@@ -316,3 +445,45 @@ def sheet(items, png, cols=4, cell=420, top=0.14, bottom=0.10):
     html = Path(png).with_suffix(".html")
     html.write_text(f'<!doctype html><body style="margin:0;background:#fff">{"".join(divs)}</body>')
     render(html, Path(png), (W, H))
+
+
+def explore(report):
+    """Exploratory (not pre-registered): headroom and weight sensitivity of the DP on the same pools."""
+    from firm_memory import deck as dk
+    out = {}
+    for d, x in report.items():
+        if d in ("summary", "explore"):
+            continue
+        pages = x["pages"]
+        row = {}
+        for name, kw in (("registered", {}), ("x3", {"weights": {k: 3 * v for k, v in dk.WEIGHTS.items()}}),
+                         ("x10", {"weights": {k: 10 * v for k, v in dk.WEIGHTS.items()}}),
+                         ("min_same", {"target": 0.0, "weights": {"same": 10.0, "repeat": 0.0, "run": 0.0}}),
+                         ("max_same", {"target": 1.0, "weights": {"same": 10.0, "repeat": 0.0, "run": 0.0}})):
+            picks = dk.choose(pages, **kw)
+            ch = [pg["candidates"][k] for pg, k in zip(pages, picks)]
+            forms = [c["form"] for c in ch]
+            reps = [layout_iou(a["img_boxes"], b["img_boxes"]) >= REPEAT for a, b in zip(ch, ch[1:])]
+            st = dk.rhythm(forms, reps, [pg["parallel"] for pg in pages[1:]])
+            row[name] = {"same_form_rate": round(st["same_form_rate"], 3), "repeat_nonparallel": st["repeat_nonparallel"],
+                         "mean_score": round(sum(c["score"] for c in ch) / len(ch), 4),
+                         "changed_vs_greedy": sum(a != b for a, b in zip(picks, dk.greedy(pages)))}
+        out[d] = row
+    return out
+
+
+if __name__ == "__main__":
+    cmd, out = sys.argv[1], Path(sys.argv[2])
+    if cmd == "books":
+        d = measure_books(out)
+        st = {"all": stats(d), "fit": stats(d[0::2]), "held": stats(d[1::2])}
+        (out / "stats.json").write_text(json.dumps(st, indent=1))
+        print(json.dumps(st["all"], indent=1))
+    elif cmd == "decks":
+        rep = run_decks(out)
+        held = json.loads((out.parent / "books/books.json").read_text())[1::2]
+        rep["summary"] = score_decks(rep, held)
+        rep["explore"] = explore(rep)
+        print(json.dumps(rep["explore"], indent=1))
+        (out / "decks.json").write_text(json.dumps(rep, indent=1))
+        print(json.dumps(rep["summary"], indent=1))

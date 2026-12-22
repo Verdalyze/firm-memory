@@ -1,0 +1,249 @@
+{
+ "all": {
+  "books": 12,
+  "analysis_pages": 287,
+  "furniture_pages": 84,
+  "forms": {
+   "table": 120,
+   "mixed": 61,
+   "text": 44,
+   "chart": 43,
+   "football_field": 11,
+   "bridge": 8
+  },
+  "transitions": {
+   "table>table": 60,
+   "mixed>mixed": 22,
+   "table>mixed": 20,
+   "mixed>table": 20,
+   "text>text": 19,
+   "table>text": 16,
+   "chart>table": 14,
+   "text>table": 14,
+   "chart>chart": 14,
+   "table>chart": 12,
+   "chart>mixed": 12,
+   "mixed>chart": 8,
+   "text>chart": 5,
+   "table>football_field": 5,
+   "football_field>table": 5,
+   "mixed>football_field": 4,
+   "bridge>chart": 3,
+   "table>bridge": 3,
+   "football_field>mixed": 3,
+   "text>mixed": 3,
+   "mixed>bridge": 2,
+   "bridge>bridge": 2,
+   "bridge>table": 2,
+   "bridge>mixed": 1,
+   "football_field>bridge": 1,
+   "mixed>text": 1,
+   "text>football_field": 1,
+   "chart>football_field": 1,
+   "football_field>chart": 1,
+   "football_field>text": 1
+  },
+  "same_form_rate": 0.425,
+  "run_lengths": {
+   "1": 119,
+   "2": 26,
+   "3": 10,
+   "4": 8,
+   "5": 4,
+   "8": 1,
+   "12": 1,
+   "14": 1
+  },
+  "mean_run": 1.69,
+  "repeat_rate": 0.367,
+  "repeat_parallel": [
+   9,
+   42
+  ],
+  "repeat_nonparallel": [
+   92,
+   233
+  ],
+  "repeat2_rate": 0.582,
+  "repeat2_parallel2": [
+   14,
+   24
+  ],
+  "repeat2_nonparallel2": [
+   146,
+   251
+  ],
+  "same_form_and_repeat": 0.175,
+  "same_form_and_repeat2": 0.258,
+  "panels": {
+   "0": 10,
+   "1": 111,
+   "2": 76,
+   "3": 25,
+   "4": 16,
+   "5": 16,
+   "6": 33
+  },
+  "ink_median": 0.1549
+ },
+ "fit": {
+  "books": 6,
+  "analysis_pages": 145,
+  "furniture_pages": 41,
+  "forms": {
+   "table": 59,
+   "text": 33,
+   "mixed": 23,
+   "chart": 22,
+   "bridge": 4,
+   "football_field": 4
+  },
+  "transitions": {
+   "table>table": 34,
+   "text>text": 18,
+   "text>table": 11,
+   "table>text": 9,
+   "chart>chart": 9,
+   "mixed>mixed": 9,
+   "chart>table": 7,
+   "table>mixed": 7,
+   "table>chart": 5,
+   "chart>mixed": 5,
+   "mixed>chart": 4,
+   "mixed>table": 3,
+   "text>chart": 2,
+   "mixed>bridge": 2,
+   "bridge>chart": 2,
+   "football_field>table": 2,
+   "table>football_field": 2,
+   "bridge>mixed": 1,
+   "bridge>bridge": 1,
+   "mixed>football_field": 1,
+   "football_field>mixed": 1,
+   "mixed>text": 1,
+   "text>football_field": 1,
+   "table>bridge": 1,
+   "football_field>text": 1
+  },
+  "same_form_rate": 0.511,
+  "run_lengths": {
+   "1": 49,
+   "2": 9,
+   "3": 7,
+   "4": 4,
+   "5": 3,
+   "12": 1,
+   "14": 1
+  },
+  "mean_run": 1.96,
+  "repeat_rate": 0.338,
+  "repeat_parallel": [
+   4,
+   32
+  ],
+  "repeat_nonparallel": [
+   43,
+   107
+  ],
+  "repeat2_rate": 0.489,
+  "repeat2_parallel2": [
+   6,
+   14
+  ],
+  "repeat2_nonparallel2": [
+   62,
+   125
+  ],
+  "same_form_and_repeat": 0.209,
+  "same_form_and_repeat2": 0.295,
+  "panels": {
+   "0": 10,
+   "1": 49,
+   "2": 35,
+   "3": 16,
+   "4": 7,
+   "5": 8,
+   "6": 20
+  },
+  "ink_median": 0.1495
+ },
+ "held": {
+  "books": 6,
+  "analysis_pages": 142,
+  "furniture_pages": 43,
+  "forms": {
+   "table": 61,
+   "mixed": 38,
+   "chart": 21,
+   "text": 11,
+   "football_field": 7,
+   "bridge": 4
+  },
+  "transitions": {
+   "table>table": 26,
+   "mixed>table": 17,
+   "table>mixed": 13,
+   "mixed>mixed": 13,
+   "table>text": 7,
+   "table>chart": 7,
+   "chart>table": 7,
+   "chart>mixed": 7,
+   "chart>chart": 5,
+   "mixed>chart": 4,
+   "text>table": 3,
+   "table>football_field": 3,
+   "mixed>football_field": 3,
+   "football_field>table": 3,
+   "text>chart": 3,
+   "text>mixed": 3,
+   "table>bridge": 2,
+   "bridge>table": 2,
+   "football_field>mixed": 2,
+   "football_field>bridge": 1,
+   "bridge>chart": 1,
+   "bridge>bridge": 1,
+   "chart>football_field": 1,
+   "football_field>chart": 1,
+   "text>text": 1
+  },
+  "same_form_rate": 0.338,
+  "run_lengths": {
+   "1": 70,
+   "2": 17,
+   "3": 3,
+   "4": 4,
+   "5": 1,
+   "8": 1
+  },
+  "mean_run": 1.48,
+  "repeat_rate": 0.397,
+  "repeat_parallel": [
+   5,
+   10
+  ],
+  "repeat_nonparallel": [
+   49,
+   126
+  ],
+  "repeat2_rate": 0.676,
+  "repeat2_parallel2": [
+   8,
+   10
+  ],
+  "repeat2_nonparallel2": [
+   84,
+   126
+  ],
+  "same_form_and_repeat": 0.14,
+  "same_form_and_repeat2": 0.221,
+  "panels": {
+   "1": 62,
+   "2": 41,
+   "3": 9,
+   "4": 9,
+   "5": 8,
+   "6": 13
+  },
+  "ink_median": 0.1569
+ }
+}
