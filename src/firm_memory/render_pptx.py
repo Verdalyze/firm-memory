@@ -168,6 +168,7 @@ _CELL_LINES = 3                         # lines a table body cell may wrap to
 _PANELS = 6                             # panels a spec v2 tables slide may hold
 _CONT = False                           # a table under a table with the same columns continues it (one header)
 _MIXED = None                           # least share of the main table's type the other panel rows may be set at
+_LADDER = None                          # opt-in (wave 5 AE): snap every run down to at most this many sizes
 
 
 def text_w(text, pt, bold=False):
@@ -460,9 +461,12 @@ def _use_style(st, h):
     keys = ("STYLE", "THEME", "MX", "CW", "TITLE_PT", "TITLE_FLOOR", "SUB_PT", "SUB_FLOOR", "BODY_PT", "BODY_FLOOR",
             "NOTE_PT", "NOTE_FLOOR", "CELL_MY", "_AW", "_AWT", "_ASC", "_WSCALE", "_EXACT", "_SUBS",
             "CELL_MX", "COL_AIR", "_AWB", "_AWTB", "_HEAD", "_AIR", "_TIGHT", "_CELL_LINES", "_PANELS", "_CONT",
-            "_MIXED")
+            "_MIXED", "_LADDER")
     saved = {k: globals()[k] for k in keys}
     face = _faces(st.get("font", "Arial"))
+    notes_cal = ((st.get("fit") or {}).get("calib") or {}).get("notes")
+    if notes_cal:  # opt-in (wave 5 AE): the notes at the house's measured anchor, type, leading, width and columns
+        st = {**st, "notes": {**st["notes"], **notes_cal}}
     pt = lambda frac: round(frac * h / PT * 2) / 2           # profile sizes are fractions of page height (em)
     mx = round(st.get("margin", 0.057) * W)
     body, note = pt(st["body"]["size"]), pt(st["notes"]["size"])
@@ -475,7 +479,7 @@ def _use_style(st, h):
         calib = dict(_AWB=awb if bold else None, _AWTB=awtb if bold else None, _HEAD=cal.get("headroom", 1.02),
                      _AIR=min(1.0, body / 9) if cal.get("air") == "type" else cal.get("air", 1.0),
                      _CELL_LINES=cal.get("cell_lines", 3), _PANELS=cal.get("panels", 6),
-                     _CONT=cal.get("continue", False), _MIXED=cal.get("mixed"),
+                     _CONT=cal.get("continue", False), _MIXED=cal.get("mixed"), _LADDER=cal.get("ladder"),
                      _TIGHT=max(rp_, cal["tight"]) if "tight" in cal and rp_ < LINE else None)
         if "pad" in cal:  # cell side padding in em of the house body size; the column allowance is folded into it
             calib.update(CELL_MX=round(cal["pad"] * body * PT), COL_AIR=0)
@@ -603,17 +607,18 @@ def _styled_notes(s, sl):
     x0, x1 = nt.get("x0", STYLE.get("margin", 0.057)) * W, nt.get("x1", 1 - STYLE.get("margin", 0.057)) * W
     cols, gap = nt.get("columns", 1), 0.2 * EMU_IN
     cw = (x1 - x0 - gap * (cols - 1)) / cols
+    lead = nt.get("pitch") or LINE  # opt-in (wave 5 AE): the house's notes leading, em
     for pt in [NOTE_PT - k * 0.5 for k in range(int((NOTE_PT - NOTE_FLOOR) * 2) + 1)]:
         wrapped = [_wrap(p, pt, cw) for p in paras]
         if not all(wrapped):
             continue
         flat = [ln for w in wrapped for ln in w]
         per = -(-len(flat) // cols)
-        if per * pt * LINE * PT <= nt.get("max_h", 0.16) * s.h:
+        if per * pt * lead * PT <= nt.get("max_h", 0.16) * s.h:
             break
     else:
         raise ValueError("footnotes and source do not fit above the footer")
-    h = per * pt * LINE * PT
+    h = per * pt * lead * PT
     top = nt["bottom"] * s.h - h
     rule = (STYLE.get("footer") or {}).get("rule")
     if rule and top < rule["y"] * s.h < nt["bottom"] * s.h:  # too long for below the footer rule: sit above it
@@ -627,7 +632,7 @@ def _styled_notes(s, sl):
         chunk = flat[c * per:(c + 1) * per]
         if chunk:
             shape(s, "Notes" if c == 0 else f"Notes {c + 1}", x0 + c * (cw + gap), top, cw, h, anchor="t", paras=[
-                _p([_run(ln, pt, nt["color"], italic=nt.get("italic", False))], "l", pt) for ln in chunk])
+                _p([_run(ln, pt, nt["color"], italic=nt.get("italic", False))], "l", pt, line=nt.get("pitch")) for ln in chunk])
     return min(top, floor) - 0.1 * EMU_IN * _AIR
 
 
@@ -1924,10 +1929,29 @@ def _render(spec: dict, out: Path, size=(1600, 900), *, horizontal_bands=False, 
     try:
         slides = [_slide_xml(sl, deck, i, h, horizontal_bands, column_fallback, v2)
                   for i, sl in enumerate(spec["slides"], 1)]
+        if _LADDER:
+            slides = [_ladder(x) for x in slides]
         write_package(slides, deck, h, out, subs=_SUBS)
     finally:
         if saved:
             globals().update(saved)
+
+
+def _ladder(xml):
+    """Opt-in (wave 5 AE, fit.calib.ladder): every run snapped down to the largest rung at or below its size, so the
+    page shows at most 4 type sizes and nothing grows. Rungs: the title and subtitle as drawn, the page's body size
+    (the smallest panel size within 10% of the largest the fit settled on) and the smallest size drawn below it
+    (one-glyph marks excluded). _USED is mapped the same way, so callers see the panels' type after snapping."""
+    sizes = lambda frag: [int(v) / 100 for v in re.findall(r'<a:rPr[^>]* sz="(\d+)"', frag)]
+    named = lambda name: [z for sp in re.findall(r"<p:sp>.*?</p:sp>", xml, re.S) if f'name="{name}"' in sp for z in sizes(sp)]
+    body = min(u for u in _USED if u >= 0.9 * max(_USED)) if _USED else BODY_PT
+    runs = re.findall(r'<a:rPr[^>]* sz="(\d+)"(?:(?!</a:r>).)*?<a:t>([^<]*)</a:t>', xml, re.S)
+    small = [int(v) / 100 for v, t in runs if int(v) / 100 < body and len(t.strip()) > 1]
+    rungs = [max(named("Title"), default=TITLE_PT), max(named("Subtitle"), default=None), body, min(small, default=None)]
+    rungs = sorted({r for r in rungs if r})[-_LADDER:]
+    snap = lambda pt: max((r for r in rungs if r <= pt + 1e-9), default=pt)
+    _USED[:] = [snap(u) for u in _USED]
+    return re.sub(r'(<a:(?:rPr|endParaRPr)[^>]* sz=")(\d+)"', lambda m: f'{m.group(1)}{round(snap(int(m.group(2)) / 100) * 100)}"', xml)
 
 
 def write_package(slides, deck, h, out, pictures=(), subs=None):
