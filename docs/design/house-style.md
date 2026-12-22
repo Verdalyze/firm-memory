@@ -20,7 +20,7 @@ Every run the renderer writes carries its own typeface, size, bold, italic and c
 | `tag` | optional small mark `{text, x1, y, size, color, spacing}` (letter spacing in 1/100 pt), e.g. a generic "CONFIDENTIAL" |
 | `rules` | header rules at fixed positions `[{y, x0, x1, color, pt}]` |
 | `title` | `{size, bold, italic, color, case: "as-is" or "sentence" or "upper", top (cap-top, H), x, x1 (W), max_lines}` |
-| `subtitle` | `{size, bold, italic, color, gap (H, below the title box), max_lines}` |
+| `subtitle` | `{size, bold, italic, color, gap (H, below the title box), max_lines, rule}. Optional rule follows the last title line above an explicit subtitle. Omit a fixed header rule at that boundary.` |
 | `content_top` | content never starts above this (H) |
 | `body` | `{size, row_pitch, air, justify}`. `row_pitch` is the one-line table row height / type size. `air` is extra spare per row in em (0 = bank-tight). `justify` (em, optional) is how far rows and grid rows may stretch into spare height so the page fills to the notes; it also drops the fixed pad above the notes |
 | `table` | `{header_color, header_fill, header_rule, row_rule, last_rule, highlight_rule, key_color, key_fill}`. `key_color`: text colour of bold key rows (subtotal, highlight), e.g. Citi blue. `key_fill`: highlight-row fill; absent = `palette.tint`, `null` = none. Optional: `header_bold` (default true); `corner` `{italic, underline, color}` for the top-left header cell ("$ in millions", Goldman); `spanner` `{color, bold, rule_color, rule_pt, dash}` (Citi: dotted); `max_stretch` (a table is drawn at most this times its natural width) and `align` (`"left"` or `"center"` in its slot; `center` also centres grids, Goldman) |

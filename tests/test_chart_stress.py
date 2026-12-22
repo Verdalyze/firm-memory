@@ -62,3 +62,83 @@ def test_cluster_labels_clear_the_taller_neighbour(tmp_path):
     xml = _slide(out, 1)
     assert xml.count("Column value:") == 18
     assert not collisions(xml)
+
+
+def test_endpoint_comparison_binds_series_names_to_values(tmp_path):
+    p = {"kind": "line", "x": ["First", "Latest"], "format": "$0", "direct": True,
+         "series": [{"name": "Alpha", "values": ["230", "194"]},
+                    {"name": "Beta", "values": ["155", "139"]}]}
+    xml = _chart_xml(tmp_path, p)
+    assert "Alpha  $230" in xml and "Beta  $155" in xml
+    assert "$194" in xml and "$139" in xml and "Legend" not in xml
+    assert not collisions(xml)
+    p["series"][0]["values"][0] = "155"
+    with pytest.raises(ValueError, match="collide"):
+        _chart_xml(tmp_path, p)
+
+
+def test_endpoint_mode_cannot_hide_intermediate_periods(tmp_path):
+    from firm_memory.render_charts import check
+    p = dict(_history(3), direct=True)
+    assert any("two" in error for error in check(p))
+    with pytest.raises(ValueError, match="two"):
+        _chart_xml(tmp_path, p)
+
+
+@pytest.mark.parametrize("title", ["Outlook", "A review of changes in sales and earnings expectations by forecast period"])
+def test_divider_tracks_the_last_title_line(tmp_path, title):
+    from firm_memory.render_pptx import load_style
+    from test_render_pptx import _shape
+    style = load_style("morgan-stanley")
+    style["rules"] = []
+    style["subtitle"].update(rule=["001122", 1], gap=0)
+    deck = _deck(_history(5))
+    deck["slides"][0].update(title=title, subtitle="Forecasts are rounded")
+    out = tmp_path / "heading.pptx"
+    render(deck, out, size=(820, 615), style=style)
+    xml = _slide(out, 1)
+    _, y, _, h = _shape(xml, "Title")
+    assert y + h < _shape(xml, "Subtitle rule")[1] < _shape(xml, "Subtitle")[1]
+    assert not collisions(xml)
+
+
+def test_direct_labels_preserve_price_precision_and_names(tmp_path):
+    from firm_memory.render_charts import check
+    p = {"kind": "line", "x": ["First", "Latest"], "direct": True, "format": "$0",
+         "axis": {"min": 21, "max": 21.5, "step": .1},
+         "series": [{"name": 'Fund "A"', "values": ["21.01", "21.49"]},
+                    {"name": "Fund B", "values": ["21.49", "21.01"]}]}
+    assert any("precision" in problem for problem in check(p))
+    with pytest.raises(ValueError, match="precision"):
+        _chart_xml(tmp_path, p)
+    p["format"] = "$0.00"
+    assert not check(p)
+    xml = _chart_xml(tmp_path, p)
+    assert not collisions(xml)
+    assert 'Fund B  $21.49' in xml and '$21.01  Fund B' in xml
+    for invalid in (' Fund  "A" ', ' '):
+        p["series"][1]["name"] = invalid
+        assert check(p)
+        with pytest.raises(ValueError, match="names"):
+            _chart_xml(tmp_path, p)
+
+
+def test_direct_default_scale_separates_nearby_forecasts(tmp_path):
+    p = {"kind": "line", "x": ["First", "Latest"], "direct": True, "format": "$0",
+         "series": [{"name": name, "values": [str(a), str(a - 3)]}
+                    for name, a in [("A", 998), ("B", 999), ("C", 1000)]]}
+    xml = _chart_xml(tmp_path, p)
+    assert xml.count("Line value:") == 6 and not collisions(xml)
+
+
+def test_pale_series_uses_darker_family_for_direct_labels(tmp_path):
+    from firm_memory.render_pptx import load_style
+    style = load_style("morgan-stanley")
+    style["families"] = [["9EBEFF", "23427A"]]
+    p = {"kind": "line", "x": ["First", "Latest"], "direct": True,
+         "series": [{"name": "Plan", "values": ["50", "40"]}]}
+    out = tmp_path / "contrast.pptx"
+    render(_deck(p), out, style=style)
+    xml = _slide(out, 1)
+    for name in ("Line value: Plan 0", "Line value: Plan 1"):
+        assert "23427A" in xml.split(f'name="{name}"')[1].split("</p:sp>")[0]

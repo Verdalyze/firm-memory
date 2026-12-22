@@ -14,7 +14,6 @@ them), bridge and stacked totals that add up, ring shares that sum to 100%.
 """
 import math
 import re
-from xml.sax.saxutils import escape as esc
 
 from . import render_pptx as rp
 
@@ -76,7 +75,7 @@ def _ring_mark(s, name, cx, y, w, h):
 def _arrow_line(s, name, x, y1, y2, color, head):
     """A vertical connector from y1 to y2 with an arrowhead at y2."""
     end = '<a:tailEnd type="triangle" w="sm" len="sm"/>' if y2 > y1 else '<a:headEnd type="triangle" w="sm" len="sm"/>'
-    s.add(f'<p:cxnSp><p:nvCxnSpPr><p:cNvPr id="{s._id()}" name="{esc(name)}"/><p:cNvCxnSpPr/><p:nvPr/></p:nvCxnSpPr>'
+    s.add(f'<p:cxnSp><p:nvCxnSpPr><p:cNvPr id="{s._id()}" name="{rp._attr(name)}"/><p:cNvCxnSpPr/><p:nvPr/></p:nvCxnSpPr>'
           f'<p:spPr>{rp._xfrm(x, min(y1, y2), 0, abs(y2 - y1))}<a:prstGeom prst="line"><a:avLst/></a:prstGeom>'
           f'<a:ln w="{round(0.75 * rp.PT)}">{rp._fill(color)}{end if head else ""}</a:ln></p:spPr></p:cxnSp>')
 
@@ -84,7 +83,7 @@ def _arrow_line(s, name, x, y1, y2, color, head):
 def _seg(s, name, x1, y1, x2, y2, color, pt=0.5):
     """A straight line from (x1, y1) to (x2, y2); unlike render_pptx.line it keeps the diagonal's direction."""
     flip = (' flipH="1"' if x2 < x1 else "") + (' flipV="1"' if y2 < y1 else "")
-    s.add(f'<p:cxnSp><p:nvCxnSpPr><p:cNvPr id="{s._id()}" name="{esc(name)}"/><p:cNvCxnSpPr/><p:nvPr/></p:nvCxnSpPr>'
+    s.add(f'<p:cxnSp><p:nvCxnSpPr><p:cNvPr id="{s._id()}" name="{rp._attr(name)}"/><p:cNvCxnSpPr/><p:nvPr/></p:nvCxnSpPr>'
           f'<p:spPr>{rp._xfrm(min(x1, x2), min(y1, y2), abs(x2 - x1), abs(y2 - y1)).replace("<a:xfrm>", f"<a:xfrm{flip}>")}'
           f'<a:prstGeom prst="line"><a:avLst/></a:prstGeom>{rp._ln(color, pt)}</p:spPr></p:cxnSp>')
 
@@ -99,7 +98,7 @@ def _path(s, name, pts, color, pt=1.5, fill=None, base=None):
     if fill:
         body = (f"<a:moveTo>{pt_(pts[0][0], base)}</a:moveTo><a:lnTo>{pt_(*pts[0])}</a:lnTo>"
                 + "".join(f"<a:lnTo>{pt_(*p)}</a:lnTo>" for p in pts[1:]) + f"<a:lnTo>{pt_(pts[-1][0], base)}</a:lnTo><a:close/>")
-    s.add(f'<p:sp><p:nvSpPr><p:cNvPr id="{s._id()}" name="{esc(name)}"/><p:cNvSpPr/><p:nvPr/></p:nvSpPr><p:spPr>'
+    s.add(f'<p:sp><p:nvSpPr><p:cNvPr id="{s._id()}" name="{rp._attr(name)}"/><p:cNvSpPr/><p:nvPr/></p:nvSpPr><p:spPr>'
           f'{rp._xfrm(x0, y0, w, h)}<a:custGeom><a:avLst/><a:gdLst/><a:ahLst/><a:cxnLst/><a:rect l="0" t="0" r="r" b="b"/>'
           f'<a:pathLst><a:path w="{w}" h="{h}"{"" if fill else " fill=\"none\""}>{body}</a:path></a:pathLst></a:custGeom>'
           f'{rp._fill(fill)}{rp._ln(None if fill else color, pt)}</p:spPr></p:sp>')
@@ -140,7 +139,7 @@ def draw(s, p, x, y, w, h):
             err = e
             continue
         s.n = t.n
-        s.add(f'<p:grpSp><p:nvGrpSpPr><p:cNvPr id="{s._id()}" name="{esc(p["kind"].title() + ": " + (p.get("title") or ""))}"/>'
+        s.add(f'<p:grpSp><p:nvGrpSpPr><p:cNvPr id="{s._id()}" name="{rp._attr(p["kind"].title() + ": " + (p.get("title") or ""))}"/>'
               f'<p:cNvGrpSpPr/><p:nvPr/></p:nvGrpSpPr><p:grpSpPr><a:xfrm><a:off x="{round(x)}" y="{round(y)}"/>'
               f'<a:ext cx="{round(w)}" cy="{round(h)}"/><a:chOff x="{round(x)}" y="{round(y)}"/>'
               f'<a:chExt cx="{round(w)}" cy="{round(h)}"/></a:xfrm></p:grpSpPr>{"".join(t.parts)}</p:grpSp>')
@@ -303,6 +302,24 @@ def _nice(span):
     return next(m * mag for m in (1, 2, 2.5, 5, 10) if m * mag >= raw)
 
 
+def _direct_error(p):
+    if not p.get("direct"):
+        return
+    series = p.get("series") or []
+    if len(p.get("x") or []) != 2 or p.get("events") or p.get("lines") or any(s.get("area") for s in series):
+        return "direct labels require two endpoints and no areas, events or reference lines"
+    names = [" ".join(s["name"].split()) if isinstance(s.get("name"), str) else "" for s in series]
+    if not all(names) or len(set(names)) != len(names):
+        return "direct labels require distinct, nonblank series names"
+    try:
+        fmt = rp._fmt(p.get("format") or "$0.00")
+    except ValueError as e:
+        return str(e)
+    values = {value(v) for s in series for v in (s.get("values") or [])} - {None}
+    if len({fmt(v) for v in values}) < len(values):
+        return "increase label precision to distinguish endpoint values"
+
+
 def _line(s, p, x, y, w, h, pt):
     """Share price history (Morgan Stanley p8): one freeform path per series (`area` fills below it), dashed
     reference `lines` (offer, unaffected, VWAP) labelled at the right, and numbered `events` (`at`: index into `x`)
@@ -315,8 +332,15 @@ def _line(s, p, x, y, w, h, pt):
     refs, events = p.get("lines") or [], p.get("events") or []
     allv = [v for vs in vals for v in vs] + [value(r["value"]) for r in refs]
     ax = p.get("axis")
+    if problem := _direct_error(p):
+        raise ValueError(problem)
+    direct = p.get("direct")
     if ax:
         lo, hi, step = float(ax["min"]), float(ax["max"]), float(ax["step"])
+    elif direct:
+        # An endpoint comparison has no axis ticks. Fit its labelled range, including flat series.
+        pad = (max(allv) - min(allv)) * 0.1 or 1
+        lo, hi, step = min(allv) - pad, max(allv) + pad, pad
     else:
         step = _nice(max(allv) - min(0, min(allv)))
         lo = 0.0 if min(allv) >= 0 else math.floor(min(allv) / step) * step
@@ -339,20 +363,34 @@ def _line(s, p, x, y, w, h, pt):
             key.append(wr)
         if sum(max(len(k_) * lh, d) + 0.06 * IN for k_ in key) > h:
             raise ValueError("event key is taller than the chart")
+    legend = len(series) > 1 and not direct
     items = [(sr["name"], c, "line") for sr, c in zip(series, colour)]
-    leg_h = _legend(s, items, x, y, w - kw, pt, draw=False) if len(series) > 1 else 0
-    labelled = any(sr.get("labels") for sr in series)
+    leg_h = _legend(s, items, x, y, w - kw, pt, draw=False) if legend else 0
+    labelled = direct or any(sr.get("labels") for sr in series)
     ticks = [] if labelled else [lo + i * step for i in range(int(round((hi - lo) / step)) + 1)]  # labelled: no axis
     yw = max([rp.text_w(f(v), pt) for v in ticks] + [0]) + 0.04 * IN
     rlabs = [f"{r['label']}: {f(value(r['value']))}" for r in refs]  # right of the plot, so never on the line
     rw = max([rp.text_w(lb, pt, True) + 0.1 * IN for lb in rlabs] + [0])
     px0, px1 = x + yw + 0.08 * IN, x + w - (kw + 0.25 * IN if events else 0.05 * IN) - rw
     py0, py1 = y + leg_h + 0.5 * lh, y + h - lh - 0.1 * IN
+    if direct:
+        # Prefer the darker family member for text on a white page.
+        dark = {light: shade for light, shade in rp._families()}
+        colour = [dark.get(c, c) if _ink(c) == t["text"] else c for c in colour]
+        # Put the name and both prices outside the plotted segments.
+        px0 = x + max(rp.text_w(sr["name"] + "  " + f(v[0]), pt, True)
+                      for sr, v in zip(series, vals)) + 0.11 * IN
+        crossing = sorted(range(len(vals)), key=lambda j: vals[j][0]) != sorted(range(len(vals)), key=lambda j: vals[j][1])
+        def end_label(sr, v):
+            return f(v) + ("  " + sr["name"] if crossing else "")
+        px1 = x + w - max(rp.text_w(end_label(sr, v[1]), pt, True)
+                          for sr, v in zip(series, vals)) - 0.11 * IN
+        py1 -= 0.5 * lh
     if py1 - py0 < max(6 * lh, 0.8 * IN) or px1 - px0 < 1.5 * IN:
         raise ValueError("line plot is too small")
     X = lambda i: px0 + (px1 - px0) * i / (len(xs) - 1)
     Y = lambda v: py1 - (py1 - py0) * (v - lo) / (hi - lo)
-    if len(series) > 1:
+    if legend:
         _legend(s, items, x, y, w - kw, pt)
     for v in ticks:
         rp.text(s, f"Line tick: {f(v)}", x, Y(v) - lh / 2, yw, lh, [f(v)], pt, t["grey_dark"], algn="r")
@@ -385,12 +423,18 @@ def _line(s, p, x, y, w, h, pt):
              for n in [max(4, int(math.hypot(b[0] - a[0], b[1] - a[1]) / (0.02 * IN)))] for u in range(n + 1)]
     hits = lambda bx, by, bw, bh: any(bx <= px <= bx + bw and by <= py <= by + bh for px, py in dense)
     for sr, c, ps, vs in zip(series, colour, pts, vals):
-        if not sr.get("labels"):
+        if not direct and not sr.get("labels"):
             continue
         for i, ((qx, qy), v) in enumerate(zip(ps, vs)):  # a dot and its value, above the point or else below
             rp.shape(s, f"Line point: {sr['name']} {i}", qx - 0.03 * IN, qy - 0.03 * IN, 0.06 * IN, 0.06 * IN, fill=c,
                      prst="ellipse")
             lab = f(v)
+            if direct:
+                lab = end_label(sr, v) if i else sr["name"] + "  " + lab
+                shift = rp.text_w(lab, pt, True) / 2 + 0.09 * IN
+                _label(s, boxes, f"Line value: {sr['name']} {i}", qx + (shift if i else -shift),
+                       qy - lh / 2, lab, pt, c)
+                continue
             lw = rp.text_w(lab, pt) + 0.02 * IN
             spots = [(min(max(qx + dx, x), px1 - lw), qy - lh - lift if up else qy + lift)
                      for lift in (0.05 * IN, 0.14 * IN, 0.24 * IN) for dx in (-lw / 2, -lw - 0.03 * IN, 0.03 * IN)
@@ -642,6 +686,8 @@ def check(p) -> list[str]:
                     if abs(value(tv) - got) > 0.5 * 10 ** -_decimals(tv) * len(series) + 1e-9:
                         probs.append(f"columns {name!r}: total {tv} for {cats[i]!r} is not the sum {got:g}")
     elif kind == "line":
+        if problem := _direct_error(p):
+            probs.append(problem)
         xs, series = p.get("x") or [], p.get("series") or []
         if len(xs) < 2 or not series:
             return [f"line {name!r}: needs 2+ x values and a series"]

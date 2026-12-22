@@ -147,6 +147,10 @@ def _ln(color=None, pt=0.75, dash=None):
     return f'<a:ln w="{round(pt * PT)}">{_fill(color)}{d}</a:ln>'
 
 
+def _attr(value):
+    return esc(value, {'"': '&quot;'})
+
+
 def _run(text, pt, color=None, bold=False, italic=False, underline=False):
     attrs = f' sz="{round(pt * 100)}" b="{int(bold)}" i="{int(italic)}"' + (' u="sng"' if underline else "")
     f = THEME["font"]
@@ -168,7 +172,7 @@ def shape(s, name, x, y, w, h, fill=None, line=None, prst="rect", paras=None, an
     nv = '<p:nvPr><p:ph type="title"/></p:nvPr>' if title else '<p:nvPr/>'
     body = "".join(paras) if paras else "<a:p><a:endParaRPr lang=\"en-US\"/></a:p>"
     v = f' vert="{vert}"' if vert else ""
-    s.add(f'<p:sp><p:nvSpPr><p:cNvPr id="{s._id()}" name="{esc(name)}"/><p:cNvSpPr/>{nv}</p:nvSpPr>'
+    s.add(f'<p:sp><p:nvSpPr><p:cNvPr id="{s._id()}" name="{_attr(name)}"/><p:cNvSpPr/>{nv}</p:nvSpPr>'
           f'<p:spPr>{_xfrm(x, y, w, h)}<a:prstGeom prst="{prst}">{f"<a:avLst>{av}</a:avLst>" if av else "<a:avLst/>"}</a:prstGeom>'
           f'{_fill(fill)}{line or _ln()}</p:spPr><p:txBody><a:bodyPr wrap="square" lIns="0" tIns="0" rIns="0" bIns="0" '
           f'anchor="{anchor}"{v}><a:noAutofit/></a:bodyPr><a:lstStyle/>{body}</p:txBody></p:sp>')
@@ -181,7 +185,7 @@ def text(s, name, x, y, w, h, lines, pt, color=None, bold=False, algn="l", ancho
 
 
 def line(s, name, x1, y1, x2, y2, color, pt=0.75, dash=None):
-    s.add(f'<p:cxnSp><p:nvCxnSpPr><p:cNvPr id="{s._id()}" name="{esc(name)}"/><p:cNvCxnSpPr/><p:nvPr/>'
+    s.add(f'<p:cxnSp><p:nvCxnSpPr><p:cNvPr id="{s._id()}" name="{_attr(name)}"/><p:cNvCxnSpPr/><p:nvPr/>'
           f'</p:nvCxnSpPr><p:spPr>{_xfrm(min(x1, x2), min(y1, y2), abs(x2 - x1), abs(y2 - y1))}'
           f'<a:prstGeom prst="line"><a:avLst/></a:prstGeom>{_ln(color, pt, dash)}</p:spPr></p:cxnSp>')
 
@@ -205,7 +209,7 @@ def table(s, name, x, y, cols, rows):
                     f'{_border("lnL", None, 0)}{_border("lnR", None, 0)}{_border("lnT", *top)}{_border("lnB", *bot)}'
                     f'{_fill(c.get("fill"))}</a:tcPr></a:tc>')
         trs += f'<a:tr h="{round(r["h"])}">{tcs}</a:tr>'
-    s.add(f'<p:graphicFrame><p:nvGraphicFramePr><p:cNvPr id="{s._id()}" name="{esc(name)}"/><p:cNvGraphicFramePr>'
+    s.add(f'<p:graphicFrame><p:nvGraphicFramePr><p:cNvPr id="{s._id()}" name="{_attr(name)}"/><p:cNvGraphicFramePr>'
           f'<a:graphicFrameLocks noGrp="1"/></p:cNvGraphicFramePr><p:nvPr/></p:nvGraphicFramePr>'
           f'<p:xfrm><a:off x="{round(x)}" y="{round(y)}"/><a:ext cx="{round(sum(cols))}" '
           f'cy="{round(sum(r["h"] for r in rows))}"/></p:xfrm><a:graphic><a:graphicData '
@@ -377,12 +381,16 @@ def _styled_header(s, sl):
     under = [r["y"] * s.h for r in st.get("rules") or [] if r["y"] * s.h > top]
     limit = min(under) - 0.004 * s.h if under else None
 
+    sub_gap = (sub or {}).get("gap", 0) * s.h
+    if sub and sub.get("rule"):
+        sub_gap = max(sub_gap, (sub["rule"][1] + 3) * PT)
+
     def layout(pt):
         lines = fit(title, w, hd.get("max_lines", 2) * TITLE_PT * LINE * PT, pt, pt, hd.get("bold", True))[1]
         y = top - _ASC * pt * PT + len(lines) * pt * LINE * PT
         sub_ = None
         if sl.get("subtitle") and sub:
-            y += sub.get("gap", 0) * s.h
+            y += sub_gap
             spt, sl_ = fit(_case(sl["subtitle"], sub.get("case")), w, sub.get("max_lines", 1) * SUB_PT * LINE * PT,
                            SUB_PT, SUB_FLOOR, sub.get("bold", False))
             sub_ = (y, spt, sl_)
@@ -426,6 +434,9 @@ def _styled_header(s, sl):
         _badge(s, sl["badge"], bdg[0] + bdg[2] / 2, top + 0.358 * pt * PT, bdg[2], _family(sl["badge"]))
     if sub_:
         sy, spt, sl_ = sub_
+        if sub.get("rule"):
+            ry = sy - sub_gap / 2
+            line(s, "Subtitle rule", x, ry, x + w, ry, *sub["rule"])
         text(s, "Subtitle", x, sy, w, len(sl_) * spt * LINE * PT, sl_, spt, sub["color"], bold=sub.get("bold", False),
              italic=sub.get("italic", False))
     return max(y + 0.1 * EMU_IN, st.get("content_top", 0) * s.h + shift)
