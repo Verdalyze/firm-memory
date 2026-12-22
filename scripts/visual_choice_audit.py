@@ -2,6 +2,7 @@
 
 import argparse
 import json
+import re
 from collections import Counter
 from pathlib import Path
 
@@ -26,6 +27,13 @@ def signature(slide):
     return frozenset(result)
 
 
+# A review cue only. A note can refer to a different page or a quoted source.
+MARK_NOTE = re.compile(
+    r"\b(?:(?:dashed|dotted)\s+lines?|lines?\s+(?:is|are)\s+(?:dashed|dotted)"
+    r"|bars?\s+(?:show|represent|indicate)s?)\b", re.IGNORECASE
+)
+
+
 def summarize(rows):
     seen = set()
     counts = Counter()
@@ -40,6 +48,8 @@ def summarize(rows):
         if not seq:
             counts["no_valid"] += 1
             continue
+        if not seq[0] and any(MARK_NOTE.search(note) for note in r["picks"][0]["slide"].get("footnotes") or []):
+            counts["review_first_notes"] += 1
         graphs = {s for s in seq if s}
         counts["no_graph"] += not graphs
         counts["graph_first"] += bool(seq[0])

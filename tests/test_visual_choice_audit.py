@@ -32,3 +32,18 @@ def test_bad_input_does_not_inflate_counts():
     with pytest.raises(ValueError):
         signature(panel("unknown"))
     assert summarize([frame()])["no_valid"] == 1
+
+
+def test_missing_mark_notes_flagged_only_on_non_graph_winners():
+    notes = ["Bars show value per share.", "Reference lines are dashed."]
+    table = dict(panel("table"), footnotes=notes)
+    graph = dict(panel("columns"), footnotes=notes)
+    unrelated = dict(panel("table"), footnotes=["EBITDA by line of business.", "Line items in USD."])
+    assert summarize([frame(table, graph)])["review_first_notes"] == 1
+    assert summarize([frame(graph, table)])["review_first_notes"] == 0
+    assert summarize([frame(unrelated)])["review_first_notes"] == 0
+
+
+def test_detects_marks_without_exact_source_wording():
+    for text in ("Dashed line indicates the bid.", "The bars represent revenue.", "DOTTED LINES show the median."):
+        assert summarize([frame(dict(panel("table"), footnotes=[text]))])["review_first_notes"] == 1
