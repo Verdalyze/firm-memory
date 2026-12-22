@@ -85,7 +85,7 @@ type failures, 0 of the rest). 13 by heading split, 3 by dropping 4 to 6 rows, 3
 No frame became a valid multi-page set. Continuation cannot fix a band, a stretch or a collision, which is
 most of the set.
 
-## Eye check (every as-designed page viewed side by side with its exemplar)
+## Eye check (as-designed pages viewed side by side with their exemplars; every P-grid page, and every P-pour page except the second page of KR-PREC2)
 
 P-grid, by task: accept 0, near 6 (LE-FF, LE-PREC, MQ-SUM, MQ-PREC, KR-SUM, EV-COMPS), reject 6
 (MO-COMPS subtitle over panel title; EV-PREM two-row table stretched across the page; KR-COMPS2 notes
