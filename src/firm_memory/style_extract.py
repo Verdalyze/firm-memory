@@ -15,6 +15,7 @@ import statistics
 import subprocess
 import tempfile
 import zipfile
+import xml.etree.ElementTree as ET
 from pathlib import Path
 
 from .fidelity import _read_bmp
@@ -800,107 +801,784 @@ def measure_layout(path, page=None) -> dict:
     return {"size": (W, H), "content": [top / H, bottom / H], "boxes": boxes, "page": m}
 
 
-# ---------- native .pptx ----------
+# ---------- native .pptx (wave 5 AC: docs/research/protocols/AC-native.md) ----------
+# Reads only OOXML semantics: placeholder types, geometry, run / paragraph / line / table-cell properties, the theme
+# and the text. Never shape names or custom properties (a test renames every shape and expects the same profile).
 
 _A = "{http://schemas.openxmlformats.org/drawingml/2006/main}"
+_PM = "{http://schemas.openxmlformats.org/presentationml/2006/main}"
+_EMU_IN, _PT = 914400, 12700
+_ALIAS = {"tx1": "dk1", "tx2": "dk2", "bg1": "lt1", "bg2": "lt2"}
+_NUM = re.compile(r"^\(?[-−–]?\s?[$€£]?\s?\(?\d[\d,]*(\.\d+)?\s?[%x]?\)?$")
 
 
-def extract_pptx(path) -> dict:
-    """Theme colours and fonts, and the title placeholder geometry and type, from a .pptx package."""
-    import xml.etree.ElementTree as ET
+def _mode(vals, key=lambda v: v):
+    """Most common value (by `key`); ties go to the larger value. None when empty."""
+    vals = [v for v in vals if v is not None]
+    if not vals:
+        return None
+    cnt = {}
+    for v in vals:
+        cnt.setdefault(key(v), []).append(v)
+    best = max(cnt.values(), key=lambda g: (len(g), g[0] if not isinstance(g[0], (list, dict, tuple)) else 0))
+    return best[0]
+
+
+def _fill_of(el, scheme):
+    """Hex of a solidFill child of `el` (srgbClr or schemeClr), None for noFill or nothing."""
+    if el is None:
+        return None
+    f = el.find(f"{_A}solidFill")
+    if f is None:
+        return None
+    c = f.find(f"{_A}srgbClr")
+    if c is not None:
+        return c.get("val").upper()
+    c = f.find(f"{_A}schemeClr")
+    if c is not None:
+        v = scheme.get(_ALIAS.get(c.get("val"), c.get("val")))
+        return v.upper() if v else None
+    return None
+
+
+def _line_of(ln, scheme):
+    """(colour, pt, dash) of an a:ln / a:lnB element; colour None when there is no line."""
+    if ln is None or ln.find(f"{_A}noFill") is not None:
+        return None, 0, None
+    c = _fill_of(ln, scheme)
+    d = ln.find(f"{_A}prstDash")
+    return c, round(int(ln.get("w", "12700")) / _PT, 3), d.get("val") if d is not None else None
+
+
+def _paras(tx, scheme):
+    out = []
+    if tx is None:
+        return out
+    for p in tx.findall(f"{_A}p"):
+        ppr = p.find(f"{_A}pPr")
+        runs = []
+        for r in p.findall(f"{_A}r"):
+            rpr, t = r.find(f"{_A}rPr"), r.find(f"{_A}t")
+            rpr = rpr if rpr is not None else ET.Element("x")
+            lat = rpr.find(f"{_A}latin")
+            runs.append({"t": t.text or "" if t is not None else "", "sz": int(rpr.get("sz")) / 100 if rpr.get("sz") else None,
+                         "b": rpr.get("b") in ("1", "true"), "i": rpr.get("i") in ("1", "true"),
+                         "u": rpr.get("u") not in (None, "none"), "color": _fill_of(rpr, scheme),
+                         "font": lat.get("typeface") if lat is not None else None,
+                         "pitch": lat.get("pitchFamily") if lat is not None else None,
+                         "spc": int(rpr.get("spc")) if rpr.get("spc") else None})
+        out.append({"algn": ppr.get("algn", "l") if ppr is not None else "l",
+                    "marL": int(ppr.get("marL", 0)) if ppr is not None else 0,
+                    "marR": int(ppr.get("marR", 0)) if ppr is not None else 0,
+                    "runs": runs, "text": "".join(r["t"] for r in runs)})
+    return out
+
+
+def _xf(el):
+    off, ext = el.find(f"{_A}off"), el.find(f"{_A}ext")
+    if off is None or ext is None:
+        return None
+    return int(off.get("x")), int(off.get("y")), int(ext.get("cx")), int(ext.get("cy"))
+
+
+def _walk(tree, scheme, tf=lambda x, y, w, h: (x, y, w, h)):
+    """Shapes of a spTree, group transforms applied: dicts with kind sp | ln | tbl and EMU geometry."""
+    out = []
+    for el in tree:
+        tag = el.tag.replace(_PM, "")
+        if tag == "grpSp":
+            g = el.find(f"{_PM}grpSpPr/{_A}xfrm")
+            o, ch = _xf(g) if g is not None else None, None
+            if g is not None:
+                co, ce = g.find(f"{_A}chOff"), g.find(f"{_A}chExt")
+                ch = (int(co.get("x")), int(co.get("y")), int(ce.get("cx")) or 1, int(ce.get("cy")) or 1) \
+                    if co is not None and ce is not None else None
+            if o and ch:
+                sx, sy = o[2] / ch[2] if ch[2] else 1, o[3] / ch[3] if ch[3] else 1
+                inner = (lambda f, o=o, ch=ch, sx=sx, sy=sy: lambda x, y, w, h: f(
+                    o[0] + (x - ch[0]) * sx, o[1] + (y - ch[1]) * sy, w * sx, h * sy))(tf)
+            else:
+                inner = tf
+            out += _walk(el, scheme, inner)
+        elif tag == "sp":
+            sppr = el.find(f"{_PM}spPr")
+            g = sppr.find(f"{_A}xfrm") if sppr is not None else None
+            if g is None or _xf(g) is None:
+                continue
+            x, y, w, h = tf(*_xf(g))
+            ph = el.find(f".//{_PM}nvPr/{_PM}ph")
+            geom = sppr.find(f"{_A}prstGeom")
+            bp = el.find(f".//{_A}bodyPr")
+            out.append({"kind": "sp", "x": x, "y": y, "w": w, "h": h,
+                        "ph": ph.get("type", "body") if ph is not None else None,
+                        "prst": geom.get("prst") if geom is not None else None, "fill": _fill_of(sppr, scheme),
+                        "line": _line_of(sppr.find(f"{_A}ln"), scheme),
+                        "vert": bp.get("vert") if bp is not None else None,
+                        "anchor": bp.get("anchor", "t") if bp is not None else "t",
+                        "tIns": int(bp.get("tIns", 45720)) if bp is not None else 45720,
+                        "lIns": int(bp.get("lIns", 91440)) if bp is not None else 91440,
+                        "paras": _paras(el.find(f"{_PM}txBody"), scheme)})
+        elif tag == "cxnSp":
+            g = el.find(f"{_PM}spPr/{_A}xfrm")
+            if g is None or _xf(g) is None:
+                continue
+            x, y, w, h = tf(*_xf(g))
+            c, pt, dash = _line_of(el.find(f"{_PM}spPr/{_A}ln"), scheme)
+            if c:
+                out.append({"kind": "ln", "x1": x, "y1": y, "x2": x + w, "y2": y + h, "color": c, "pt": pt, "dash": dash})
+        elif tag == "graphicFrame":
+            tbl = el.find(f".//{_A}tbl")
+            g = el.find(f"{_PM}xfrm")
+            if tbl is None or g is None:
+                continue
+            x, y, _, _ = tf(*_xf(g))
+            cols = [int(c.get("w")) for c in tbl.findall(f"{_A}tblGrid/{_A}gridCol")]
+            rows = []
+            for tr in tbl.findall(f"{_A}tr"):
+                cells = []
+                for tc in tr.findall(f"{_A}tc"):
+                    pr = tc.find(f"{_A}tcPr")
+                    pr = pr if pr is not None else ET.Element("x")
+                    cells.append({"paras": _paras(tc.find(f"{_A}txBody"), scheme), "fill": _fill_of(pr, scheme),
+                                  "T": _line_of(pr.find(f"{_A}lnT"), scheme), "B": _line_of(pr.find(f"{_A}lnB"), scheme),
+                                  "marT": int(pr.get("marT", 45720))})
+                rows.append({"h": int(tr.get("h")), "cells": cells})
+            out.append({"kind": "tbl", "x": x, "y": y, "w": sum(cols), "h": sum(r["h"] for r in rows), "cols": cols,
+                        "rows": rows})
+    return out
+
+
+def _text(e):
+    return "\n".join(p["text"] for p in e.get("paras", []))
+
+
+def _run0(e):
+    return next((r for p in e.get("paras", []) for r in p["runs"] if r["t"].strip()), None)
+
+
+def _cell_text(c):
+    return " ".join(p["text"] for p in c["paras"]).strip()
+
+
+def _is_num(t):
+    return bool(_NUM.match(t.replace(" ", ""))) if t else False
+
+
+def _read_pptx(path):
+    ET_ = ET
     z = zipfile.ZipFile(path)
     names = z.namelist()
-    pres = ET.fromstring(z.read("ppt/presentation.xml"))
-    sz = pres.find(".//{http://schemas.openxmlformats.org/presentationml/2006/main}sldSz")
+    pres = ET_.fromstring(z.read("ppt/presentation.xml"))
+    sz = pres.find(f".//{_PM}sldSz")
     cx, cy = int(sz.get("cx")), int(sz.get("cy"))
-    theme_name = next((n for n in sorted(names) if re.match(r"ppt/theme/theme\d+\.xml$", n)), None)
     scheme, fonts = {}, {}
+    theme_name = next((n for n in sorted(names) if re.match(r"ppt/theme/theme\d+\.xml$", n)), None)
     if theme_name:
-        th = ET.fromstring(z.read(theme_name))
+        th = ET_.fromstring(z.read(theme_name))
         cs = th.find(f".//{_A}clrScheme")
         for el in cs if cs is not None else []:
-            tag = el.tag.replace(_A, "")
-            c = el.find(f"{_A}srgbClr")
-            s = el.find(f"{_A}sysClr")
-            scheme[tag] = (c.get("val") if c is not None else s.get("lastClr") if s is not None else None)
+            c, s = el.find(f"{_A}srgbClr"), el.find(f"{_A}sysClr")
+            scheme[el.tag.replace(_A, "")] = c.get("val") if c is not None else s.get("lastClr") if s is not None else None
         for kind in ("major", "minor"):
             f = th.find(f".//{_A}{kind}Font/{_A}latin")
             if f is not None:
                 fonts[kind] = f.get("typeface")
-    alias = {"tx1": "dk1", "tx2": "dk2", "bg1": "lt1", "bg2": "lt2"}
+    order = [n for n in names if re.match(r"ppt/slides/slide\d+\.xml$", n)]
+    order.sort(key=lambda s: int(re.findall(r"\d+", s)[-1]))
+    slides = []
+    for n in order:
+        tree = ET_.fromstring(z.read(n)).find(f"{_PM}cSld/{_PM}spTree")
+        slides.append(_walk(tree, scheme) if tree is not None else [])
+    masters = [ET_.fromstring(z.read(n)) for n in sorted(names) if re.match(r"ppt/(slideLayouts|slideMasters)/.*\.xml$", n)]
+    return {"cx": cx, "cy": cy, "scheme": scheme, "fonts": fonts, "slides": slides, "masters": masters, "names": names}
 
-    def colour(el):
-        if el is None:
-            return None
-        c = el.find(f".//{_A}solidFill/{_A}srgbClr")
-        if c is not None:
-            return c.get("val").upper()
-        c = el.find(f".//{_A}solidFill/{_A}schemeClr")
-        if c is not None:
-            return (scheme.get(alias.get(c.get("val"), c.get("val"))) or "").upper() or None
+
+def _face_asc(face):
+    from .render_pptx import _FACES
+    return _FACES.get(face, _FACES["Arial"])["asc"]
+
+
+def _slide_roles(els, cx, cy, page):
+    """Furniture of one slide: title, subtitle, header rules, logo, tag, notes, footer; the rest is content."""
+    sps = [e for e in els if e["kind"] == "sp"]
+    lns = [e for e in els if e["kind"] == "ln"]
+    r = {"title": next((e for e in sps if e["ph"] in ("title", "ctrTitle")), None)}
+    if r["title"] is None:  # no placeholder: the biggest text in the top 25%
+        top = [e for e in sps if e["y"] < 0.25 * cy and _run0(e) and _run0(e)["sz"]]
+        r["title"] = max(top, key=lambda e: _run0(e)["sz"], default=None)
+    t = r["title"]
+    used = {id(t)} if t else set()
+    # page number: the slide's own number, alone, in the bottom 15%
+    pn = next((e for e in sps if e["y"] > 0.85 * cy and _text(e).strip() == str(page)), None)
+    r["page"] = pn
+    if pn:
+        used.add(id(pn))
+        same = [e for e in sps if id(e) not in used and abs(e["y"] - pn["y"]) <= 0.004 * cy and _text(e).strip()]
+        r["footer_text"] = same
+        used |= {id(e) for e in same}
+        r["page_bar"] = next((e for e in lns if abs(e["x1"] - e["x2"]) < 1 and e["y1"] <= pn["y"] + pn["h"]
+                              and e["y2"] >= pn["y"] and abs((e["x1"] - (pn["x"] + pn["w"] / 2))) < 0.04 * cx), None)
+    else:
+        r["footer_text"], r["page_bar"] = [], None
+    # subtitle: flush with the title, starting within two title lines below it, smaller type
+    sub = None
+    if t and _run0(t):
+        tb = t["y"] + t["h"]
+        tsz = _run0(t)["sz"] or 0
+        cand = [e for e in sps if id(e) not in used and _run0(e) and abs(e["x"] - t["x"]) <= 0.003 * cx
+                and tb - 0.002 * cy <= e["y"] <= tb + 2.2 * tsz * _PT and (_run0(e)["sz"] or 99) < tsz]
+        sub = min(cand, key=lambda e: e["y"], default=None)
+    r["subtitle"] = sub
+    if sub:
+        used.add(id(sub))
+    head_end = (sub or t)["y"] + (sub or t)["h"] if (sub or t) else 0.15 * cy
+    # header shapes: other shapes wholly inside the heading band
+    r["header"] = [e for e in sps if id(e) not in used and e["y"] + e["h"] <= head_end + 0.01 * cy
+                   and e["y"] < 0.3 * cy]
+    used |= {id(e) for e in r["header"]}
+    # notes: the lowest wide block of small text above the footer
+    low = [e for e in sps if id(e) not in used and e["y"] > 0.5 * cy and _run0(e) and (_run0(e)["sz"] or 99) <= 9.5
+           and e["w"] >= 0.2 * cx and not e["fill"]]
+    notes = []
+    if low:
+        bot = max(e["y"] + e["h"] for e in low)
+        notes = sorted((e for e in low if abs(e["y"] + e["h"] - bot) <= 0.01 * cy or abs(e["y"] - max(
+            low, key=lambda q: q["y"] + q["h"])["y"]) <= 0.002 * cy), key=lambda e: e["x"])
+    r["notes"] = notes
+    used |= {id(e) for e in notes}
+    r["content"] = [e for e in els if id(e) not in used]
+    return r
+
+
+def _tables(slides):
+    """Standard tables (a header row, then body rows), with the role of each body row."""
+    out = []
+    for els in slides:
+        for e in els:
+            if e["kind"] != "tbl" or len(e["rows"]) < 2 or len(e["cols"]) < 2:
+                continue
+            first = e["rows"][0]["cells"]
+            # labelled panel: a filled label column of bold white text, no header row
+            if all(r["cells"][0]["fill"] and r["cells"][0]["fill"] != (r["cells"][1]["fill"] or "") for r in e["rows"]):
+                out.append(dict(e, role="labelled"))
+                continue
+            out.append(dict(e, role="table"))
+    return out
+
+
+def _numbers(tables):
+    """Number conventions from table cells as drawn."""
+    paren = minus = space = nospace = 0
+    first_dol = rest_dol = rest_amt = 0
+    hang = nohang = 0
+    for tb in tables:
+        body = tb["rows"][1:]
+        for i, r in enumerate(body):
+            key = any(c["T"][0] for c in r["cells"]) or any(ru["b"] for c in r["cells"] for p in c["paras"] for ru in p["runs"])
+            for c in r["cells"][1:]:
+                t = _cell_text(c)
+                if not _is_num(t):
+                    continue
+                paren += bool(re.match(r"^\(.*\d.*\)$", t))
+                minus += bool(re.match(r"^[-−–]", t))
+                if re.match(r"^\(?[$€£] \d", t) or re.search(r"\d [%x]\)?$", t):
+                    space += 1
+                elif re.match(r"^\(?[$€£]\d", t) or re.search(r"\d[%x]\)?$", t):
+                    nospace += 1
+                if re.search(r"\d", t) and "%" not in t and not t.rstrip(")").endswith("x"):
+                    if i == 0:
+                        first_dol += "$" in t
+                    elif not key:
+                        rest_amt += 1
+                        rest_dol += "$" in t
+                m = max((p["marR"] for p in c["paras"]), default=0)
+                if not t.endswith(")"):
+                    hang += m > 0
+                    nohang += m == 0
+    out = {}
+    if paren and not minus:
+        out["negative"] = "parens"
+    elif minus and not paren:
+        out["negative"] = "minus"
+    if first_dol and rest_amt and rest_dol == 0:
+        out["dollar"] = "first_total"
+    if space or nospace:
+        out["space"] = space > nospace
+    if hang:
+        out["hang_parens"] = True
+    return out
+
+
+def _football(r, cx, cy):
+    """Marks of one football-field slide, or None: gridlines, reference lines, tick colour, bands with their bar
+    fills and row-label colours, bars, the bar height over the row pitch and the axis."""
+    c = r["content"]
+    vl = [e for e in c if e["kind"] == "ln" and abs(e["x1"] - e["x2"]) < 1 and e["y2"] - e["y1"] > 0.1 * cy]
+    groups = {}
+    for e in vl:
+        groups.setdefault((e["color"], e["pt"], e["dash"]), []).append(e)
+    grid = max((g for k, g in groups.items() if not k[2] and len(g) >= 3), key=len, default=[])
+    bands = [e for e in c if e["kind"] == "sp" and e["vert"] in ("vert270", "vert") and e["fill"]]
+    if not grid or not bands:
         return None
+    gx0 = min(e["x1"] for e in grid)
+    axis = max((e for e in c if e["kind"] == "ln" and abs(e["y1"] - e["y2"]) < 1 and e["x1"] >= gx0 - 1
+                and e["x2"] - e["x1"] > 0.2 * cx), key=lambda e: e["y1"], default=None)
+    refs = [e for e in vl if e not in grid]
+    ticks = [e for e in c if e["kind"] == "sp" and axis and axis["y1"] <= e["y"] <= axis["y1"] + 0.06 * cy
+             and _is_num(_text(e).strip()) and _run0(e)]
+    bars = sorted((e for e in c if e["kind"] == "sp" and e["fill"] and not _text(e).strip() and e["prst"] == "rect"
+                   and e["x"] >= gx0 - 0.1 * cx and e["h"] < 0.12 * cy and e not in bands), key=lambda e: e["y"])
+    labels = [e for e in c if e["kind"] == "sp" and _run0(e) and e["x"] < gx0 and e not in bands
+              and any(b["x"] + b["w"] <= e["x"] for b in bands) and _run0(e)["b"]]
+    alts = [e for e in c if e["kind"] == "sp" and not e["fill"] and e["line"][0] and e["line"][2] and e["x"] >= gx0 - 1
+            and not _text(e).strip()]
+    out = {"alts": alts, "grid": grid, "refs": refs, "axis": axis, "bands": sorted(bands, key=lambda e: e["y"]), "bars": bars,
+           "tick": _mode([_run0(e)["color"] for e in ticks]), "labels": labels}
+    cys = [b["y"] + b["h"] / 2 for b in bars]
+    d = sorted(b - a for a, b in zip(cys, cys[1:]) if b - a > 0.002 * cy)
+    out["pitch"] = d[0] if d else None
+    out["bar_h"] = _mode([b["h"] for b in bars])
+    return out
 
-    title = None
-    parts = sorted((n for n in names if re.match(r"ppt/slides/slide\d+\.xml$", n)),
-                   key=lambda s: int(re.findall(r"\d+", s)[-1]))
-    parts += sorted(n for n in names if re.match(r"ppt/slideLayouts/slideLayout\d+\.xml$", n))
-    parts += sorted(n for n in names if re.match(r"ppt/slideMasters/slideMaster\d+\.xml$", n))
-    master_style = next((el for n in parts if "slideMaster" in n for el in [ET.fromstring(z.read(n)).find(
-        ".//{http://schemas.openxmlformats.org/presentationml/2006/main}titleStyle/" + _A + "lvl1pPr/" + _A + "defRPr")]
-        if el is not None), None)
-    for n in parts:
-        root = ET.fromstring(z.read(n))
-        for sp in root.iter("{http://schemas.openxmlformats.org/presentationml/2006/main}sp"):
-            ph = sp.find(".//{http://schemas.openxmlformats.org/presentationml/2006/main}ph")
-            if ph is None or ph.get("type") not in ("title", "ctrTitle"):
-                continue
-            off, ext = sp.find(f".//{_A}xfrm/{_A}off"), sp.find(f".//{_A}xfrm/{_A}ext")
-            if off is None:
-                continue
-            rpr = sp.find(f".//{_A}r/{_A}rPr")
-            bp = sp.find(f".//{_A}bodyPr")
-            title = {"off": (int(off.get("x")), int(off.get("y"))), "ext": (int(ext.get("cx")), int(ext.get("cy"))),
-                     "rpr": rpr, "lIns": int(bp.get("lIns", 91440)) if bp is not None else 91440,
-                     "tIns": int(bp.get("tIns", 45720)) if bp is not None else 45720,
-                     "anchor": bp.get("anchor", "t") if bp is not None else "t", "part": n}
-            break
-        if title:
-            break
-    face = fonts.get("major") or fonts.get("minor")
-    known = {"Arial", "Helvetica", "Times New Roman"}
-    prof = {"slug": Path(path).stem, "schema": 1, "measured_from": [Path(path).name],
-            "font": face if face in known else "Arial",
-            "font_observed": f"theme major {fonts.get('major')}, minor {fonts.get('minor')}"
-            + ("" if face in known else "; not metric-known, drawn in Arial")}
-    conf = {"font": 1.0 if face in known else 0.5}
+
+def _legend_fills(roles):
+    """Series colours of chart legends in order: small filled squares, each with a text box right beside it."""
+    best = []
+    for r in roles:
+        sps = [e for e in r["content"] if e["kind"] == "sp"]
+        keys = sorted((e for e in sps if e["fill"] and not _text(e).strip() and e["w"] < 0.03 * 12192000
+                       and abs(e["w"] - e["h"]) <= 0.1 * max(e["w"], 1)
+                       and any(q is not e and _text(q).strip() and abs(q["x"] - (e["x"] + e["w"])) < 0.1 * _EMU_IN
+                               and abs((q["y"] + q["h"] / 2) - (e["y"] + e["h"] / 2)) < 0.1 * _EMU_IN for q in sps)),
+                      key=lambda e: (round(e["y"] / 50000), e["x"]))
+        if len(keys) > len(best):
+            best = keys
+    return [e["fill"] for e in best]
+
+
+def _band_label_colour(f, band):
+    ls = [e for e in f["labels"] if band["y"] <= e["y"] + e["h"] / 2 <= band["y"] + band["h"]]
+    return _mode([_run0(e)["color"] for e in ls])
+
+
+def _panel_titles(r, cx, cy):
+    """(title box, units box or None, rule line or None, table) for each table with a bold text box right above."""
+    out = []
+    sps = [e for e in r["content"] if e["kind"] == "sp" and _run0(e)]
+    for tb in (e for e in r["content"] if e["kind"] == "tbl"):
+        above = [e for e in sps if e["y"] + e["h"] <= tb["y"] + 1 and tb["y"] - (e["y"] + e["h"]) <= 0.3 * _EMU_IN
+                 and min(e["x"] + e["w"], tb["x"] + tb["w"]) - max(e["x"], tb["x"]) >= 0.5 * tb["w"]]
+        if not above:
+            continue
+        low = max(above, key=lambda e: e["y"])
+        stack = [e for e in above if abs(e["y"] + e["h"] - low["y"]) <= 1 and abs(e["x"] - low["x"]) <= 1]
+        title, units = (stack[0], low) if stack else (low, None)
+        if not _run0(title)["b"] and units is None:
+            continue
+        rule = next((e for e in r["content"] if e["kind"] == "ln" and abs(e["y1"] - e["y2"]) < 1
+                     and low["y"] + low["h"] <= e["y1"] <= tb["y"] and abs(e["x1"] - low["x"]) <= 1), None)
+        out.append((title, units, rule, tb))
+    return out
+
+
+def extract_pptx(path) -> dict:
+    """A schema-1 profile from a native .pptx: the theme (palette, fonts) and, voted over the slides, the title,
+    subtitle, header rules, logo block and tag, notes, footer, body type and row pitch, tables (rules, fills, key
+    rows, indents, number conventions) and football-field marks. `confidence` is the share of slides agreeing."""
+    d = _read_pptx(path)
+    cx, cy, scheme, fonts = d["cx"], d["cy"], d["scheme"], d["fonts"]
+    n = max(len(d["slides"]), 1)
+    fx = lambda v: round(v / cx, 4)
+    fy = lambda v: round(v / cy, 4)
+    em = lambda pt: round(pt * _PT / cy, 4)
+    roles = [_slide_roles(els, cx, cy, i) for i, els in enumerate(d["slides"], 1)]
+    prof = {"slug": Path(path).stem, "schema": 1, "measured_from": [Path(path).name]}
+    conf = {}
+
+    def vote(path_, vals, key=None):
+        vals_ = [v for v in vals if v is not None]
+        v = _mode(vals_, key or (lambda q: q if not isinstance(q, float) else round(q, 3)))
+        if v is None:
+            return None
+        k = key or (lambda q: q if not isinstance(q, float) else round(q, 3))
+        conf[path_] = round(sum(k(q) == k(v) for q in vals_) / n, 2)
+        return v
+
+    # fonts: the theme's major (title) and minor (body) faces; runs that carry a pitch family declare the pair form
+    runs = [ru for r in roles for e in [r["title"]] if e for p in e["paras"] for ru in p["runs"]]
+    major, minor = fonts.get("major") or fonts.get("minor") or "Arial", fonts.get("minor") or fonts.get("major") or "Arial"
+    title_face = _mode([ru["font"] for ru in runs]) or major
+    if any(ru["pitch"] for ru in runs):
+        prof["font"] = {"title": title_face, "body": minor}
+        if any(ru["pitch"] == "18" for ru in runs):
+            prof["font"]["generic"] = "serif"
+    else:
+        prof["font"] = minor
+    prof["font_observed"] = f"theme major {fonts.get('major')}, minor {fonts.get('minor')}"
+    conf["font"] = 0.9
+
+    # palette: the theme slots render_pptx writes (dk2/accent1 primary, accent2 accent, accent3 primary_mid,
+    # accent4 accent_light, accent5 grey, accent6 grey_light, lt2 grey_faint); text and tint come from the slides
     pal = {}
-    if scheme:
-        acc = [scheme.get(f"accent{i}") for i in range(1, 7) if scheme.get(f"accent{i}")]
-        pal = {"primary": scheme.get("dk2"), "text": scheme.get("dk1"), "grey_faint": scheme.get("lt2")}
-        others = [a for a in acc if a != pal["primary"]]
-        if others:
-            pal["accent"] = others[0]
-        pal = {k: v.upper() for k, v in pal.items() if v}
-        prof["families"] = [[a.upper(), _darken(a.upper())] for a in dict.fromkeys(acc[:4])]
-        conf.update({f"palette.{k}": 0.6 for k in pal}, families=0.5)  # declared, not necessarily used on pages
-    prof["palette"] = pal
-    if title:
-        rpr, lvl = title["rpr"], master_style      # the run's own props, else the master's title style
-        get = lambda k: (rpr.get(k) if rpr is not None and rpr.get(k) is not None
-                         else lvl.get(k) if lvl is not None else None)
-        pt = int(get("sz")) / 100 if get("sz") else None
-        x, y = title["off"]
-        t = {"x": round((x + title["lIns"]) / cx, 4), "bold": get("b") in ("1", "true"),
-             "italic": get("i") in ("1", "true"), "case": "as-is", "max_lines": 2}
-        if pt:
-            t["size"] = round(pt * 12700 / cy, 4)
-            if title["anchor"] == "t":   # cap top = box top + inset + ASC em
-                t["top"] = round((y + title["tIns"] + ASC * pt * 12700) / cy, 4)
-        c = colour(rpr) or colour(lvl)
+    for k, slot in (("primary", "accent1"), ("accent", "accent2"), ("primary_mid", "accent3"),
+                    ("accent_light", "accent4"), ("grey", "accent5"), ("grey_light", "accent6"),
+                    ("grey_faint", "lt2")):
+        if scheme.get(slot):
+            pal[k] = scheme[slot].upper()
+    if scheme.get("dk2") and "primary" not in pal:
+        pal["primary"] = scheme["dk2"].upper()
+
+    # title
+    T = [r["title"] for r in roles if r["title"] and _run0(r["title"])]
+    if T:
+        t = {}
+        r0 = lambda e: _run0(e)
+        szs = [r0(e)["sz"] for e in T if r0(e)["sz"]]
+        rep2 = [v for v in set(szs) if szs.count(v) >= 2]
+        size = max(rep2) if rep2 else vote("title.size", szs)
+        asc = _face_asc(title_face)
+        t["size"] = em(size) if size else None
+        t["top"] = fy(vote("title.top", [e["y"] + (e["tIns"] if e["anchor"] == "t" else 0) + asc * r0(e)["sz"] * _PT
+                                         for e in T if r0(e)["sz"]], key=lambda v: round(v / cy, 3)))
+        t["x"] = fx(vote("title.x", [e["x"] for e in T], key=lambda v: round(v / cx, 3)))
+        t["x1"] = fx(vote("title.x1", [e["x"] + e["w"] for e in T], key=lambda v: round(v / cx, 3)))
+        t["bold"] = vote("title.bold", [r0(e)["b"] for e in T])
+        t["italic"] = vote("title.italic", [r0(e)["i"] for e in T])
+        c = vote("title.color", [r0(e)["color"] for e in T])
         if c:
             t["color"] = c
-        prof["title"] = t
-        conf.update({f"title.{k}": 0.9 for k in t if k not in ("case", "max_lines")})
+        texts = [_text(e) for e in T]
+        letters = [ch for s in texts for ch in s if ch.isalpha()]
+        lower_words = lambda s: [w for w in s.split()[1:] if w[:1].isalpha() and sum(ch.isupper() for ch in w) <= 1]
+        if letters and all(ch.isupper() for ch in letters):
+            t["case"] = "upper"
+        elif any(lower_words(s) for s in texts) and all(not w[:1].isupper() for s in texts for w in lower_words(s)):
+            t["case"] = "sentence"
+        else:
+            t["case"] = "as-is"
+        t["max_lines"] = max(2, max(len(e["paras"]) for e in T))
+        prof["title"] = {k: v for k, v in t.items() if v is not None}
+
+    # subtitle
+    S = [(r["title"], r["subtitle"]) for r in roles if r["subtitle"] and r["title"]]
+    if S:
+        s = {}
+        sz = vote("subtitle.size", [_run0(e)["sz"] for _, e in S])
+        s["size"] = em(sz) if sz else None
+        s["bold"] = vote("subtitle.bold", [_run0(e)["b"] for _, e in S])
+        s["italic"] = vote("subtitle.italic", [_run0(e)["i"] for _, e in S])
+        s["color"] = vote("subtitle.color", [_run0(e)["color"] for _, e in S])
+        s["gap"] = fy(vote("subtitle.gap", [e["y"] - (t_["y"] + t_["h"]) for t_, e in S], key=lambda v: round(v / cy, 3)))
+        s["gap"] = max(s["gap"], 0.0)
+        s["max_lines"] = max(1, max(len(e["paras"]) for _, e in S))
+        prof["subtitle"] = {k: v for k, v in s.items() if v is not None}
+
+    # header rules: horizontal lines above the content at the same place on at least half the slides
+    def hlines(r, lo, hi, minw):
+        return [e for e in r["content"] if e["kind"] == "ln" and abs(e["y1"] - e["y2"]) < 1
+                and lo * cy <= e["y1"] <= hi * cy and e["x2"] - e["x1"] >= minw * cx]
+    groups = []
+    for i, r in enumerate(roles):
+        first = min((e["y"] for e in r["content"] if e["kind"] in ("tbl", "sp")), default=cy)
+        for e in hlines(r, 0, 0.35, 0.05):
+            if e["y1"] > first + 0.002 * cy:
+                continue
+            g = next((g for g in groups if abs(g[0]["y1"] - e["y1"]) <= 0.003 * cy and i not in g[1]), None)
+            if g:
+                g[1].add(i)
+            else:
+                groups.append([e, {i}])
+    rules = []
+    for e, pages in sorted(groups, key=lambda g: g[0]["y1"]):
+        if len(pages) * 2 >= n:
+            rules.append({"y": fy(e["y1"]), "x0": fx(e["x1"]), "x1": fx(e["x2"]), "color": e["color"], "pt": e["pt"]})
+    prof["rules"] = rules
+    conf["rules"] = round(min((len(p) for _, p in groups if len(p) * 2 >= n), default=n) / n, 2)
+
+    # logo block and tag: other shapes in the heading band
+    H = [e for r in roles for e in r["header"]]
+    tags = [e for e in H if _run0(e) and _run0(e)["spc"] is not None]
+    logos = [e for e in H if e not in tags and e["prst"] == "rect" and e["anchor"] == "ctr"]
+    if logos:
+        lg = _mode(logos, key=lambda e: (round(e["x"] / cx, 3), round(e["y"] / cy, 3)))
+        prof["logo"] = {"x": fx(lg["x"]), "y": fy(lg["y"]), "w": fx(lg["w"]), "h": fy(lg["h"]),
+                        "text": "firm" if _text(lg).strip() else ""}
+        if _run0(lg) and _run0(lg)["color"]:
+            prof["logo"]["color"] = _run0(lg)["color"]
+        if _run0(lg):
+            prof["logo"]["align"] = {"l": "l", "ctr": "ctr", "r": "r"}.get(lg["paras"][0]["algn"], "l")
+    if tags:
+        tg = _mode(tags, key=lambda e: _text(e))
+        ru = _run0(tg)
+        prof["tag"] = {"text": _text(tg), "x1": fx(tg["x"] + tg["w"]), "y": fy(tg["y"]), "size": em(ru["sz"]),
+                       "color": ru["color"], "spacing": ru["spc"]}
+
+    # footer: page number, text beside it, page bar, rule, band
+    P = [r for r in roles if r["page"]]
+    ft = {}
+    if P:
+        ft["y"] = fy(vote("footer.y", [r["page"]["y"] for r in P], key=lambda v: round(v / cy, 3)))
+        ft["page_x1"] = fx(vote("footer.page_x1", [r["page"]["x"] + r["page"]["w"] for r in P],
+                                key=lambda v: round(v / cx, 3)))
+        ft["size"] = em(vote("footer.size", [_run0(r["page"])["sz"] for r in P]))
+        ft["color"] = vote("footer.color", [_run0(r["page"])["color"] for r in P])
+        ft["text"] = vote("footer.text", ["firm" if r["footer_text"] else "none" for r in P])
+        bars = [("right" if r["page_bar"]["x1"] > r["page"]["x"] + r["page"]["w"] / 2 else "left") if r["page_bar"]
+                else False for r in P]
+        ft["page_bar"] = vote("footer.page_bar", bars)
+    fr = []
+    for r in roles:
+        ls = hlines(r, 0.85, 1.0, 0.5)
+        fr.append(max(ls, key=lambda e: e["x2"] - e["x1"]) if ls else None)
+    fv = vote("footer.rule", [(round(e["y1"] / cy, 3), e["color"], e["pt"]) if e else None for e in fr])
+    if fv and sum(1 for e in fr if e) * 2 >= n:
+        e = next(e for e in fr if e and (round(e["y1"] / cy, 3), e["color"], e["pt"]) == fv)
+        ft["rule"] = {"y": fy(e["y1"]), "color": e["color"], "pt": e["pt"], "x0": fx(e["x1"]), "x1": fx(e["x2"])}
+    else:
+        ft["rule"] = None
+    bands = [next((e for e in r["content"] if e["kind"] == "sp" and e["fill"] and e["w"] >= 0.95 * cx
+                   and e["y"] >= 0.8 * cy and e["y"] + e["h"] >= 0.99 * cy and not _text(e).strip()), None) for r in roles]
+    if sum(1 for b in bands if b) * 2 >= n:
+        b = _mode([b for b in bands if b], key=lambda e: (round(e["y"] / cy, 3), e["fill"]))
+        ft["band"] = {"y": fy(b["y"]), "color": b["fill"]}
+    else:
+        ft["band"] = None
+    prof["footer"] = ft
+
+    # notes
+    N = [r["notes"] for r in roles if r["notes"]]
+    if N:
+        nt = {}
+        rr = [_run0(ns[0]) for ns in N]
+        nt["size"] = em(vote("notes.size", [ru["sz"] for ru in rr]))
+        nt["color"] = vote("notes.color", [ru["color"] for ru in rr])
+        nt["italic"] = vote("notes.italic", [ru["i"] for ru in rr])
+        nt["columns"] = vote("notes.columns", [len(ns) for ns in N])
+        nt["x0"] = fx(vote("notes.x0", [ns[0]["x"] for ns in N], key=lambda v: round(v / cx, 3)))
+        nt["x1"] = fx(vote("notes.x1", [ns[-1]["x"] + ns[-1]["w"] for ns in N], key=lambda v: round(v / cx, 3)))
+        bots = [max(e["y"] + e["h"] for e in ns) for ns in N]
+        if ft.get("rule"):   # a block too tall for under the footer rule sits 0.04 in above it: not its bottom
+            moved = ft["rule"]["y"] * cy - 0.04 * _EMU_IN
+            bots = [b for b in bots if abs(b - moved) > 0.002 * cy] or bots
+        nt["bottom"] = fy(vote("notes.bottom", bots, key=lambda v: round(v / cy, 3)))
+        lines = [p["text"] for ns in N for e in ns for p in e["paras"]]
+        starts = sum(1 for ln in lines[1:] if re.match(r"\s*\(\d{1,2}\)\s", ln))
+        mid = sum(1 for ln in lines if re.search(r"[.;]\s+\(\d{1,2}\)\s", ln))
+        nt["run_on"] = not starts and mid > 0
+        prof["notes"] = nt
+
+    # tables
+    tabs = [tb for tb in _tables([r["content"] for r in roles])]
+    std = [tb for tb in tabs if tb["role"] == "table"]
+    tb_out, body_pts, pitch, extra = {}, [], [], []
+    if std:
+        hd = [tb["rows"][0]["cells"] for tb in std]
+        hrun = lambda c: next((ru for p in c["paras"] for ru in p["runs"] if ru["t"].strip()), None)
+        tb_out["header_color"] = _mode([hrun(c)["color"] for cs in hd for c in cs[1:] if hrun(c)])
+        tb_out["header_bold"] = _mode([hrun(c)["b"] for cs in hd for c in cs[1:] if hrun(c)])
+        hf = _mode([cs[-1]["fill"] or "none" for cs in hd])
+        tb_out["header_fill"] = None if hf == "none" else hf
+        hb = _mode([cs[-1]["B"][:2] if cs[-1]["B"][0] else ("none", 0) for cs in hd])
+        tb_out["header_rule"] = None if hb[0] == "none" else [hb[0], hb[1]]
+        corner = [(hrun(cs[0]), hrun(cs[-1])) for cs in hd if hrun(cs[0]) and hrun(cs[-1])]
+        if corner and _mode([(a["i"], a["u"], a["color"]) != (b["i"], b["u"], b["color"]) for a, b in corner]):
+            a = _mode([a for a, _ in corner], key=lambda a: (a["i"], a["u"], a["color"]))
+            tb_out["corner"] = {"italic": a["i"], "underline": a["u"], "color": a["color"]}
+        last, rowr, sub_b, sub_f, hil, band, ratio = [], [], [], [], [], [], []
+        body_col = _mode([ru["color"] for tb in std for r in tb["rows"][1:] for c in r["cells"] for p in c["paras"]
+                          for ru in p["runs"] if ru["t"].strip() and not ru["b"]])
+        for tb in std:
+            body = tb["rows"][1:]
+            prev_sub = False
+            dark_top = lambda r: r["cells"][-1]["T"][0] is not None
+            for i, r in enumerate(body):
+                c = r["cells"][-1]
+                lab = r["cells"][0]
+                runs_ = [ru for cc in r["cells"] for p in cc["paras"] for ru in p["runs"] if ru["t"].strip()]
+                bold = bool(runs_) and all(ru["b"] for ru in runs_)
+                if i == len(body) - 1:
+                    last.append(c["B"][:2] if c["B"][0] else ("none", 0))
+                fills = {cc["fill"] for cc in r["cells"]}
+                colr = runs_[0]["color"] if runs_ else None
+                is_hil = bold and ((c["fill"] and len(fills) == 1) or (colr and colr != body_col))
+                if not is_hil and (dark_top(r) or (i and prev_sub and bold)):
+                    sub_b.append(bold)
+                    sub_f.append(c["fill"] or "none")
+                    prev_sub = True
+                    continue
+                prev_sub = False
+                if is_hil:
+                    hil.append((c["fill"], (runs_[0]["color"] if runs_ else None), c["T"][:2] if c["T"][0] else ("none", 0),
+                                c["B"][:2] if c["B"][0] else ("none", 0), i == len(body) - 1))
+                    continue
+                if i < len(body) - 1:
+                    rowr.append(c["B"][:2] if c["B"][0] else ("none", 0))
+                band.append((i % 2, c["fill"]))
+                if lab["paras"] and lab["paras"][0]["marL"] > 0:
+                    ratio.append((lab["paras"][0]["marL"], bool(runs_) and runs_[0]["i"]))
+                ps = [ru["sz"] for ru in runs_ if ru["sz"]]
+                if ps:
+                    body_pts.append(max(ps))
+                    if all(len(cc["paras"]) <= 1 for cc in r["cells"]):
+                        pitch.append((r["h"] / (max(ps) * _PT), max(ps), tb))
+        lr = _mode(last)
+        tb_out["last_rule"] = None if not lr or lr[0] == "none" else [lr[0], lr[1]]
+        rr_ = _mode(rowr)
+        if rr_:
+            tb_out["row_rule"] = None if rr_[0] == "none" else [rr_[0], rr_[1]]
+        if sub_b:
+            tb_out["subtotal_bold"] = _mode(sub_b)
+            sf = _mode(sub_f)
+            if sf != "none":
+                tb_out["subtotal_fill"] = sf
+        if hil:
+            f, col, top_, bot_, _ = _mode(hil, key=lambda h: h[:3])
+            tb_out["key_fill"], tb_out["key_color"] = f, col
+            if f:
+                pal["tint"] = f
+            tb_out["highlight_rule"] = None if top_[0] == "none" else [top_[0], top_[1]]
+        odd = [f for k, f in band if k == 1]
+        even = [f for k, f in band if k == 0]
+        if odd and _mode([f or "none" for f in odd]) != "none" and _mode([f or "none" for f in even]) == "none":
+            tb_out["band_fill"] = _mode([f for f in odd if f])
+        if ratio:
+            tb_out["indent"] = round(_mode([m for m, _ in ratio]) / cx, 4)
+            tb_out["ratio_italic"] = _mode([it for _, it in ratio])
+        nums = _numbers(std)
+        if nums:
+            prof["numbers"] = nums
+    if tb_out:
+        prof["table"] = tb_out
+    # body type and row pitch: the largest table body size (tables shrink only), the tightest one-line row
+    lab_pts = [ru["sz"] for tb in tabs if tb["role"] == "labelled" for r in tb["rows"] for c in r["cells"]
+               for p in c["paras"] for ru in p["runs"] if ru["sz"]]
+    bpt = max(body_pts or lab_pts or [0]) or None
+    body = {"air": 0}
+    if bpt:
+        body["size"] = em(bpt)
+        conf["body.size"] = round(sum(1 for v in body_pts if v == bpt) / max(len(body_pts), 1), 2)
+        rp_ = [p for p, s_, _ in pitch if s_ == bpt]
+        if rp_:
+            body["row_pitch"] = round(min(rp_), 3)
+            ex = [p - body["row_pitch"] for p in rp_]
+            if max(ex) > 0.02:
+                body["justify"] = round(max(ex), 3)
+    prof["body"] = body
+    pal_text = _mode([ru["color"] for tb in std for r in tb["rows"][1:] for c in r["cells"] for p in c["paras"]
+                      for ru in p["runs"] if ru["t"].strip() and not ru["b"]])
+    if pal_text:
+        pal["text"] = pal_text
+
+    # football fields: bar families in band order, the reference family, reference lines, bar height, tick colour
+    FF = [(r, f) for r in roles for f in [_football(r, cx, cy)] if f]
+    if FF:
+        tick = _mode([f["tick"] for _, f in FF])
+        if tick:
+            pal["grey_dark"] = tick
+        text_c = pal.get("text") or _mode([_band_label_colour(f, b) for _, f in FF for b in f["bands"]])
+        seq, ref, mark, rmark = {}, [], {}, []
+        for _, f in FF:
+            k = 0
+            for b in f["bands"]:
+                lc = _band_label_colour(f, b)
+                alt = [a["line"][0] for a in f["alts"] if b["y"] <= a["y"] + a["h"] / 2 <= b["y"] + b["h"]]
+                if lc and tick and lc == tick and lc != text_c:
+                    ref.append(b["fill"])
+                    rmark += alt
+                else:
+                    seq.setdefault(k, []).append(b["fill"])
+                    mark.setdefault(k, []).extend(alt)
+                    k += 1
+        for k, c in enumerate(_legend_fills(roles)):   # column-chart series take the families in order
+            seq.setdefault(k, []).append(c)
+        if seq:
+            prof["families"] = [[_mode(seq[k]), _mode(mark.get(k, [])) or _darken(_mode(seq[k]))] for k in sorted(seq)]
+        if ref:
+            prof["reference_family"] = [_mode(ref), _mode(rmark) or _darken(_mode(ref))]
+        rl = [e for _, f in FF for e in f["refs"]]
+        if rl:
+            base = min(e["pt"] for e in rl)
+            norm = [e for e in rl if abs(e["pt"] - base) < 0.01]
+            emph = [e for e in rl if abs(e["pt"] - 1.5 * base) < 0.01]
+            prof["reference_line"] = {"color": _mode([e["color"] for e in norm]),
+                                      "emphasis_color": _mode([e["color"] for e in emph]) or _mode([e["color"] for e in norm]),
+                                      "pt": base if norm else round(base / 1.5, 3), "dash": _mode([e["dash"] or "solid" for e in rl])}
+            if not norm:
+                prof["reference_line"]["color"] = prof["reference_line"]["emphasis_color"]
+        ratios = [round(f["bar_h"] / f["pitch"], 2) for _, f in FF if f["pitch"] and f["bar_h"]]
+        fixed = all(abs(f["bar_h"] - 0.3 * _EMU_IN) < 2 for _, f in FF if f["bar_h"])  # a fixed bar, not a share of the row
+        if ratios and not fixed:
+            prof["bar_height"] = max(ratios)
+        # content bottom: the football field runs down to it when the notes leave room (axis + tick row + gaps)
+        cb = []
+        for r, f in FF:
+            if not f["axis"]:
+                continue
+            floor_ = f["axis"]["y1"] + 8 * 1.2 * _PT + 0.08 * _EMU_IN + (0 if body.get("justify") else 0.12 * _EMU_IN) \
+                + 0.1 * _EMU_IN
+            if floor_ < min([e["y"] for e in r["notes"]] or [cy]) - 0.002 * cy:
+                cb.append(floor_)
+        if cb:
+            prof["content_bottom"] = fy(_mode(cb, key=lambda v: round(v / cy, 3)))
+
+    # panel titles over tables: size, weight, colour, alignment, a rule under them, a units line
+    PT_ = [pt_ for r in roles for pt_ in _panel_titles(r, cx, cy)]
+    if PT_:
+        ru = lambda e: _run0(e)
+        pt = {"size": em(_mode([ru(t)["sz"] for t, *_ in PT_])), "bold": _mode([ru(t)["b"] for t, *_ in PT_]),
+              "color": _mode([ru(t)["color"] for t, *_ in PT_]),
+              "align": "center" if _mode([t["paras"][0]["algn"] for t, *_ in PT_]) == "ctr" else "left"}
+        rules_ = [rl for *_, rl, _ in PT_ if rl]
+        if len(rules_) * 2 >= len(PT_):
+            v = _mode([(e["color"], e["pt"]) for e in rules_])
+            pt["rule"] = [v[0], v[1]]
+        un = [u for _, u, *_ in PT_ if u]
+        if un:
+            pt["sub"] = {"size": em(_mode([ru(u)["sz"] for u in un])), "bold": _mode([ru(u)["b"] for u in un]),
+                         "color": _mode([ru(u)["color"] for u in un])}
+        prof["panel_title"] = pt
+
+    # margin: the left edge most furniture and content share (bands, footer text, table panels)
+    xs = [e["x"] for _, f in FF for e in f["bands"]] + [e["x"] for r in roles for e in r["footer_text"][:1]]
+    xs += [min(e["x"] for e in r["content"] if e["kind"] == "tbl") for r in roles if any(e["kind"] == "tbl" for e in r["content"])]
+    xs += [t_["x"] for t_, *_ in PT_]
+    if xs:
+        prof["margin"] = fx(_mode(xs, key=lambda v: round(v / cx, 3)))
+    # content top: where the body starts when that is below the heading's own end (+0.1 in)
+    ct = []
+    for r in roles:
+        if not any(e["kind"] == "tbl" for e in r["content"]) or not (r["subtitle"] or r["title"]):
+            continue
+        hd = r["subtitle"] or r["title"]
+        top_ = min(e["y"] if e["kind"] != "ln" else e["y1"] for e in r["content"] if e["kind"] in ("tbl", "sp", "ln")
+                   and e["y"  if e["kind"] != "ln" else "y1"] > hd["y"] and e["y" if e["kind"] != "ln" else "y1"] < 0.6 * cy
+                   and not (e["kind"] == "ln" and any(abs(e["y1"] - q["y"] * cy) < 2 for q in rules)))
+        if top_ > hd["y"] + hd["h"] + 0.1 * _EMU_IN + 0.002 * cy:
+            ct.append(top_)
+    if ct:
+        prof["content_top"] = fy(_mode(ct, key=lambda v: round(v / cy, 3)))
+    # logo block and tag drawn outside the heading band: rect text boxes at the same place on half the slides
+    if "logo" not in prof:
+        spots = {}
+        for r in roles:
+            for e in r["content"] + r["header"]:
+                if e["kind"] == "sp" and e["prst"] == "rect" and e["anchor"] == "ctr" and not e["fill"] and e["w"] < 0.3 * cx:
+                    spots.setdefault((round(e["x"] / cx, 3), round(e["y"] / cy, 3), round(e["w"] / cx, 3)), []).append(e)
+        best = max(spots.values(), key=len, default=[])
+        if len(best) * 2 >= n:
+            lg = best[0]
+            prof["logo"] = {"x": fx(lg["x"]), "y": fy(lg["y"]), "w": fx(lg["w"]), "h": fy(lg["h"]),
+                            "text": "firm" if _text(lg).strip() else ""}
+            if _run0(lg) and _run0(lg)["color"]:
+                prof["logo"]["color"] = _run0(lg)["color"]
+    # tint: a key-row fill; else a full-width light strip fill
+    if "tint" not in pal:
+        strips = [e["fill"] for r in roles for e in r["content"] if e["kind"] == "sp" and e["fill"] and e["w"] >= 0.6 * cx
+                  and not _text(e).strip() and e["h"] < 0.08 * cy and _lum(_rgb(e["fill"])) >= 180]
+        if strips:
+            pal["tint"] = _mode(strips)
+    prof["palette"] = pal
     prof["confidence"] = conf
     return prof
 
