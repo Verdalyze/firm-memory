@@ -288,7 +288,8 @@ def load_style(style):
 
 
 def _use_style(st, h):
-    """Points the module's house constants at profile `st` for slide height `h`; returns the old values."""
+    """Points the module's house constants at profile `st` for slide height `h`; returns the old values.
+    shortcut: swaps module globals, so concurrent renders in one process would clash; upgrade to a passed context then."""
     keys = ("STYLE", "THEME", "MX", "CW", "TITLE_PT", "TITLE_FLOOR", "SUB_PT", "SUB_FLOOR", "BODY_PT", "BODY_FLOOR",
             "NOTE_PT", "NOTE_FLOOR", "CELL_MY")
     saved = {k: globals()[k] for k in keys}
