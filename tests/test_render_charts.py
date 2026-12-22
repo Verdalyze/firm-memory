@@ -167,3 +167,13 @@ def test_labelled_line_points_carry_values_and_a_zero_line_instead_of_an_axis(tm
     xml = _slide(out, 1)
     assert ">(1.26)<" in xml and ">2.16<" in xml and 'name="Line zero"' in xml and "Line tick" not in xml
     assert check(_deck(PAYBACK), "1.26 1.22 0.09 1.03 2.16") == []
+
+
+def test_a_chart_panel_stacks_under_a_wide_table(tmp_path):
+    """Side by side does not fit, so the panels stack; a chart panel has no rows and must not break the stack."""
+    wide = {"kind": "table", "title": "Wide", "columns": ["Company"] + [f"FY{y}A revenue growth" for y in range(2015, 2025)],
+            "rows": [{"cells": [f"Company {i}"] + ["1,234.5%"] * 10} for i in range(4)]}
+    out = tmp_path / "stack.pptx"
+    render(_deck(wide, COLUMNS), out)
+    xml = _slide(out, 1)
+    assert "Table: Wide" in xml and "Columns: " in xml

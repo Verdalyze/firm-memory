@@ -1628,7 +1628,7 @@ def _panel_rows_at(s, panels, top, bottom, caps=None):
 
 def _stack(s, panels, x, w, top, bottom, v2=False):
     vgap = 0.2 * EMU_IN
-    weights = [len(p["rows"]) + 2 for p in panels]
+    weights = [len(p["rows"]) + 2 if "rows" in p else 8 for p in panels]  # a chart panel has no rows: a mid-size table
     total = bottom - top - vgap * (len(panels) - 1)
     y = top
     for p, wt in zip(panels, weights):
@@ -1641,7 +1641,7 @@ def _stack(s, panels, x, w, top, bottom, v2=False):
 def _column(s, panels, top, bottom, gap):
     """The longest panel in one column at full height, the others stacked beside it in spec order (the
     Morgan Stanley precedent page: 16 deals in a tall column, smaller tables in the other)."""
-    main = max(range(len(panels)), key=lambda i: len(panels[i]["rows"]))
+    main = max(range(len(panels)), key=lambda i: len(panels[i].get("rows", ())))
     rest = [p for i, p in enumerate(panels) if i != main]
     natural = lambda p, pt: sum(_natural(p["columns"], p["rows"], pt)) if p["kind"] == "table" else 0.35 * CW
     side_w = min(max(natural(p, BODY_PT) for p in rest), CW - gap - natural(panels[main], BODY_FLOOR))
