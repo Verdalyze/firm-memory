@@ -31,6 +31,7 @@ fraction of slide width W / height H) from real board books in corpus/edgar:
 Colours come from THEME (two blue families plus greys; no bank's brand colours), never from the spec.
 Text never overflows: every box is sized from its content with a font-size floor; if it cannot fit, ValueError.
 """
+import contextlib
 import json
 import re
 import shutil
@@ -1200,7 +1201,7 @@ def _panel_rows(s, panels, top, bottom):
     total = bottom - top - vgap * (len(groups) - 1)
 
     def draw(t, g, y, rh):
-        need = [_need(p) for p in g]
+        need = [p["width"] for p in g] if all("width" in p for p in g) else [_need(p) for p in g]
         avail = CW - gap * (len(g) - 1)
         x = MX
         for p, n in zip(g, need):
@@ -1303,21 +1304,50 @@ def _tables(s, sl, top, bottom, column_fallback=False, v2=False):
 
 # --- package -------------------------------------------------------------------------------------------------
 
+@contextlib.contextmanager
+def _area(mx, cw):
+    """Draw into the column [mx, mx + cw] (spec v2 side columns); restores the house margins after."""
+    global MX, CW
+    saved = MX, CW
+    MX, CW = round(mx), round(cw)
+    try:
+        yield
+    finally:
+        MX, CW = saved
+
+
 def _slide_xml(sl, deck, page, h, horizontal_bands=False, column_fallback=False, v2=False):
     s = _Slide(h)
     s.deck, s.v2 = deck, v2
     top = _header(s, sl)
     bottom = _notes(s, sl) - (0 if STYLE and STYLE["body"].get("justify") else 0.12 * EMU_IN)  # justify: fill to the notes
-    if v2 and sl["layout"] == "football_field" and sl.get("columns"):
-        _football_columns(s, sl, top, bottom)
-    elif v2 and sl["layout"] == "bars":
-        _bars(s, sl, top, bottom)
-    elif sl["layout"] == "football_field":
-        _football_field(s, sl, top, bottom, horizontal_bands, sl.get("strip") if v2 else None, v2)
-    elif sl["layout"] == "tables":
-        _tables(s, sl, top, bottom, column_fallback, v2)
+    side, below = (sl.get("side"), sl.get("below")) if v2 else (None, None)
+    if below and sl["layout"] == "football_field":  # v2: panels in a band under the chart
+        cut = top + (bottom - top) * below["height"]
+        _panel_rows(s, below["panels"], cut + 0.18 * EMU_IN, bottom)
+        bottom = cut
+    if side:  # v2: a column of panels beside the whole body (football fields: right only; their label column is fixed)
+        gap = 0.3 * EMU_IN
+        sw = round(CW * side["width"])
+        left = side.get("at", "right") == "left"
+        if left and sl["layout"] == "football_field":
+            raise ValueError("a football-field side column goes on the right")
+        with _area(MX if left else MX + CW - sw, sw):
+            _panel_rows(s, side["panels"], top, bottom)
+        area = _area(MX + sw + gap if left else MX, CW - sw - gap)
     else:
-        raise ValueError(f"unknown layout {sl['layout']!r}")
+        area = contextlib.nullcontext()
+    with area:
+        if v2 and sl["layout"] == "football_field" and sl.get("columns"):
+            _football_columns(s, sl, top, bottom)
+        elif v2 and sl["layout"] == "bars":
+            _bars(s, sl, top, bottom)
+        elif sl["layout"] == "football_field":
+            _football_field(s, sl, top, bottom, horizontal_bands, sl.get("strip") if v2 else None, v2)
+        elif sl["layout"] == "tables":
+            _tables(s, sl, top, bottom, column_fallback, v2)
+        else:
+            raise ValueError(f"unknown layout {sl['layout']!r}")
     _footer(s, deck, page)
     return slide_xml(s)
 

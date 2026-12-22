@@ -1,5 +1,5 @@
 // Project Bruce p. 7 and Project Cherry Tree pp. 17 and 7, adapted to Kestrel's time periods and units.
-export function special(n,{label,tab,head,rail,base,dcf,model,style,none,line}){
+export function special(n,{label,rule,tab,head,rail,base,dcf,model,style,none,line}){
  const navy='#005BA4',ice='#C7EEFF',mint='#D9F2ED',gray='#F1F1F1',black='#111111',white='#FFFFFF'
  const money=x=>'$'+x.toFixed(2)
  if(n===11){
@@ -35,72 +35,122 @@ export function special(n,{label,tab,head,rail,base,dcf,model,style,none,line}){
   return
  }
  if(n===13){
-  rail(['Valuation date of December 31, 2026. Cash flows arrive at year-end.',
-        'Standalone cash flows exclude buyer savings and integration costs.',
-        'Discount rates range from 11% to 13%. Perpetual growth ranges from 2% to 3%.',
-        'At 12% and 2.5% growth, the terminal value accounts for 65% of enterprise value.',
-        'Only the 11% discount rate and 3% growth case supports the seller’s $72 million price.'])
-  head('Unlevered free cash flow forecast',342,210,792)
-  const row=(name,key)=>[name,...base.rows.map(r=>r[key].toFixed(2))]
-  tab(342,249,[222,114,114,114,114,114],29,[
-   '$ in millions|2027E|2028E|2029E|2030E|2031E',
-   row('Standalone EBITDA','core'),row('Capital spending','cap'),row('Working capital investment','wc'),row('Unlevered free cash flow','fcf')
-  ],[4],10.5)
-  const terminal=base.rows[4].fcf*1.025/.095
-  label('At 2.5% growth, 2032 cash flow of '+money(base.rows[4].fcf*1.025)+' million implies a terminal value of '+money(terminal)+' million at year-end 2031.',342,399,792,46,10.5)
-  head('Standalone enterprise value by discount rate and perpetual growth rate',342,455,792)
+  head('Key Assumptions',66,210,234)
+  const assumptions=[
+   ['The forecast covers five years. Cash flows arrive each December from 2027 to 2031.',86],
+   ['Revenue grows 5% a year. EBITDA margin stays at 15% before buyer savings and integration costs.',94],
+   ['Cash taxes equal 25% of operating income after depreciation of 2% of sales.',88],
+   ['Capital spending absorbs 2.5% of sales and working capital absorbs 10% of incremental sales.',92],
+   ['Dividing 2032 cash flow of $6.89 million by the 9.5% spread between discount rate and growth gives a $72.49 million terminal value in 2031.',130],
+   ['Only the 11% discount rate with 3% growth supports the $72 million asking price.',72]
+  ]
+  let y=246
+  for(const [t,h] of assumptions){
+   label('•',66,y,12,20,11,'#008DBF',true)
+   label(t,82,y,215,h-1,11).text.verticalAlignment='top'
+   y+=h
+  }
+  rule(310,212,1,'#ACAEAD',590)
+  head('Unlevered Free Cash Flow Forecast',342,210,792)
+  label('$ in millions, except percentages and multiples',342,239,792,20,9)
+  const num=x=>x<0?'('+(-x).toFixed(2)+')':x.toFixed(2)
+  const row=(title,fn)=>[title,...base.rows.map(r=>num(fn(r)))]
+  const forecast=tab(342,271,[252,108,108,108,108,108],21,[
+   'Year ending December 31|2027E|2028E|2029E|2030E|2031E',
+   row('Revenue',r=>r.rev),row('Standalone EBITDA',r=>r.core),
+   ['EBITDA margin',...base.rows.map(r=>(100*r.core/r.rev).toFixed(1)+'%')],
+   row('Cash taxes',r=>-(r.core-r.da)*.25),row('Capital spending',r=>-r.cap),
+   row('Investment in working capital',r=>-r.wc),row('Unlevered free cash flow',r=>r.fcf)
+  ],[7],10,[0],i=>i===2?gray:null)
+  const edge=line(black,.85)
+  for(let i=0;i<8;i++)for(let j=0;j<6;j++){
+   const c=forecast.getCell(i,j)
+   c.text.style={...style(10,black,[0,2,7].includes(i),j?'right':'left'),italic:i===3}
+   c.borders={left:none,right:none,top:i===7?edge:none,bottom:i===0||i===3?edge:none}
+  }
+  head('Implied Enterprise Value',342,463,792)
   const rates=[.11,.115,.12,.125,.13],growth=[.02,.025,.03]
-  const groups=['2.0% growth','2.5% growth','3.0% growth']
-  const g=tab(342,496,[150,214,214,214],30,[['$ in millions',...groups]],[],10,[0])
-  for(let i=1;i<=3;i++){
-   const c=g.getCell(0,i)
-   c.text.style=style(10,black,true,'center')
-   c.fill=gray
-   const edge=line(black,.8)
-   c.borders={left:edge,right:edge,top:edge,bottom:edge}
+  const cases=growth.flatMap(g=>rates.map(r=>{
+   const terminal=base.rows[4].fcf*(1+g)/(r-g)
+   const pv=terminal/(1+r)**5
+   const interim=base.rows.reduce((total,row,i)=>total+row.fcf/(1+r)**(i+1),0)
+   const ev=interim+pv
+   if(Math.abs(ev-dcf(r,g))>1e-8)throw new Error('DCF reconciliation failed')
+   return {r,terminal,pv,interim,ev}
+  }))
+  const pct=x=>(100*x).toFixed(1)+'%'
+  const group=tab(342,504,[172,200,10,200,10,200],24,[
+   ['Perpetual growth rate','2.0%',' ','2.5%',' ','3.0%']
+  ],[],9)
+  for(let j=0;j<6;j++){
+   const c=group.getCell(0,j)
+   c.text.style=style(9.5,black,true,j?'center':'left')
+   c.margins={left:j?0:4,right:0,top:0,bottom:0}
+   c.fill=j%2?gray:white
+   c.borders=j%2?{left:edge,right:edge,top:edge,bottom:edge}:{left:none,right:none,top:none,bottom:none}
   }
-  const cols=['PV of TV','EV','EV / EBITDA']
-  const vals=r=>growth.flatMap(g=>{
-   const tv=base.rows[4].fcf*(1+g)/(r-g)/(1+r)**5,ev=dcf(r,g)
-   return [tv.toFixed(2),ev.toFixed(2),(ev/9).toFixed(1)+'x']
-  })
-  const data=[['Discount rate',...growth.flatMap(()=>cols)],...rates.map(r=>[(r*100).toFixed(1)+'%',...vals(r)])]
-  const t=tab(342,526,[150,...growth.flatMap(()=>[68,59,87])],34,data,[],10,[0],
-   (i,j)=>i&&j%3===2?(i===3&&j===5?mint:ice):null)
-  for(let j=1;j<=9;j++)t.getCell(0,j).margins={left:1,right:3,top:0,bottom:0}
-  for(let i=1;i<=5;i++)for(let j=1;j<=9;j++){
-   const c=t.getCell(i,j)
-   if(j%3===2)c.text.style=style(10,black,true,'right')
-   if(j===4||j===7)c.borders={left:line('#999999',.8),right:none,top:none,bottom:none}
+  const series=(title,fn)=>[title,...cases.flatMap((v,i)=>i===5||i===10?[' ',fn(v)]:[fn(v)])]
+  const data=[
+   series('Discount rate',v=>pct(v.r)),
+   series('Terminal value in 2031',v=>num(v.terminal)),
+   series('PV of forecast cash flows',v=>num(v.interim)),
+   series('PV of terminal value',v=>num(v.pv)),
+   series('Enterprise value',v=>num(v.ev)),
+   series('PV of terminal value / EV',v=>pct(v.pv/v.ev)),
+   series('EV / 2026E EBITDA',v=>(v.ev/9).toFixed(1)+'x'),
+   series('EV less $63m opening bid',v=>num(v.ev-63)),
+   series('EV less $72m seller ask',v=>num(v.ev-72))
+  ]
+  const widths=[172,...growth.flatMap((_,i)=>[...(i?[10]:[]),40,40,40,40,40])]
+  const t=tab(342,530,widths,25,data,[],9)
+  for(let i=0;i<data.length;i++)for(let j=0;j<widths.length;j++){
+   const c=t.getCell(i,j),selected=i===4&&[5,9,13].includes(j)
+   c.margins={left:j?0:4,right:j?1:0,top:0,bottom:0}
+   c.fill=i===4?(j===9?mint:ice):i===7?gray:white
+   c.text.style={...style(j?8.5:9,black,i===0||i===4,j?'center':'left'),italic:i===5||i===6}
+   const mark=line(j===9?navy:'#A42424',1.25)
+   c.borders=selected?{left:mark,right:mark,top:mark,bottom:mark}:
+    {left:none,right:none,top:i===4||i===7?edge:none,bottom:i===0?edge:none}
   }
-  label('PV of TV discounts the terminal value to December 2026. EV adds the present value of 2027–31 cash flows ($21.78 million at 12%). Multiples use 2026E EBITDA of $9.0 million.',342,741,792,60,10)
+  label('Multiples use $9.0 million of 2026E EBITDA. Calculations use unrounded cash flows.',342,763,792,28,9)
   return
  }
  if(n===19){
   const calendar=[
-   ['Week 1','Week 2','Week 3','Week 4'],
-   ['Finance\nJob margins and owner pay','Operations\nBranch capacity in summer','Treasury\nDebt and liquidity','Deal team\nForecast and final terms'],
-   ['Commercial\nHospital and university renewals','Procurement\nSupplier pricing',' ',' ']
+   ['Timing','Monday','Wednesday','Friday decision'],
+   ['Week 1','Finance\nReconcile earnings to the ledger','Commercial\nReview the two renewal contracts','Finance and commercial\nConfirm earnings and renewal terms'],
+   ['Week 2','Operations\nTest dispatch and peak staffing','Procurement\nReview supplier and insurance quotes','Deal team\nDecide whether to seek exclusivity'],
+   ['Week 3','Treasury\nRequest lender terms','Treasury\nTest summer liquidity needs','Treasury\nSet debt capacity and equity funding'],
+   ['Week 4','Deal team\nUpdate the combined return model','Deal team\nReview final terms with the seller','Board\nApprove, revise or decline the offer']
   ]
-  const cal=tab(66,212,[267,267,267,267],67,calendar,[],11,[0,1,2,3])
-  cal.rows[0].height=40
-  for(let i=0;i<3;i++)for(let j=0;j<4;j++){
+  const cal=tab(66,212,[108,306,325,329],56,calendar,[],11,[0])
+  cal.rows[0].height=34
+  for(let i=0;i<5;i++)for(let j=0;j<4;j++){
    const c=cal.getCell(i,j)
-   c.fill=i===0?navy:i===1?ice:j<2?mint:white
-   c.text.style=style(i?11:12,i?black:white,!i,'center')
-   if(i&&calendar[i][j].trim())c.text.get(calendar[i][j].split('\n')[0]).bold=true
-   const edge=line(white,2)
+   const gate=j===3&&(i===2||i===4)
+   c.fill=!i?navy:gate?'#116F63':!j?gray:j===3?mint:white
+   c.text.style=style(i?10.5:11,!i||gate?white:black,!i||!j,'center')
+   if(i&&j)c.text.get(calendar[i][j].split('\n')[0]).bold=true
+   const edge=line('#AEAEAE',.55)
    c.borders={left:edge,right:edge,top:edge,bottom:edge}
   }
-  head('Evidence required before signing',66,425,1068)
-  tab(66,469,[155,413,500],47,[
-   'Lead|Evidence to obtain|Decision if evidence falls short',
-   'Finance|Reconcile monthly job margins to the ledger and test owner compensation.|Reduce the bid by $0.7m per $0.1m of unsupported EBITDA at 7.0x.',
-   'Commercial|Confirm renewal terms for the hospital and university accounts.|Defer signing or tie consideration to retained gross profit.',
-   'Operations|Review time sheets and peak summer call volumes by branch.|Include six additional hires if utilization stays near 74%.',
-   'Procurement|Obtain written pricing on parts, insurance and software.|Reprice if recurring savings fall below $1m at the current bid.',
-   'Treasury|Confirm lender terms and seasonal liquidity needs.|Recalculate the equity check if debt capacity falls below $27m.',
-   'Deal team|Reconcile the revised forecast with the final purchase terms.|Return to the board if equity IRR falls below 18% or leverage exceeds 3.5x.'
-  ],[],11,[0,1,2],(i,j)=>i&&j===0?ice:null)
+  head('Evidence Required Before Signing',66,489,1068)
+  const evidence=tab(66,528,[84,136,381,467],39,[
+   'Due|Lead|Evidence required|Response if evidence falls short',
+   'Week 1|Finance|Monthly job margins, payroll records and a replacement salary estimate.|At 7.0x, cut the bid by $0.7 million for each $0.1 million of unsupported EBITDA.',
+   'Week 1|Commercial|Hospital transfer consent and university rebid terms. Obtain seller approval before customer calls.|Defer signing or tie part of the price to retained gross profit.',
+   'Week 2|Operations|Branch time sheets and peak summer call volumes.|Budget for six hires if utilization stays near 74%.',
+   'Week 2|Procurement|Parts prices, insurance quotes, open positions and software cancellation dates.|Reprice if annual savings fall below $1 million. Purchasing and insurance alone yield $0.9 million.',
+   'Week 3|Treasury|Lender terms and a seasonal cash forecast.|Recalculate the equity investment if debt capacity falls below $27 million.',
+   'Week 4|Deal team|Revised cash flows and final purchase terms.|Return to the board if equity IRR falls below 18% or opening leverage exceeds 3.5x.'
+  ],[],10,[0,1,2,3])
+  for(let i=0;i<7;i++)for(let j=0;j<4;j++){
+   const c=evidence.getCell(i,j)
+   c.fill=i===0?navy:j===0?gray:white
+   c.text.style=style(10,i?black:white,!i||j===1,j?'left':'center')
+   c.borders={left:none,right:none,top:none,bottom:line('#969696',.55)}
+  }
+  evidence.rows[0].height=29
+  for(let i=1;i<=6;i++)evidence.rows[i].height=41
  }
 }

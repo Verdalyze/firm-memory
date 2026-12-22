@@ -105,7 +105,7 @@ def tools_for(store: Path, library: Path | None, *, firm: str | None = None) -> 
 
     T = lambda n, d, s, f: {"name": n, "description": d, "inputSchema": s, "fn": f}
     return [
-        T("work_brief", "Instructions for one exhibit stage. Design and review include approved rules. Use enhance for an optional layout.",
+        T("work_brief", "Instructions for one exhibit stage. Design and review include approved rules. Use independent for original work without a reference page, or enhance for an optional layout.",
           brief.SCHEMA, lambda a: brief.instructions(a, rules, FAILED)),
         T("house_standard", "The full approved house standard, with export number and approval date.", _SCHEMA(), house),
         T("rules", "Numbered house rules; with a query, only rules containing every word.", _SCHEMA(query="words to match"), rules),

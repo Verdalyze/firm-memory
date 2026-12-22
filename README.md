@@ -127,6 +127,7 @@ Claude Desktop (`claude_desktop_config.json`; `"command"` may need the full path
 
     {"mcpServers": {"firm-memory": {"command": "uv", "args": ["--directory", "/path/to/firm-memory", "run", "firm-memory", "serve", "--firm", "NAME", "--library", "/path/to/library.json"]}}}
 
+- For an original exhibit, call `work_brief` with `{"topic":"pricing","stage":"design","mode":"independent"}`. Repeat for evidence, analysis and review. Design and review return verified house rules when available. The agent chooses the visual from the current evidence. This call does not fetch example pages or exemplars.
 - Tools: `work_brief`, `house_standard`, `rules`, `exemplars`, `visual_types`, `visual_type`. A new approval is served on the next call, with no restart. `--library` is optional; without it the visual tools say none is configured.
 
 ## Step 7: sync from SharePoint (optional)
