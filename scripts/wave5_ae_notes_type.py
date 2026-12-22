@@ -26,7 +26,7 @@ from firm_memory import render_pptx as rp
 
 OUT = Path("<workspace>/firm-memory-wave5-ae")
 SDK = "/Library/Developer/CommandLineTools/SDKs/MacOSX26.sdk"  # the default SDK is newer than this swiftc
-ARMS = ("w", "aenotes", "ae")
+ARMS = ("w", "aenotes", "ae", "aeanchor")  # aeanchor: the addendum arm
 CLUSTER = 1.18
 UPSCALE = 2400
 
@@ -124,6 +124,17 @@ def notes_block(rows, notes_text):
 
 
 MARK = re.compile(r"^\s*(sources?\b|notes?\b|\(\d{1,2}\)|\d{1,2}[.)]\s|[¹²³⁴⁵⁶⁷⁸⁹⁰]|\*)", re.I)
+
+
+# Real pages where the spec-matched block is wrong, read off the OCR text (first notes line, e.g. "Source: ..."):
+# the MS notes are 5 px high and OCR as garbage; on CITI-DCF and JPM-FF body labels or a 54% line mislead it.
+REAL_TOP = {"MS-FF": 0.857, "MS-DCF": 0.821, "MS-PREC": 0.883, "CITI-DCF": 0.917, "JPM-FF": 0.941}
+
+
+def fixed_block(rows, top):
+    first = [r for r in rows if top - 0.003 <= r[2] <= top + 0.03]
+    hm = median(r[4] - r[2] for r in first)
+    return block_stats([r for r in rows if r[2] >= top - 0.003 and r[4] - r[2] <= 1.4 * hm], rows)
 
 
 def seed_block(rows):
@@ -232,7 +243,7 @@ def arm_profile(arm, key):
     hn = (json.loads((OUT / "house_notes.json").read_text())["pages"].get(key) or {}).get("notes")
     cal = dict(prof["fit"]["calib"])
     if hn:
-        cal["notes"] = hn
+        cal["notes"] = {"bottom": hn["bottom"]} if arm == "aeanchor" else hn
     if arm == "ae":
         cal["ladder"] = 4
     return {**prof, "fit": {**prof["fit"], "calib": cal}}
@@ -270,7 +281,13 @@ def measure():
         r = res[key] = {}
         for name, p in imgs.items():
             rows = o[str(p)]
-            r[name] = {"notes": notes_block(rows, notes_text(key)), "seed": seed_block(rows), "sizes": size_count(rows, text, H)}
+            nb = fixed_block(rows, REAL_TOP[key]) if name == "real" and key in REAL_TOP else notes_block(rows, notes_text(key))
+            r[name] = {"notes": nb, "seed": seed_block(rows), "sizes": size_count(rows, text, H),
+                       "sizes_all": clusters([(x[4] - x[2]) * H for x in rows if len(re.findall(r"[A-Za-z0-9]", x[0])) >= 3 and x[5] >= 0.5])["n"]}
+            if name != "real":  # the drawn notes block, for checking the OCR one
+                xml = zipfile.ZipFile(OUT / key / f"{name}.pptx").read("ppt/slides/slide1.xml").decode()
+                m_ = re.search(r'name="Notes"/>.*?<a:off x="\d+" y="(\d+)"', xml, re.S)
+                r[name]["pptx_notes_top"] = int(m_.group(1)) / (rp.W * house.size_of(q.OUT / key / "real.jpg")[1] / house.size_of(q.OUT / key / "real.jpg")[0]) if m_ else None
             if name != "real":
                 r[name]["pptx_sizes"], r[name]["pptx_all"] = pptx_sizes(OUT / key / f"{name}.pptx")
     (OUT / "measure.json").write_text(json.dumps(res, indent=1))
@@ -323,7 +340,7 @@ def score():
               f"{median(rows[k][arm]['sizes_real'] for k in d)}, pptx median {median(rows[k][arm]['pptx_sizes'] for k in d)}; "
               f"(c) primary {sum(rows[k][arm].get('primary', False) for k in rows)}/20, main {sum(rows[k][arm].get('primary_main', False) for k in rows)}/20; "
               f"draws {len(d)}, at scale 1.0 {sum(rows[k][arm]['scale'] == 1.0 for k in d)}")
-    for a, b in (("w", "aenotes"), ("w", "ae"), ("aenotes", "ae")):
+    for a, b in (("w", "aenotes"), ("w", "ae"), ("aenotes", "ae"), ("w", "aeanchor")):
         both = [k for k in rows if rows[k][a]["share"] is not None and rows[k][b]["share"] is not None]
         sign = [(rows[k][b]["layd"] < rows[k][a]["layd"]) - (rows[k][b]["layd"] > rows[k][a]["layd"]) for k in both]
         med = lambda arm, fld: median(rows[k][arm][fld] for k in both)
@@ -350,14 +367,14 @@ def validate():
     print(f"notes top, spec-matched vs seed detector: n {len(agree)}, median |d| {median(agree):.3f}, within 0.02: {sum(a <= 0.02 for a in agree)}")
 
 
-def sheets(keys=None):
-    """real | W | AE, through wave 4 Q's sheet()."""
+def sheets(keys=None, arm="ae"):
+    """real | W | AE (or another arm: sheet-<arm>-KEY.png), through wave 4 Q's sheet()."""
     tmp, old = OUT / "tmp" / "sheet", q.OUT
     for key in keys or q.PAGES:
         d = tmp / key
         d.mkdir(parents=True, exist_ok=True)
         shutil.copy(old / key / "real.jpg", d / "real.jpg")
-        for src, dst in (("w", "before"), ("ae", "after")):
+        for src, dst in (("w", "before"), (arm, "after")):
             (d / f"{dst}.png").unlink(missing_ok=True)
             if (OUT / key / f"{src}.png").exists():
                 shutil.copy(OUT / key / f"{src}.png", d / f"{dst}.png")
@@ -366,7 +383,7 @@ def sheets(keys=None):
             q.sheet(key)
         finally:
             q.OUT = old
-        shutil.move(tmp / f"sheet-{key}.png", OUT / f"sheet-{key}.png")
+        shutil.move(tmp / f"sheet-{key}.png", OUT / (f"sheet-{key}.png" if arm == "ae" else f"sheet-{arm.removeprefix('ae')}-{key}.png"))
 
 
 def fonts(keys=None):
@@ -397,6 +414,6 @@ if __name__ == "__main__":
     elif cmd == "score":
         score()
     elif cmd == "sheet":
-        sheets(args or None)
+        sheets(args[1:] or None, args[0] if args else "ae")
     elif cmd == "fonts":
         fonts(args or None)

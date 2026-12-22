@@ -466,7 +466,7 @@ def _use_style(st, h):
     face = _faces(st.get("font", "Arial"))
     notes_cal = ((st.get("fit") or {}).get("calib") or {}).get("notes")
     if notes_cal:  # opt-in (wave 5 AE): the notes at the house's measured anchor, type, leading, width and columns
-        st = {**st, "notes": {**st["notes"], **notes_cal}}
+        st = {**st, "notes": {**st["notes"], **notes_cal, "_cal": True}}
     pt = lambda frac: round(frac * h / PT * 2) / 2           # profile sizes are fractions of page height (em)
     mx = round(st.get("margin", 0.057) * W)
     body, note = pt(st["body"]["size"]), pt(st["notes"]["size"])
@@ -627,7 +627,7 @@ def _styled_notes(s, sl):
     fy, px1 = ft.get("y", 1) * s.h, ft.get("page_x1", 1 - STYLE.get("margin", 0.057)) * W
     fh = round(ft.get("size", 0) * s.h / PT * 2) / 2 * LINE * PT
     if top < fy + fh and fy < top + h and nt.get("x1", 1 - STYLE.get("margin", 0.057)) * W > px1 - 0.12 * EMU_IN:  # page number about 0.1 in wide
-        if nt.get("pitch") and not nt.get("_short"):  # opt-in (wave 5 AE): wrap short of the page number, as banks do
+        if nt.get("_cal") and not nt.get("_short"):  # opt-in (wave 5 AE): wrap short of the page number, as banks do
             return _styled_notes_short(s, sl, (px1 - 0.25 * EMU_IN) / W)
         raise ValueError("notes do not fit: they would cover the page number")
     for c in range(cols):
