@@ -1,7 +1,7 @@
 """Build one editable step-chart slide from a rectangular, already-read range."""
 import re
 from datetime import date
-from decimal import Decimal, ROUND_CEILING, ROUND_FLOOR
+from decimal import Context, Decimal, ROUND_CEILING, ROUND_FLOOR, localcontext
 
 from . import render_pptx as rp
 from .render_charts import _nice, _path, _seg
@@ -49,7 +49,8 @@ def render_series(rows, units, title, out):
     if not isinstance(title, str) or not title.strip() or re.search(r"[\x00-\x1f]", title):
         raise ValueError("expected a single-line title")
     names, dates, values = _parse(rows)
-    with rp._RENDER_LOCK:
+    # Isolate chart math from model rounding and traps. Accepted literals span powers -55 to +28.
+    with rp._RENDER_LOCK, localcontext(Context(prec=90)):
         slide = _draw(rows, names, dates, values, units, title)
         rp.write_package([rp.slide_xml(slide)], {}, rp.H, out)
 
