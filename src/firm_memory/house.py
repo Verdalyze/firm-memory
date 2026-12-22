@@ -54,6 +54,9 @@ def variants(task, refs, k, ask, *, out, pack=None, proxy_text=None, floor=None,
     size = size_of(refs[0])
     profile = se.renderable(se.extract(refs, slug="auto"), base="neutral")
 
+    b = profile["body"]
+    capacity = int((profile["notes"]["bottom"] - profile.get("content_top", 0.15)) / (b["size"] * b["row_pitch"]))
+
     def probe(spec):
         probs = [f"do not name {n} anywhere on the slide; it is prepared by {FIRM}: {t!r}"
                  for t in sm._strings(spec.get("slides", [])) for n in forbid if n.lower() in t.lower()]
@@ -61,7 +64,9 @@ def variants(task, refs, k, ask, *, out, pack=None, proxy_text=None, floor=None,
             rp.render(dict(spec, deck=dict(spec.get("deck") or {}, firm=FIRM)), out / "probe.pptx", size,
                       style=profile)
         except (ValueError, KeyError, TypeError) as e:
-            probs.append(f"the renderer cannot draw this spec: {str(e)[:200]}; shorten that text or remove content")
+            probs.append(f"the renderer cannot draw this spec: {str(e)[:200]}; shorten that text or remove content "
+                         f"(this house's type fits about {capacity} lines of table or text from the top of the content "
+                         "to the notes, headers and panel titles included)")
         return probs
 
     if forbid:  # said up front, so the repair round is not spent on it
