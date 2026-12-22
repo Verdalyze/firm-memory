@@ -50,6 +50,44 @@ vertical gap of at most 4% is merged (bullet paragraphs are one panel); boxes un
 bottom band dropped is 10% (Evercore footers sat inside 8%). Known limits seen on the overlays: running decorations
 (Kroll corner triangles, logos) count as boxes on every page; legends and panel headers can split off as boxes.
 
-## Part B: the step 3 test (to be committed after Part A's numbers and before any deck is chosen)
+**Amendment A2 (after the first statistics; exploratory, labelled as such wherever reported).** Overlays of 24
+sampled transitions (`check/pairs-rep.png`, `check/pairs-non.png`) show the box IoU mostly measures "one block fills
+the body" (a full-page football field after a full-page table counts as a repeat) and misses near-identical
+financial tables whose columns split at gutters. Added, not replacing: (a) a footprint IoU (Jaccard of occupied
+cells of a 32 x 24 body grid, 2% ink per cell, dilated one cell), `repeat2` at 0.8; (b) `parallel2`: same
+annotated slide_type and same title stem before the first dash or colon; (c) "same form and repeat" (a transition
+that keeps both the form and the arrangement), the closest of these to what a reader calls monotonous. A bug fix in
+the pre-registered title rule: curly apostrophes ("Cont’d") are now read as straight ones.
 
-(appended below)
+## Part B: the step 3 test (committed after Part A's numbers, before any deck was assembled or chosen)
+
+Part A numbers this is set against (`firm-memory-wave4-r/books/stats.json`): fit half same-form transition rate
+0.511, held-out half 0.338; non-parallel box-repeat rate fit 43/107, held-out 49/126; "same form and repeat"
+fit 0.209, held-out 0.140.
+
+**Decks.** Variants: wave 3 K's strict-valid, clearly different picks (`firm-memory-wave3-k/sweep4/sweep.jsonl`;
+`compose.distinct`, no new model calls). Four frames: citi, morgan-stanley and default at 1056 x 816, citi at
+1600 x 900. In each frame the contents with at least one pick, excluding repeat samples (ids with -s2/-s3/-s4),
+hand subsets (".a") and G's contents, are typed from the slide (overview: title has "Overview"; football field:
+layout; comps: "Public Compan" or "Comparable"; precedents: "Precedent"; DCF: "Discounted Cash Flow"), capped at
+1 overview, 2 football fields, 2 comps, 2 precedents, 5 DCF, chosen within a type by most picks then id, and put
+in that book order. A deck needs at least 8 pages. A page is parallel to the previous when both have the same type.
+
+**Methods.** Greedy: each page's highest-score pick. DP (`deck.choose`): maximise
+  sum of page scores
+  - 0.02 x |S - s*(n-1)|, S = same-form transitions, s* = 0.511 (fit half)
+  - 0.03 x (non-parallel transitions whose layouts repeat: signature-block IoU >= 0.8, `compose.signature`)
+  - 0.05 x (pages beyond a run of 4 of one form; 4 is the fit half's 95th percentile run, rounded up)
+with forms from the slide spec (football_field; mixed = a chart panel and a table panel; chart; table; text).
+The DP state is (page, pick, S, run length).
+
+**Metrics** (pooled over the four decks; also per deck):
+1. Form rhythm (primary): |same-form transition rate - 0.338| (held-out books). Secondary: total variation
+   distance between the pooled form-bigram distribution and the held-out books'.
+2. Layout repetition (primary): non-parallel repeat rate by the Part A image measure (box IoU >= 0.8) on the
+   rendered PNGs, as |rate - 49/126| and as the raw rate. Secondary: "same form and repeat" rate vs 0.140.
+3. Cost: mean page score loss of DP against greedy.
+
+**Decision.** DP is called better if metric 1 primary is lower, metric 2 primary is not higher, and the mean
+score loss is at most 0.02. Anything else is reported as a negative or mixed result. Decks are rendered to PNG
+contact sheets in `firm-memory-wave4-r/decks/` and looked at before any visual claim. No model calls are planned.

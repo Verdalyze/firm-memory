@@ -80,15 +80,20 @@ def form_of(ann):
 
 
 def norm_title(t):
-    t = " ".join((t or "").lower().split())
+    t = " ".join((t or "").lower().replace("’", "'").split())
     t = re.sub(r"\(?\b(cont'?d|continued)\b\.?\)?", "", t)
     t = re.sub(r"\(\s*\d+\s*(/|of)\s*\d+\s*\)", "", t)
     t = re.sub(r"^\s*([ivx]+|[a-z]|\d+)[.)]\s+", "", t)  # section numbering "II." "A)" "3."
     return " ".join(re.sub(r"[^a-z0-9%$&/ ]+", " ", t).split())
 
 
+def stem(t):
+    """Title up to its first dash or colon (amendment A2): "Precedents – Insurance" and "Precedents – Fee" share it."""
+    return norm_title(re.split(r"\s[-–—]\s|:", " ".join((t or "").split()))[0])
+
+
 def is_cont(t):
-    return bool(re.search(r"\bcont'?d\b|\bcontinued\b", (t or "").lower()))
+    return bool(re.search(r"\bcont'?d\b|\bcontinued\b", (t or "").lower().replace("’", "'")))
 
 
 def ink_mask(path, width=400):
@@ -158,6 +163,28 @@ def boxes(path, width=400, top=0.14, bottom=0.10, vgap=0.025, hgap=0.03, min_are
     return sorted((b for b in res if b[2] * b[3] >= min_area), key=lambda b: (b[1], b[0]))
 
 
+def footprint(path, width=400, top=0.14, bottom=0.10, nx=32, ny=24, min_ink=0.02):
+    """Ink footprint of the body as a set of occupied cells of an nx x ny grid, dilated by one cell (exploratory,
+    amendment A2)."""
+    w, h, mask = ink_mask(path, width)
+    y0, y1 = int(top * h), int((1 - bottom) * h)
+    occ = set()
+    for j in range(ny):
+        ya, yb = y0 + j * (y1 - y0) // ny, y0 + (j + 1) * (y1 - y0) // ny
+        for i in range(nx):
+            xa, xb = i * w // nx, (i + 1) * w // nx
+            n = sum(mask[y][x] for y in range(ya, yb) for x in range(xa, xb))
+            if n >= min_ink * (yb - ya) * (xb - xa):
+                occ.add((i, j))
+    return sorted({(i + di, j + dj) for i, j in occ for di in (-1, 0, 1) for dj in (-1, 0, 1)
+                   if 0 <= i + di < nx and 0 <= j + dj < ny})
+
+
+def jaccard(a, b):
+    a, b = set(map(tuple, a)), set(map(tuple, b))
+    return len(a & b) / len(a | b) if a | b else 1.0
+
+
 def _iou(a, b):
     ix = min(a[0] + a[2], b[0] + b[2]) - max(a[0], b[0])
     iy = min(a[1] + a[3], b[1] + b[3]) - max(a[1], b[1])
@@ -184,7 +211,8 @@ def _page(job):
     bx = boxes(img)
     return {"page": stem, "slide_type": ann.get("slide_type"), "title": (ann.get("title") or "").split("\n")[0][:120],
             "chart_types": ann.get("chart_types"), "form": form_of(ann), "ink": round(m["ink"], 4),
-            "dark": round(m["dark"], 4), "panels": len(bx), "boxes": [[round(v, 3) for v in b] for b in bx]}
+            "dark": round(m["dark"], 4), "panels": len(bx), "boxes": [[round(v, 3) for v in b] for b in bx],
+            "foot": footprint(img)}
 
 
 def measure_books(out: Path):
@@ -206,6 +234,9 @@ def measure_books(out: Path):
             if prev is not None:
                 r["iou_prev"] = round(layout_iou(prev["boxes"], r["boxes"]), 3)
                 r["repeat"] = r["iou_prev"] >= REPEAT
+                r["foot_prev"] = round(jaccard(prev["foot"], r["foot"]), 3)
+                r["repeat2"] = r["foot_prev"] >= REPEAT
+                r["parallel2"] = r["slide_type"] == prev["slide_type"] and stem(r["title"]) == stem(prev["title"])
                 r["parallel"] = is_cont(r["title"]) or (norm_title(r["title"]) or 1) == (norm_title(prev["title"]) or 2)
             prev = r
         data.append({"bank": bank, "exhibit": f"{d.parent.name}/{d.name}", "pages": rows})
@@ -235,6 +266,9 @@ def stats(data):
         if s:
             runs[n] += 1
     rep = {k: [p["repeat"] for s in ss for p in s[1:] if p["parallel"] == k] for k in (True, False)}
+    rep2 = {k: [p["repeat2"] for s in ss for p in s[1:] if p["parallel2"] == k] for k in (True, False)}
+    trs = [(a, b) for s in ss for a, b in zip(s, s[1:])]
+    mono = lambda key: round(sum(a["form"] == b["form"] and b[key] for a, b in trs) / len(trs), 3)
     pages = [p for s in ss for p in s]
     n_t = sum(trans.values())
     return {"books": len(ss), "analysis_pages": len(pages),
@@ -246,6 +280,10 @@ def stats(data):
             "mean_run": round(sum(k * v for k, v in runs.items()) / sum(runs.values()), 2),
             "repeat_rate": round(sum(rep[True] + rep[False]) / max(len(rep[True] + rep[False]), 1), 3),
             "repeat_parallel": [sum(rep[True]), len(rep[True])], "repeat_nonparallel": [sum(rep[False]), len(rep[False])],
+            "repeat2_rate": round(sum(rep2[True] + rep2[False]) / max(len(rep2[True] + rep2[False]), 1), 3),
+            "repeat2_parallel2": [sum(rep2[True]), len(rep2[True])],
+            "repeat2_nonparallel2": [sum(rep2[False]), len(rep2[False])],
+            "same_form_and_repeat": mono("repeat"), "same_form_and_repeat2": mono("repeat2"),
             "panels": dict(sorted(Counter(min(p["panels"], 6) for p in pages).items())),
             "ink_median": sorted(p["ink"] for p in pages)[len(pages) // 2]}
 
