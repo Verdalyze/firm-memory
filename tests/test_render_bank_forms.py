@@ -379,3 +379,17 @@ def test_panel_title_can_centre_over_a_rule_and_split_off_its_units(tmp_path):
     rx, ry, rw, _ = _shape(xml, "Panel rule: Implied Equity Value per Share")
     assert ry >= ty + th and abs(rx - tx) < 2 and abs(rw - tw) < 2
     assert _shape(xml, "Grid header: Perpetuity Growth Rate")[1] > ry
+
+
+def test_strip_rules_follow_the_profile_table_rules(tmp_path):
+    from test_render_pptx import STRIP
+    slide = dict(copy.deepcopy(EXAMPLE["slides"][0]), strip=STRIP)
+    style = copy.deepcopy(STYLE)
+    style["table"] = dict(STYLE["table"], row_rule=["404040", 0.5], header_rule=["000000", 0.75])
+    out = tmp_path / "s.pptx"
+    render(_v2(slide), out, style=style)
+    xml = _slide(out, 1)
+    rule = lambda i: re.search(rf'name="Strip rule {i}".*?</p:cxnSp>', xml, re.S).group(0)
+    assert 'val="000000"' in rule(0) and 'val="404040"' in rule(1)
+    render(_v2(slide), out)                                    # default house: as before
+    assert 'val="C8C8C8"' in re.search(r'name="Strip rule 1".*?</p:cxnSp>', _slide(out, 1), re.S).group(0)

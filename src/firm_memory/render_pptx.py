@@ -958,8 +958,11 @@ def _strip(s, strip, X, f, y, rh, cell_w, lo, hi):
             text(s, f"Strip: {label} {v}" if style != "header" else f"Strip value {v}", X(v) - cell_w / 2, y, cell_w,
                  rh, cl, cpt, head_c if style == "header" else t["text"], bold=bold, algn="ctr", anchor="ctr")
         y += rh
-        line(s, f"Strip rule {i}", MX, y, MX + CW, y, t["primary"] if style == "header" else t["grey_light"],
-             1 if style == "header" else 0.5)
+        rule = (t["primary"], 1) if style == "header" else (t["grey_light"], 0.5)
+        tb = (STYLE or {}).get("table") or {}
+        if tb.get("header_rule" if style == "header" else "row_rule"):  # the house's own table rules (MS: dark hairlines)
+            rule = tuple(tb["header_rule" if style == "header" else "row_rule"])
+        line(s, f"Strip rule {i}", MX, y, MX + CW, y, *rule)
 
 
 def _open_range(s, r, cy, bar_h, X, f, x0, color, txt_c):
