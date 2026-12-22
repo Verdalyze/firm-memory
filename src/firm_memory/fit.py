@@ -28,7 +28,8 @@ def budget(profile, size) -> dict:
     header included in the height), columns, bullet lines, and characters per title, subtitle and notes."""
     w_pt = rp.W / rp.PT
     body = _pt(profile["body"]["size"], size)
-    pitch = body * profile["body"]["row_pitch"]
+    # the renderer never sets a row tighter than one line plus 0.01 in of padding, whatever pitch was measured
+    pitch = max(body * profile["body"]["row_pitch"], body * rp.LINE + 0.01 * 72)
     note = _pt(profile["notes"]["size"], size)
     h_pt = rp.W * size[1] / size[0] / rp.PT
     top, bottom = profile.get("content_top", 0.15) * h_pt, profile["notes"]["bottom"] * h_pt
@@ -79,6 +80,25 @@ def _table_rows(p):
     return len(p.get("rows") or [])
 
 
+def _texts(r, p):
+    return ([str(r.get("label", ""))] if p.get("kind") == "grid" else []) + [str(c) for c in r.get("cells") or []]
+
+
+def _body_lines(p, chars):
+    """Body lines of a panel `chars` characters wide once long cells wrap: each column gets a share of the width in
+    proportion to its longest cell (at least 8 characters), and a row is as tall as its most wrapped cell."""
+    rows = p.get("rows") or []
+    if p.get("kind") == "bullets":
+        return sum(math.ceil(len(" ".join(_texts(r, p))) / max(chars, 1)) or 1 for r in rows)
+    texts = [_texts(r, p) for r in rows]
+    width = max((len(t) for t in texts), default=0)
+    want = [max([len(t[j]) for t in texts if j < len(t)] + [4]) for j in range(width)]
+    if sum(want) <= chars:
+        return len(rows)
+    share = [max(w * chars / sum(want), min(w, 8)) for w in want]
+    return sum(max((math.ceil(len(c) / share[j]) for j, c in enumerate(t)), default=1) for t in texts)
+
+
 def over(slide, b) -> list[str]:
     """Static checks of `slide` against budget `b`; each message says what was measured and what to do."""
     out = []
@@ -94,9 +114,14 @@ def over(slide, b) -> list[str]:
     for p in slide.get("panels") or []:
         name = p.get("title") or p.get("kind")
         n, cols = _table_rows(p), len(p.get("columns") or []) + (p.get("kind") == "grid")
+        lines = _body_lines(p, b["line_chars"]) if p.get("kind") in ("table", "grid", "labelled") else 0
         if p.get("kind") in ("table", "grid", "labelled") and n > b["rows"]:
             out.append(f"table {name!r} has {n} rows; a full-width table in this house holds {b['rows']}: drop or "
                        f"merge {n - b['rows']} rows")
+        elif lines > b["rows"]:
+            out.append(f"table {name!r} has {n} rows, but its long cells wrap to about {lines} lines at full width; "
+                       f"this house holds {b['rows']}: cut the longest column to a few words per row or drop "
+                       f"{math.ceil((lines - b['rows']) * n / lines)} rows")
         if p.get("kind") in ("table", "grid") and cols > b["columns"]:
             out.append(f"table {name!r} has {cols} columns; a full-width table holds {b['columns']}: drop or merge "
                        f"{cols - b['columns']} columns")
@@ -113,32 +138,37 @@ def over(slide, b) -> list[str]:
     return out
 
 
-def _by_row(slide):
-    """Lines each row of panels needs as written: the tallest panel in the row plus its title and header."""
+def _by_row(slide, chars=10 ** 6):
+    """Lines each row of panels needs as written: the tallest panel in the row, wrapped at its share of `chars`
+    characters (the row's panels split the width evenly), plus its title and header."""
+    panels = slide.get("panels") or []
+    count = {}
+    for p in panels:
+        count[p.get("row", 1)] = count.get(p.get("row", 1), 0) + 1
     by_row = {}
-    for p in slide.get("panels") or []:
-        need = _table_rows(p) + (2 if p.get("kind") in ("table", "grid") else 1)
+    for p in panels:
         r = p.get("row", 1)
+        need = _body_lines(p, chars // count[r]) + (2 if p.get("kind") in ("table", "grid") else 1)
         by_row[r] = max(by_row.get(r, 0), need)
     return dict(sorted(by_row.items()))
 
 
-def _stacked_lines(slide):
-    return sum(_by_row(slide).values())
+def _stacked_lines(slide, chars=10 ** 6):
+    return sum(_by_row(slide, chars).values())
 
 
 def explain(slide, b, err):
     """A renderer error made precise: the lines each row of panels needs against what the page holds."""
     if slide.get("layout") != "tables":
         return err
-    rows, cap = _by_row(slide), b["rows"] + 2
+    rows, cap = _by_row(slide, b["line_chars"]), b["rows"] + 2
     need = sum(rows.values())
     each = ", ".join(f"row {r}: {n}" for r, n in rows.items())
     tail = (f"remove about {need - cap} rows (drop or merge rows) or put a small panel beside another" if need > cap
             else "the lines fit, so a row of panels is too wide: put the widest table alone in its row, drop columns "
                  "or shorten long cells")
-    return (f"{err.split(';')[0]}; measured: the panels need {need} lines stacked as written ({each}, panel title and "
-            f"header included) and this page holds {cap}: {tail}")
+    return (f"{err.split(';')[0]}; measured: the panels need {need} lines stacked as written ({each}, panel title, "
+            f"header and wrapped cells included) and this page holds {cap}: {tail}")
 
 
 def trial(slide, profile, size, b, k=3):
@@ -154,7 +184,7 @@ def trial(slide, profile, size, b, k=3):
         return dict(picked, picked=[own], pool=1), []
     rej = ", ".join(f"{k}: {v}" for k, v in sorted(picked["rejected"].items(), key=lambda kv: -kv[1]))
     probs = [f"trial layout: none of the arrangements of this content passes the house's layout rules ({rej})"]
-    lines = _stacked_lines(slide)
+    lines = _stacked_lines(slide, b["line_chars"])
     cap = b["rows"] + 2
     if why.startswith("does not fit"):
         msg = f"your arrangement does not fit: {why[len('does not fit: '):]}"

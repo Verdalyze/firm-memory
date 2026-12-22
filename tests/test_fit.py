@@ -170,3 +170,24 @@ def test_bank_names_match_whole_words_only(tmp_path):
     spec["slides"][0]["footnotes"] = ["(1) Per UBS research."]
     res = house.variants(TASK, _refs(tmp_path), 1, None, out=tmp_path / "p", spec=spec, forbid=["UBS"], render_png=False)
     assert any("UBS" in p for p in res["problems"])
+
+
+def test_long_cells_count_as_the_lines_they_wrap_to():
+    b = fit.budget(CV, SIZE)
+    deals = {"kind": "table", "title": "Selected M&A transactions",
+             "columns": ["Announced", "Target", "Business description", "EV / EBITDA"],
+             "rows": [{"cells": ["7/28/2025", "Alpha Nordic A/S", "Alpha develops, manufactures and supplies vaccines "
+                                 "for public health markets in Europe, North America and Asia. " * 2, "7.5x"]}] * 7}
+    assert fit._body_lines(deals, b["line_chars"]) >= 14
+    probs = fit.over(_slide(deals), b)
+    assert probs and "wrap to about" in probs[0] and "has 7 rows" in probs[0]
+    msg = fit.explain(_slide(deals), b, "the renderer cannot draw this spec: panel row does not fit; x")
+    assert "lines fit" not in msg and "remove about" in msg
+
+
+def test_a_measured_pitch_tighter_than_a_line_uses_the_renderers_minimum():
+    tight = json.loads(json.dumps(CV))
+    tight["body"]["row_pitch"] = 1.04  # wave 3 L, Kroll exc-2: measured pitch under the 1.2 line height
+    b = fit.budget(tight, SIZE)
+    rp.render({"spec": 2, "deck": {"firm": "K"}, "slides": [_slide(_table(b["rows"]))]},
+              Path(tempfile.mkdtemp()) / "x.pptx", SIZE, style=tight)
