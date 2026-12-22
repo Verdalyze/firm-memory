@@ -6,8 +6,8 @@
   "img006",
   "img008"
  ],
- "font": "Arial",
- "font_observed": "grotesque sans, Arial class (Arial R leg, square dots, bold title); matches an independent Arial Bold 22pt fit",
+ "font": {"title": "Arial", "body": "Arial"},
+ "font_observed": "Arial (wave 3 N: Arial/Helvetica class on the title; matches an independent Arial Bold 22pt fit)",
  "margin": 0.045,
  "palette": {
   "primary": "1C386A",
