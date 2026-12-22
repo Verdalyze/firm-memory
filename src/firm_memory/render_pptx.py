@@ -1909,12 +1909,36 @@ def _replacement_xcu(subs: dict) -> str:
             '<prop oor:name="Replacement" oor:op="fuse"><value>true</value></prop></item>' + pairs + '</oor:items>')
 
 
+# faces LibreOffice already draws in a bundled metric twin (Liberation, Carlito, Caladea): left alone so renders hold
+LO_METRIC_TWINS = {"Arial", "Helvetica", "Times New Roman", "Courier New", "Calibri", "Cambria"}
+
+
+def _font_files(families) -> list:
+    """Installed font files for these families (via fontconfig, if present): LibreOffice on macOS may see only its
+    bundled faces, so a profile carries copies of the rest."""
+    fc = shutil.which("fc-list")
+    if not fc or not families:
+        return []
+    want = {f.lower() for f in families}
+    out = subprocess.run([fc, "-f", "%{family}\t%{file}\n"], capture_output=True, text=True).stdout
+    return sorted({ln.split("\t")[1] for ln in out.splitlines() if "\t" in ln
+                   and want & {f.strip().lower() for f in ln.split("\t")[0].split(",")}})
+
+
 def _profile(td: Path, pptx: Path) -> str:
     """A private LibreOffice profile, with the deck's font substitutes; returns its -env:UserInstallation value."""
     subs = render_substitutes(pptx)
     if subs:
         (td / "profile" / "user").mkdir(parents=True, exist_ok=True)
         (td / "profile" / "user" / "registrymodifications.xcu").write_text(_replacement_xcu(subs))
+    with zipfile.ZipFile(pptx) as z:
+        named = {m for n in z.namelist() if n.startswith("ppt/") and n.endswith(".xml")
+                 for m in re.findall(r'typeface="([^"+][^"]*)"', z.read(n).decode("utf-8", "ignore"))}
+    files = _font_files((named | set(subs.values())) - LO_METRIC_TWINS)
+    if files:
+        (td / "profile" / "user" / "fonts").mkdir(parents=True, exist_ok=True)
+        for f in files:
+            shutil.copy(f, td / "profile" / "user" / "fonts")
     return f"-env:UserInstallation={(td / 'profile').as_uri()}"
 
 
