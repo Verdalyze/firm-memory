@@ -118,3 +118,56 @@ def test_bars_apply_the_four_registered_rules():
     assert r["3 mean real"] == 1.5 and r["3 mean after"] == 2.25 and r["3 real in after range"] == 1
     assert not r["3 pass"]  # needs 3 real pages in range
     assert "4 spearman" in r and not r["all pass"]
+
+
+# --- HOR-r3 bank-made reward ------------------------------------------------------------------------------------------
+def test_connector_marks_reads_the_page_bar_line_with_its_stroke():
+    xml = ('<p:cxnSp><p:nvCxnSpPr><p:cNvPr id="31" name="Page bar"/></p:nvCxnSpPr><p:spPr><a:xfrm>'
+           '<a:off x="11610083" y="6496812"/><a:ext cx="0" cy="155448"/></a:xfrm><a:ln w="9525"/></p:spPr></p:cxnSp>'
+           '<p:cxnSp><p:nvCxnSpPr><p:cNvPr id="9" name="Bars rule: x"/></p:nvCxnSpPr><p:spPr><a:xfrm>'
+           '<a:off x="0" y="0"/><a:ext cx="100" cy="0"/></a:xfrm></p:spPr></p:cxnSp>')
+    (b,) = hp.connector_marks(xml, 12192000, 6858000)
+    assert b[0] < 11610083 / 12192000 < b[2]  # a zero-width line gets a real box
+    assert b[2] - b[0] >= 0.004
+    assert b[1] < 6496812 / 6858000 and b[3] > (6496812 + 155448) / 6858000
+
+
+def test_crops_keep_the_unit_subtitles_r2_cut():
+    assert hp.CROPS["GS-PREC"][0] < 0.16  # "($ in millions) | LTM EV / EBITDA" sits at 0.16-0.185
+    assert hp.CROPS["MS-FF"][0] < 0.18  # the real page's "Adjusted ..." label starts at 0.183
+
+
+def test_processing_tell_flags_erase_and_crop_residue_only():
+    assert hp.processing_tell("Stray vertical line at bottom right, looks like an artifact")
+    assert hp.processing_tell("Content appears cropped at the top edge")
+    assert hp.processing_tell("A smudged blank patch where something was erased")
+    assert not hp.processing_tell("Duplicated label 'Median: 40%: 40%'")
+    assert not hp.processing_tell("Footnote text is truncated mid-sentence")
+
+
+def test_bars3_registered_rules():
+    ch, idn = ["a", "b", "c"], ["d"]
+    main = {"a-before": 30, "a-after": 40, "b-before": 30, "b-after": 35, "c-before": 30, "c-after": 30,
+            "d-before": 40, "d-after": 42, "a-real": 60, "d-real": 55}
+    retest = {"a-after": 41, "b-after": 33, "c-after": 29, "d-after": 44}
+    r = hp.bars3(main, retest, changed=ch, identical=idn, need_changed=2, proc_pages=0)
+    assert r["c changed rose"] == [2, 3] and r["c pass"]
+    assert r["b identical median |d|"] == 2 and r["b pass"]
+    assert r["d mean real - mean ours"] == (60 + 55) / 2 - (40 + 42) / 2 and r["d pass"]
+    assert r["a spearman"] > 0.85 and r["a pass"] and r["e pass"] and r["all pass"]
+    sat = dict(main, **{"a-real": 95, "d-real": 92, "a-after": 5, "b-after": 5, "c-after": 5, "d-after": 5})
+    assert hp.bars3(sat, retest, changed=ch, identical=idn, need_changed=0, proc_pages=0)["saturated"]
+    assert not hp.bars3(main, retest, changed=ch, identical=idn, need_changed=2, proc_pages=4)["all pass"]
+
+
+def test_prior_replies_are_reused_by_image_hash(tmp_path):
+    import json
+    for j in range(3):
+        (tmp_path / f"x-j{j}.json").write_text(json.dumps({"sha": "abc", "tells": [], "bank_made": 50 + j}))
+    (tmp_path / "bad.json").write_text(json.dumps({"sha": "abc", "invalid": True}))
+    got = hp.prior_replies([tmp_path])
+    assert sorted(r["bank_made"] for r in got["abc"]) == [50, 51, 52]
+
+
+def test_jpm_comps_crop_clears_its_subtitle():
+    assert hp.CROPS["JPM-COMPS"][0] >= 0.165  # our italic subtitle runs to 0.163
