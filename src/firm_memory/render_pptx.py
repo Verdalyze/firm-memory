@@ -1172,8 +1172,6 @@ def _table_panel(s, p, x, y, w, h, v2=False):
     right = x + w
     if tb.get("align") == "center":
         x += (w - sum(widths)) / 2
-    if STYLE:
-        my = round(max(min(row_hs) - pt * LINE * PT, 0) / 2)
     sst = tb.get("spanner") or {}  # profile: label colour and weight, rule colour, weight and dash (Citi dotted)
     s_c, s_b = sst.get("color", t["primary"]), sst.get("bold", True)
     for sp in spanners:  # spec v2: a bold label over a group of columns with a rule under it (Premium Paid, ...)
@@ -1201,6 +1199,9 @@ def _table_panel(s, p, x, y, w, h, v2=False):
             and any(_is_num(r["cells"][j]) and r["cells"][j].rstrip().endswith(")") for r in rows)}
     paren = 333 / 1000 * pt * PT                  # Arial ")" advance: positives hang so digits align
     for i, (r, cells, rh) in enumerate(zip(rows, body, row_hs)):
+        if STYLE:
+            # Wrapped lines already occupy row height, even when every label wraps.
+            my = round(max(rh - max(map(len, cells)) * pt * LINE * PT, 0) / 2)
         sub, hil = r.get("style") == "subtotal", r.get("style") == "highlight"
         last, ital = i == len(rows) - 1, r.get("_ratio", False)
         color = (tb.get("key_color") or t["text"]) if sub or hil else t["text"]
