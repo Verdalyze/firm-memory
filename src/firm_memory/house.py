@@ -16,6 +16,7 @@ from pathlib import Path
 
 from . import compose as cp
 from . import fidelity as fd
+from . import fit as ft
 from . import render_pptx as rp
 from . import spec as sm
 from . import style_extract as se
@@ -43,11 +44,13 @@ def span(ref_feats, floor_feats, scale=fd.SCALE):
 
 
 def variants(task, refs, k, ask, *, out, pack=None, proxy_text=None, floor=None, scale=fd.SCALE, score_refs=None,
-             forbid=(), render_png=True, spec=None):
+             forbid=(), render_png=True, spec=None, fit=False):
     """k ranked variants of `task` in the house of `refs`. `ask(prompt) -> str` is the model. `floor`: feature
     dicts of other banks' real pages (style % is left out without it). `score_refs`: real pages of the same filing
     to score against (default `refs`). `forbid`: names that must not appear on the slide (real banks). `spec`: a
-    checked spec from an earlier run, reused instead of asking again.
+    checked spec from an earlier run, reused instead of asking again. `fit` (opt-in, wave 3 L): state the house's
+    content budget as hard limits, tidy the source line and subtitle, and send measured failures (rows over, empty
+    band, thin table, price role or date) back for up to two repairs; adds "attempts" (problems per attempt).
     Returns {"profile", "spec", "problems", "pool", "rejected", "variants": [best first]}."""
     out = Path(out)
     out.mkdir(parents=True, exist_ok=True)
@@ -85,17 +88,43 @@ def variants(task, refs, k, ask, *, out, pack=None, proxy_text=None, floor=None,
     if forbid:  # said up front, so the repair round is not spent on it
         pack = (pack or "") + (f"\n\nNever write the name of a real bank or adviser ({', '.join(forbid)}) on the "
                                f"slide; it is prepared by {FIRM}. Cite the company's proxy statement instead.")
+    attempts, trials = [], {}
+    if fit:
+        b = ft.budget(profile, size)
+        pack = (pack or "") + "\n\n" + ft.limits_text(b)
+        facts = sm.v2_facts(task, proxy_text)
+        tidy = lambda sp: dict(sp, slides=[ft.tidy(sl, profile, b) for sl in sp.get("slides") or []])
+        plain = probe
+
+        def probe(spec):
+            spec = tidy(spec)
+            if not spec.get("slides"):
+                return plain(spec)
+            sl = spec["slides"][0]
+            probs = (ft.over(sl, b) + ft.thin(sl, task.get("slide_type", "")) + sm.role_warnings(spec, facts)
+                     + ft.date_warnings(spec, facts))
+            # the measured limits say more than the renderer's error, so that error is left out when they fire
+            probs += [p for p in plain(spec) if not (probs and p.startswith("the renderer cannot draw"))]
+            if probs:
+                return probs
+            picked, probs = ft.trial(sl, profile, size, b, k=k)
+            trials[json.dumps(sl, sort_keys=True)] = picked
+            return probs
     if spec is None:
-        spec, probs = sm.make_spec(task, pack, ask, FIRM, version=2, proxy_text=proxy_text, probe=probe)
+        spec, probs = sm.make_spec(task, pack, ask, FIRM, version=2, proxy_text=proxy_text, probe=probe,
+                                   tries=3 if fit else 2, history=attempts)
     else:
         probs = sm.check(spec, sm.v2_facts(task, proxy_text)) or probe(spec)
+    if fit and spec.get("slides"):
+        spec = tidy(spec)
     (out / "spec.json").write_text(json.dumps(spec, indent=1))
-    res = {"profile": profile, "spec": spec, "problems": probs, "pool": 0, "rejected": {}, "variants": []}
+    res = {"profile": profile, "spec": spec, "problems": probs, "pool": 0, "rejected": {}, "variants": [],
+           "attempts": attempts}
     if probs:
         return res
     slide = spec["slides"][0]
     deck = dict(spec.get("deck") or {}, firm=FIRM)
-    picked = cp.compose(slide, style=profile, size=size, k=k)
+    picked = trials.get(json.dumps(slide, sort_keys=True)) or cp.compose(slide, style=profile, size=size, k=k)
     res.update(pool=picked["pool"], rejected=picked["rejected"])
     numbers = sum(len(sm.numbers_in(t)) for t in sm._strings([slide]))
     if render_png:
