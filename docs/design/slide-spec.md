@@ -35,3 +35,15 @@ Inspired by ib-deck-engine (separate reasoning from layout), hire-your-mck (nati
 - **Layouts:** only `football_field` and `tables` (panel kinds `table` and `labelled`).
 
 **Renderer contract:** `render_pptx.render(spec: dict, out: Path) -> None` writes a native 16:9 .pptx, one slide per spec slide, with editable shapes, lines and tables (no pictures). Fixed house geometry is measured from real board books in `corpus/edgar`: margins, title size and weight, a thin rule, the table style (no vertical lines, hairline row rules, right-aligned numbers, bold subtotals, a tinted highlight row), the football-field style (category bands, bars, dashed reference lines with labels, diamond markers, dashed outline boxes for alt ranges), and the footnote and source block above a footer with firm, status and page number. Colours come from a theme dict (default: two blue families plus greys), not from the model. `render_pptx.to_png(pptx: Path, outdir: Path) -> list[Path]` renders each slide with LibreOffice headless.
+
+## Spec v2 (opt-in, `"spec": 2`)
+
+Adds five things, measured as the largest renderer gaps against real pages (docs/research/2026-12-22-renderer-ceiling.md). The renderer honours them only when `spec` is 2. A v1 spec renders byte-for-byte as before, whatever extra keys it carries, and v1 validation is unchanged.
+
+- **Football-field `strip`:** implied metrics under the chart, one column per axis value (Morgan Stanley p9): `{"header": "Share Price", "values": ["3", …, "11"], "rows": [{"label", "cells": [one per value], "style"?: "highlight"}]}`. Its header row replaces the tick labels. Every value must lie on the axis.
+- **Table `spanners`:** `[{"label": "Premium Paid", "from": 4, "to": 5}]` puts a bold label and a rule over columns 4–5 (0-based).
+- **`grid` panel:** a sensitivity grid. `{"kind": "grid", "row_header": "WACC", "col_header": "Perpetuity Growth Rate", "columns": [...], "rows": [{"label", "cells"}], "base"?: [r, c]}` draws a filled spanner, a rotated row band, and a tinted, bold base case (the centre by default).
+- **`bullets` panel:** a commentary column, one bullet per row (`{"cells": [text]}`).
+- **Panel `row`:** panels with the same `row` sit side by side and rows stack. Each row gets the least height it fits in, plus a share of the rest. Tables that do not fit at normal padding retry with dense row padding.
+
+`spec.check` on v2 allows up to 6 panels per tables slide (v1: 3). The number rules apply to strip and grid cells like any other.

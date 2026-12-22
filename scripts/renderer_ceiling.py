@@ -288,10 +288,11 @@ def v2(key):
         build, _, bridge = sl["panels"]
         build = dict(build, spanners=[{"label": "For the Fiscal Year Ending Last Sunday Closest to December 31",
                                        "from": 1, "to": 6}])
-        sl["panels"] = [dict(build, row=1)] + [
-            {"title": t, "kind": "grid", "row_header": "WACC", "col_header": "Perpetuity Growth Rate",
-             "columns": CITI14_G, "rows": [{"label": w, "cells": c} for w, c in zip(CITI14_WACC, cells)], "row": 2}
-            for t, cells in CITI14_GRIDS] + [dict(bridge, row=2)]
+        grids = [{"title": t, "kind": "grid", "row_header": "WACC", "col_header": "Perpetuity Growth Rate",
+                  "columns": CITI14_G, "rows": [{"label": w, "cells": c} for w, c in zip(CITI14_WACC, cells)],
+                  "row": 2} for t, cells in CITI14_GRIDS]
+        # the bank puts the bridge right of a 2x2 grid block; v2 rows cannot span, so the bridge sits by the build
+        sl["panels"] = [dict(build, row=1), dict(bridge, row=1)] + grids
     return tid, sl
 
 
@@ -332,7 +333,7 @@ def _fmt(m):
     if "error" in m:
         return "fails: " + m["error"][:60]
     l, t, r, b = m["bbox"]
-    return f"ink {m['ink']:.3f} gap {m['gap']:.2f} bands {m['bands']:>2} lower {m['lower']:.2f} bbox {l:.2f}-{r:.2f}x{t:.2f}-{b:.2f}"
+    return f"ink {m['ink']:.3f} dark {m['dark']:.3f} gap {m['gap']:.2f} bands {m['bands']:>2} lower {m['lower']:.2f} bbox {l:.2f}-{r:.2f}x{t:.2f}-{b:.2f}"
 
 
 if __name__ == "__main__":

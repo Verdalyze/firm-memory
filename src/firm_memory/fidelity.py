@@ -5,6 +5,7 @@ Pale tints and JPEG noise are not ink. Images other than BMP are converted with 
 every measure is on the same scale. The measures see layout and density only: not content, alignment, type or colour.
 
   ink    share of the page that is ink
+  dark   share of the page that is dark (min channel < 128): text, rules and solid bars, not tinted fills
   bbox   (left, top, right, bottom) of the inked area, fractions of width and height
   gap    tallest run of empty rows between the first and last inked row, fraction of page height
          (a half-empty page with a footer scores about 0.4+)
@@ -42,7 +43,7 @@ def _load(path: Path, width: int = 800):
 
 def measure(path) -> dict:
     w, h, rows, n = _load(path)
-    row_ink, col_ink, thirds = [0] * h, [0] * w, [[0] * h for _ in range(3)]
+    row_ink, col_ink, thirds, dark = [0] * h, [0] * w, [[0] * h for _ in range(3)], 0
     for y, row in enumerate(rows):
         for x in range(w):
             b, g, r = row[x * n], row[x * n + 1], row[x * n + 2]
@@ -51,6 +52,7 @@ def measure(path) -> dict:
                 row_ink[y] += 1
                 col_ink[x] += 1
                 thirds[3 * x // w][y] += 1
+                dark += lo < 128
     total = sum(row_ink)
     ys = [y for y in range(h) if row_ink[y]]
     xs = [x for x in range(w) if col_ink[x]]
@@ -59,7 +61,7 @@ def measure(path) -> dict:
     for y in range(ys[0], ys[-1] + 1) if ys else ():
         run = 0 if row_ink[y] else run + 1
         gap = max(gap, run)
-    return {"ink": total / (w * h),
+    return {"ink": total / (w * h), "dark": dark / (w * h),
             "bbox": (xs[0] / w, ys[0] / h, (xs[-1] + 1) / w, (ys[-1] + 1) / h) if total else (0, 0, 0, 0),
             "gap": gap / h, "bands": max(runs(t) for t in thirds),
             "lower": sum(row_ink[h // 2:]) / total if total else 0.0}

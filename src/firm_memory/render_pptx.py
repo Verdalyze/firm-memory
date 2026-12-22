@@ -196,7 +196,7 @@ def table(s, name, x, y, cols, rows):
         for c in r["cells"]:
             top, bot = c.get("top") or (None, 0), c.get("bottom") or (None, 0)
             tcs += (f'<a:tc><a:txBody><a:bodyPr/><a:lstStyle/>{"".join(c["paras"])}</a:txBody>'
-                    f'<a:tcPr marL="{CELL_MX}" marR="{CELL_MX}" marT="{CELL_MY}" marB="{CELL_MY}" anchor="ctr">'
+                    f'<a:tcPr marL="{CELL_MX}" marR="{CELL_MX}" marT="{r.get("my", CELL_MY)}" marB="{r.get("my", CELL_MY)}" anchor="ctr">'
                     f'{_border("lnL", None, 0)}{_border("lnR", None, 0)}{_border("lnT", *top)}{_border("lnB", *bot)}'
                     f'{_fill(c.get("fill"))}</a:tcPr></a:tc>')
         trs += f'<a:tr h="{round(r["h"])}">{tcs}</a:tr>'
@@ -209,6 +209,7 @@ def table(s, name, x, y, cols, rows):
 
 
 CELL_MX, CELL_MY = round(0.05 * EMU_IN), round(0.02 * EMU_IN)
+DENSE_MY = round(0.005 * EMU_IN)  # spec v2 dense tables only
 
 
 # --- page furniture ------------------------------------------------------------------------------------------
@@ -520,7 +521,7 @@ def _natural(cols, rows, pt):
     return out
 
 
-def _table_layout(cols, rows, w, h):
+def _table_layout(cols, rows, w, h, my=None):
     """Font size, column widths, wrapped header and body cells, header and row heights; the first
     (label) column wraps to 3 lines when the numbers need the room."""
     for pt in [BODY_PT - k * 0.5 for k in range(int((BODY_PT - BODY_FLOOR) * 2) + 1)]:
@@ -541,7 +542,7 @@ def _table_layout(cols, rows, w, h):
         if max(len(hh) for hh in heads) > 2 or (lines and max(lines) > 3):
             continue
         head_h = max(len(hh) for hh in heads) * lh + 2 * CELL_MY + 0.04 * EMU_IN
-        pad = 2 * CELL_MY + 0.03 * EMU_IN
+        pad = 2 * CELL_MY + 0.03 * EMU_IN if my is None else 2 * my + 0.01 * EMU_IN
         need = head_h + sum(n * lh + pad for n in lines)
         if need > h:
             continue
@@ -558,6 +559,10 @@ def _table_panel(s, p, x, y, w, h, v2=False):
     spanners = (p.get("spanners") or []) if v2 else []
     span_h = (BODY_PT * LINE * PT + 0.08 * EMU_IN) if spanners else 0
     lay = _table_layout(cols, rows, w, h - span_h)
+    my = None
+    if lay is None and v2:  # dense: bank row pitch is ~1.25x the type size; ours with default padding ~1.9x
+        my = DENSE_MY
+        lay = _table_layout(cols, rows, w, h - span_h, my)
     if lay is None:
         raise ValueError(f"table {p.get('title')!r} does not fit its panel ({len(rows)} rows, {len(cols)} columns)")
     pt, widths, heads, body, head_h, row_hs = lay
@@ -577,7 +582,7 @@ def _table_panel(s, p, x, y, w, h, v2=False):
     for i, (r, cells, rh) in enumerate(zip(rows, body, row_hs)):
         sub, hil = r.get("style") == "subtotal", r.get("style") == "highlight"
         last = i == len(rows) - 1
-        trs.append({"h": rh, "cells": [
+        trs.append({"h": rh, **({"my": my} if my is not None else {}), "cells": [
             {"paras": [_p([_run(ln, pt, t["text"], sub or hil)], al(align[j]) if not (j and _is_num(c))
                           else "r", pt) for ln in cells[j]],
              "fill": t["tint"] if hil else None,
@@ -700,27 +705,49 @@ def _need(p, pt=BODY_PT):
 
 
 def _panel_rows(s, panels, top, bottom):
-    """Spec v2: panels with the same `row` sit side by side (widths by content); rows stack top-down, heights by
-    their tallest panel's row count."""
+    """Spec v2: panels with the same `row` sit side by side (widths by content); rows stack top-down. Each row gets
+    the least height it can be drawn in (found on a scratch slide), plus a share of what is left in proportion to
+    that minimum."""
     gap, vgap = 0.3 * EMU_IN, 0.18 * EMU_IN
     groups = {}
     for p in panels:
         groups.setdefault(p.get("row", 1), []).append(p)
     groups = [groups[k] for k in sorted(groups)]
-    weight = lambda p: len(p["rows"]) + 2 + bool(p.get("title")) + bool(p.get("spanners")) + (p["kind"] == "grid")
-    weights = [max(weight(p) for p in g) for g in groups]
     total = bottom - top - vgap * (len(groups) - 1)
-    y = top
-    for g, wt in zip(groups, weights):
-        rh = total * wt / sum(weights)
+
+    def draw(t, g, y, rh):
         need = [_need(p) for p in g]
         avail = CW - gap * (len(g) - 1)
         x = MX
         for p, n in zip(g, need):
             w = avail * n / sum(need)
-            body_y = _panel_title(s, p, x, y, w)
-            _draw_panel(s, p, x, body_y, w, y + rh - body_y, True)
+            body_y = _panel_title(t, p, x, y, w)
+            _draw_panel(t, p, x, body_y, w, y + rh - body_y, True)
             x += w + gap
+
+    def fits(g, rh):
+        try:
+            draw(s.trial(), g, top, rh)
+            return True
+        except ValueError:
+            return False
+
+    least = []
+    for g in groups:
+        lo, hi = 0.0, total
+        if not fits(g, hi):
+            raise ValueError(f"panel row {[p.get('title') for p in g]} does not fit")
+        for _ in range(18):
+            mid = (lo + hi) / 2
+            lo, hi = (lo, mid) if fits(g, mid) else (mid, hi)
+        least.append(hi)
+    spare = total - sum(least)
+    if spare < 0:
+        raise ValueError("panel rows do not fit the slide")
+    y = top
+    for g, m in zip(groups, least):
+        rh = m + spare * m / sum(least)
+        draw(s, g, y, rh)
         y += rh + vgap
 
 

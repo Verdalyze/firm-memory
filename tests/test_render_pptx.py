@@ -454,3 +454,18 @@ def test_bullets_panel_writes_each_point(tmp_path):
 
 
 THEME_TINT = 'val="E3EEF8"'
+
+
+def test_v2_tables_tighten_row_padding_before_failing(tmp_path):
+    rows = [{"cells": [f"Line item {i}", "(1,123)", "1,541", "1,609", "1,673", "1,770", "1,803", "1,803"]}
+            for i in range(21)]
+    build = {"title": "", "kind": "table", "columns": ["$m", "Q2-Q4", "2027E", "2028E", "2029E", "2030E", "2031E", "TV"],
+             "rows": rows, "row": 1}
+    grids = [dict(GRID, title=f"Grid {i}", row=2) for i in range(2)]
+    slide = {"layout": "tables", "title": "DCF", "panels": [build] + grids, "footnotes": [], "source": "P"}
+    v1 = {"spec": 1, "deck": EXAMPLE["deck"], "slides": [dict(slide, panels=[build, grids[0]])]}
+    with pytest.raises(ValueError):
+        render(v1, tmp_path / "v1.pptx", size=(1600, 900))
+    out = tmp_path / "v2.pptx"
+    render(_v2(slide), out, size=(1600, 900))
+    assert 'marT="4572"' in _slide(out, 1)                 # 0.005in cell margins in the dense table

@@ -23,6 +23,7 @@ def test_measure_reads_ink_bbox_gap_bands_and_lower_share(tmp_path):
     ink = set(range(10, 20)) | set(range(30, 40))          # two text bands in the top half of a 100-row page
     m = measure(_bmp(tmp_path / "a.bmp", 80, 100, ink))
     assert abs(m["ink"] - 20 * 40 / (80 * 100)) < 1e-9
+    assert m["dark"] == m["ink"]                              # black ink is also dark
     assert m["bbox"] == (0.25, 0.1, 0.75, 0.4)
     assert m["bands"] == 2
     assert abs(m["gap"] - 0.1) < 1e-9                        # rows 20..29: margins outside the inked area do not count
