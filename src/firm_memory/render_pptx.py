@@ -524,8 +524,9 @@ def _football_columns(s, sl, top, bottom):
     lh = pt * LINE * PT
     for name, x, w in ((cols.get("method"), mx, sx + sw - mx), (cols.get("chart"), cx, cw), (cols.get("comments"), kx, kw)):
         if name:
+            hpt, hl = fit(name, w - 0.1 * EMU_IN, pill_h, pt + 1, BODY_FLOOR, bold=True)
             shape(s, f"Column header: {name}", x, top, w, pill_h, fill=t["primary"], prst="roundRect", anchor="ctr",
-                  paras=[_p([_run(name, pt + 1, t["white"], True)], "ctr", pt + 1)])
+                  paras=[_p([_run(ln, hpt, t["white"], True)], "ctr", hpt) for ln in hl])
     lines = [ln for ln in sl.get("lines") or [] if _known(ln["value"])]
     rows_top, rows_bottom = top + pill_h + 0.08 * EMU_IN, bottom - (2 * lh if lines else 0)
     rows = [(g, r) for g in sl["groups"] for r in g["rows"]]
@@ -556,7 +557,9 @@ def _football_columns(s, sl, top, bottom):
                     lpt, ll = fit(txt, w - 0.05 * EMU_IN, pitch - 0.06 * EMU_IN, pt, BODY_FLOOR, bold=bold)
                     text(s, f"{name}: {r['label']}", x, cy - len(ll) * lpt * LINE * PT / 2, w, len(ll) * lpt * LINE * PT,
                          ll, lpt, t["text"], bold=bold)
-            if _known(r["low"]) and _known(r["high"]):
+            if not (_known(r["low"]) and _known(r["high"])):
+                _open_range(s, r, cy, bar_h, X, f, cx + pad, bar_c, t["text"])
+            else:
                 bx0, bx1 = X(r["low"]), X(r["high"])
                 if bx1 < bx0:
                     raise ValueError(f"{r['label']}: low above high")
@@ -603,8 +606,9 @@ def _bars(s, sl, top, bottom):
     t = THEME
     f = _numfmt(sl.get("format"))
     bars, rows = sl.get("bars") or [], sl.get("rows") or []
-    if not bars or not all(_known(b["value"]) and _num(b["value"]) >= 0 for b in bars):
-        raise ValueError("bars need one known, non-negative value each")
+    if not bars or not all(_known(b["value"]) and _num(b["value"]) >= 0 for b in bars) or not any(
+            _num(b["value"]) for b in bars):
+        raise ValueError("bars need one known, non-negative value each, not all zero")
     if any(len(r["cells"]) != len(bars) for r in rows):
         raise ValueError("each bars row needs one cell per bar")
     groups = list(dict.fromkeys(b.get("group", "") for b in bars))
@@ -626,6 +630,8 @@ def _bars(s, sl, top, bottom):
         raise ValueError("bars rows do not fit")
     ax0 = MX + label_w
     base = bottom - sum(hs) - 0.1 * EMU_IN
+    if any(text_w(f(b["value"]), pt, True) > slot + 0.2 * EMU_IN for b in bars):
+        raise ValueError("bar values do not fit their columns")
     k = (base - top - 1.6 * lh) / max(_num(b["value"]) for b in bars)
     line(s, "Bars axis", ax0, base, MX + CW, base, t["grey"], 0.75)
     for i, b in enumerate(bars):
@@ -650,7 +656,9 @@ def _bars(s, sl, top, bottom):
     ly = top
     for g in groups:
         if g:
-            gl = _wrap(g, pt, label_w - 0.3 * EMU_IN, True) or [g]
+            gl = _wrap(g, pt, label_w - 0.3 * EMU_IN, True)
+            if not gl:
+                raise ValueError(f"bars legend {g!r} does not fit")
             shape(s, f"Legend swatch: {g}", MX, ly + 0.02 * EMU_IN, 0.14 * EMU_IN, 0.14 * EMU_IN, fill=colour[g])
             text(s, f"Legend: {g}", MX + 0.2 * EMU_IN, ly, label_w - 0.2 * EMU_IN, len(gl) * lh, gl, pt, colour[g],
                  bold=True)
@@ -1009,7 +1017,8 @@ def _table_panel(s, p, x, y, w, h, v2=False):
         left = x + sum(widths[:sp["from"]])
         sw = sum(widths[sp["from"]:sp["to"] + 1])
         lh = pt * LINE * PT
-        text(s, f"Spanner: {sp['label']}", left, y, sw, lh, [sp["label"]], pt, t["primary"], bold=True, algn="ctr")
+        spt, _ = fit(sp["label"], sw - 2 * CELL_MX, lh, pt, 5, bold=True)  # one line: a wrap would cross its rule
+        text(s, f"Spanner: {sp['label']}", left, y, sw, lh, [sp["label"]], spt, t["primary"], bold=True, algn="ctr")
         line(s, f"Spanner rule: {sp['label']}", left + CELL_MX, y + lh + 0.03 * EMU_IN, left + sw - CELL_MX,
              y + lh + 0.03 * EMU_IN, t["primary"], 0.75)
     y += span_h
@@ -1049,6 +1058,8 @@ def _marks(s, p, x, y, widths, row_hs, rows, align, pt, bottom, right):
     under the table, a sample ellipse with `mark_note` ("High / Low shown on p. 9"); returns the panel's bottom."""
     red = "C00000"
     for ri, cj in p.get("marks") or []:
+        if not (0 <= ri < len(rows) and 0 <= cj < len(widths)):
+            raise ValueError(f"mark {[ri, cj]} is outside table {p.get('title')!r}")
         c = rows[ri]["cells"][cj]
         tw, cx0 = text_w(c, pt), x + sum(widths[:cj])
         a = "right" if cj and _is_num(c) else align[cj]

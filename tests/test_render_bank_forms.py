@@ -226,3 +226,44 @@ def test_long_notes_move_above_a_footer_rule_they_would_cross(tmp_path):
     render(_v2(slide), out, style=style)
     x, y, w, h = _shape(_slide(out, 1), "Notes")
     assert y + h <= 0.93 * 6858000
+
+
+@pytest.mark.parametrize("change", [
+    lambda s: s["bars"].__setitem__(slice(None), [{"value": "0", "group": "g"}] * 3) or s.update(lines=[], rows=[]),
+    lambda s: s["bars"][0].update(group="Rehabilitation-and-long-term-acute-care-and-skilled-nursing-combined"),
+])
+def test_bad_bars_raise_value_error(tmp_path, change):
+    slide = copy.deepcopy(BARS)
+    change(slide)
+    with pytest.raises(ValueError):
+        render(_v2(slide), tmp_path / "x.pptx")
+
+
+def test_marks_outside_the_table_raise(tmp_path):
+    panel = {"title": "T", "kind": "table", "columns": ["", "Low"], "rows": [{"cells": ["a", "1"]}], "marks": [[0, -1]]}
+    with pytest.raises(ValueError, match="mark"):
+        render(_tables(panel), tmp_path / "m.pptx")
+
+
+def test_three_column_open_range_keeps_its_known_end(tmp_path):
+    slide = copy.deepcopy(EXAMPLE["slides"][0])
+    slide["columns"] = {"method": "Methodology", "chart": "Value", "comments": "Comments"}
+    slide["groups"][0]["rows"][0]["high"] = "n.a."
+    out = tmp_path / "o.pptx"
+    render(_v2(slide), out)
+    xml = _slide(out, 1)
+    assert ">$6.19<" in xml and "High: n.a." in xml
+
+
+def test_a_long_spanner_label_shrinks_to_one_line_above_its_rule(tmp_path):
+    panel = {"title": "Deals", "kind": "table", "row": 1, "columns": ["Target", "Value", "1-Day", "Unaffected"],
+             "rows": [{"cells": ["Belmond", "3,176", "42%", "124%"]}],
+             "spanners": [{"label": "Premium Paid to Unaffected and One-Day Prior Prices", "from": 2, "to": 3}]}
+    out = tmp_path / "s.pptx"
+    render(_tables(panel, dict(BUILD, row=1)), out)
+    xml = _slide(out, 1)
+    sp = re.search(r'name="Spanner: Premium.*?</p:sp>', xml, re.S).group(0)
+    x, y, w, h = _shape(xml, "Spanner: Premium Paid to Unaffected and One-Day Prior Prices")
+    size = int(re.search(r'sz="(\d+)"', sp).group(1)) / 100
+    from firm_memory.render_pptx import text_w
+    assert sp.count("<a:p>") == 1 and text_w("Premium Paid to Unaffected and One-Day Prior Prices", size, True) <= w
