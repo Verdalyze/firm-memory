@@ -40,7 +40,7 @@ import tempfile
 import threading
 import zipfile
 from pathlib import Path
-from xml.sax.saxutils import escape as esc
+from xml.sax.saxutils import escape as esc, unescape
 
 from .pptx_write import NS, RT, _rels
 
@@ -81,10 +81,52 @@ _AW = [int(v) for v in (
     "556 556 556 556 333 500 278 556 500 722 500 500 500 334 260 334 584").split()]
 
 
+# House faces (profile `font`): advance widths of the face LibreOffice draws (ASCII 32..126, 1/1000 em, read from the
+# font files by scripts/wave3_n_type.py), its line height (the larger of hhea and win ascent + descent, em) and how
+# far its cap top sits below the top of a line box (em). An unknown face measures as Arial. Sizes stay Arial ems:
+# matching cap heights instead set Citi's Work Sans 8% larger, which overshot the bank's title and broke CITI14's fit.
+# "asc" is measured in LibreOffice relative to Arial's 0.19. Every face's natural line in LibreOffice is 1.2 em, but
+# PowerPoint uses the font's own (taller) line, so a face whose "line" exceeds LINE is set at exactly LINE.
+_widths = lambda s: [int(v) for v in s.split()]
+_FACES = {
+    "Arial": {"w": _AW, "line": 1.15, "asc": 0.19},
+    "Carlito": {"line": 1.221, "asc": 0.265, "w": _widths(  # Calibri's metrics
+        "226 326 401 498 507 715 682 221 303 303 498 498 250 306 252 386 507 507 507 507 507 507 507 507 507 507 268 "
+        "268 498 498 498 463 894 579 544 533 615 488 459 631 623 252 319 520 420 855 646 662 517 673 543 459 487 642 "
+        "567 890 519 487 468 307 386 307 498 498 291 479 525 423 525 498 305 471 525 229 239 455 229 799 525 527 525 "
+        "525 349 391 335 525 452 715 433 453 395 314 460 314 498")},
+    "Work Sans": {"line": 1.448, "asc": 0.235, "w": _widths(
+        "341 272 403 639 622 856 623 234 350 350 572 604 266 510 266 437 622 390 583 583 611 582 608 561 616 617 296 "
+        "296 604 604 604 542 958 660 653 686 721 638 610 724 734 296 566 656 598 854 734 748 610 748 665 641 604 708 "
+        "648 961 601 572 630 348 437 348 560 539 500 566 627 560 627 577 393 532 619 266 266 567 306 953 619 600 627 "
+        "627 408 527 419 617 520 836 533 516 534 351 243 351 540")},
+    "Cabin": {"line": 1.465, "asc": 0.205, "w": _widths(
+        "225 242 322 704 584 899 611 172 313 313 427 442 216 424 208 323 698 326 524 541 578 541 568 503 606 568 208 "
+        "216 417 442 417 462 726 616 597 616 727 554 523 672 706 255 255 566 501 812 704 770 572 770 603 584 533 724 "
+        "610 946 593 567 549 327 303 327 512 566 467 480 555 454 555 512 331 498 542 212 212 448 236 877 559 550 557 "
+        "557 316 414 337 524 492 725 474 505 471 308 229 308 462")},
+    "Nunito Sans": {"line": 1.429, "asc": 0.19, "w": _widths(
+        "257 228 391 600 600 930 693 221 317 317 450 600 228 424 228 283 600 600 600 600 600 600 600 600 600 600 228 "
+        "228 600 600 600 443 946 729 676 673 742 583 548 726 761 256 324 625 543 855 740 767 633 767 669 615 602 728 "
+        "689 1101 650 596 589 315 283 315 600 500 500 530 583 463 583 532 333 586 568 232 236 500 296 856 568 556 583 "
+        "583 358 481 350 561 515 841 525 514 463 352 265 352 600")},
+    "Lato": {"line": 1.416, "asc": 0.19, "w": _widths(
+        "256 269 370 580 580 802 712 204 267 267 425 580 227 372 236 452 580 580 580 580 580 580 580 580 580 580 250 "
+        "262 580 580 580 448 836 677 646 668 760 578 566 730 764 280 422 662 514 928 764 800 600 800 626 542 590 736 "
+        "677 1036 649 624 602 306 452 306 580 459 400 497 560 478 560 528 350 520 558 240 240 508 236 822 558 567 560 "
+        "560 364 433 358 558 516 786 498 516 452 301 250 301 580")},
+}
+_FACES["Liberation Sans"] = _FACES["Helvetica"] = _FACES["Arial"]
+_AWT = _AW                              # widths of the title's face
+_WSCALE = 1.0                           # profile font.width_scale: the real face is this much wider than the drawn one
+_EXACT = False                          # the drawn face's natural line exceeds LINE: lines are set at exactly LINE
+_SUBS = {}                              # real family -> substitute drawn by to_png, while render(style=...) runs
+
+
 def text_w(text, pt, bold=False):
     """Width in EMU, with 5% headroom (and 8% more for bold) so renderer differences never overflow."""
     units = sum(_AW[ord(c) - 32] if 32 <= ord(c) <= 126 else 600 for c in text)
-    return units / 1000 * pt * PT * (1.08 if bold else 1.0) * 1.05
+    return units / 1000 * pt * PT * (1.08 if bold else 1.0) * 1.05 * _WSCALE
 
 
 def _wrap(text, pt, width, bold=False):
@@ -151,16 +193,18 @@ def _attr(value):
     return esc(value, {'"': '&quot;'})
 
 
-def _run(text, pt, color=None, bold=False, italic=False, underline=False):
+def _run(text, pt, color=None, bold=False, italic=False, underline=False, title=False):
     attrs = f' sz="{round(pt * 100)}" b="{int(bold)}" i="{int(italic)}"' + (' u="sng"' if underline else "")
-    f = THEME["font"]
+    f = _attr(THEME.get("font_title", THEME["font"]) if title else THEME["font"])
+    pf = f' pitchFamily="{THEME["font_pitch"]}" charset="0"' if THEME.get("font_pitch") else ""  # Office's fallback
     return (f'<a:r><a:rPr lang="en-US"{attrs} dirty="0">{_fill(color or THEME["text"])}'
-            f'<a:latin typeface="{f}"/><a:cs typeface="{f}"/></a:rPr><a:t>{esc(text) or "\u00a0"}</a:t></a:r>')  # empty: renderers fall back to 18pt
+            f'<a:latin typeface="{f}"{pf}/><a:cs typeface="{f}"{pf}/></a:rPr><a:t>{esc(text) or "\u00a0"}</a:t></a:r>')  # empty: renderers fall back to 18pt
 
 
 def _p(runs, algn="l", pt=BODY_PT, marL=0, marR=0):
     m = (f' marL="{round(marL)}"' if marL else "") + (f' marR="{round(marR)}"' if marR else "")  # indent, hang
-    return (f'<a:p><a:pPr algn="{algn}"{m}><a:lnSpc><a:spcPct val="100000"/></a:lnSpc><a:spcBef><a:spcPts val="0"/>'
+    ln = f'<a:spcPts val="{round(pt * LINE * 100)}"/>' if _EXACT else '<a:spcPct val="100000"/>'
+    return (f'<a:p><a:pPr algn="{algn}"{m}><a:lnSpc>{ln}</a:lnSpc><a:spcBef><a:spcPts val="0"/>'
             f'</a:spcBef></a:pPr>{"".join(runs)}<a:endParaRPr lang="en-US" sz="{round(pt * 100)}"/></a:p>')
 
 
@@ -180,7 +224,7 @@ def shape(s, name, x, y, w, h, fill=None, line=None, prst="rect", paras=None, an
 
 def text(s, name, x, y, w, h, lines, pt, color=None, bold=False, algn="l", anchor="t", italic=False, fill=None, title=False):
     """A frameless text box; `lines` are already wrapped to fit."""
-    shape(s, name, x, y, w, h, paras=[_p([_run(t, pt, color, bold, italic)], algn, pt) for t in lines],
+    shape(s, name, x, y, w, h, paras=[_p([_run(t, pt, color, bold, italic, title=title)], algn, pt) for t in lines],
           anchor=anchor, fill=fill, title=title)
 
 
@@ -337,17 +381,37 @@ def load_style(style):
     return json.loads(p.read_text())
 
 
+def _faces(font):
+    """Module values for a profile `font`: a family name (legacy: drawn and declared as named), or {title, body,
+    render_substitute (one face, or {family: face}), width_scale, generic ("sans" | "serif")}. The pptx declares the
+    real families; widths, cap position and line pitch follow the face LibreOffice draws (the substitute)."""
+    if not isinstance(font, dict):
+        w = _FACES.get(font, _FACES["Arial"])["w"]
+        return {"theme": {"font": font}, "_AW": w, "_AWT": w}
+    body = font.get("body", "Arial")
+    title = font.get("title", body)
+    sub = font.get("render_substitute") or {}
+    subs = {f: sub.get(f, f) if isinstance(sub, dict) else sub for f in (title, body)}
+    subs = {f: d for f, d in subs.items() if d != f}
+    drawn = lambda f: _FACES.get(subs.get(f, f), _FACES["Arial"])
+    return {"theme": {"font": body, "font_title": title, "font_pitch": "18" if font.get("generic") == "serif" else "34"},
+            "_AW": drawn(body)["w"], "_AWT": drawn(title)["w"], "_ASC": drawn(title)["asc"],
+            "_WSCALE": font.get("width_scale", 1.0), "_EXACT": max(drawn(body)["line"], drawn(title)["line"]) > LINE,
+            "_SUBS": subs}
+
+
 def _use_style(st, h):
     """Points the module's house constants at profile `st` for slide height `h`; returns the old values.
     Callers hold _RENDER_LOCK (render does), so concurrent renders never see another render's style."""
     keys = ("STYLE", "THEME", "MX", "CW", "TITLE_PT", "TITLE_FLOOR", "SUB_PT", "SUB_FLOOR", "BODY_PT", "BODY_FLOOR",
-            "NOTE_PT", "NOTE_FLOOR", "CELL_MY")
+            "NOTE_PT", "NOTE_FLOOR", "CELL_MY", "_AW", "_AWT", "_ASC", "_WSCALE", "_EXACT", "_SUBS")
     saved = {k: globals()[k] for k in keys}
+    face = _faces(st.get("font", "Arial"))
     pt = lambda frac: round(frac * h / PT * 2) / 2           # profile sizes are fractions of page height (em)
     mx = round(st.get("margin", 0.057) * W)
     body = pt(st["body"]["size"])
     globals().update(
-        STYLE=st, THEME={**THEME, "font": st.get("font", "Arial"), **st.get("palette", {})}, MX=mx, CW=W - 2 * mx,
+        STYLE=st, THEME={**THEME, **face.pop("theme"), **st.get("palette", {})}, MX=mx, CW=W - 2 * mx, **face,
         TITLE_PT=pt(st["title"]["size"]), TITLE_FLOOR=pt(st["title"]["size"]) - 4,
         SUB_PT=pt(st.get("subtitle", st["title"])["size"]), SUB_FLOOR=pt(st.get("subtitle", st["title"])["size"]) - 2,
         BODY_PT=body, BODY_FLOOR=max(body - 2, 6), NOTE_PT=pt(st["notes"]["size"]),
@@ -363,6 +427,16 @@ def _case(txt, case):
         words = txt.split(" ")
         return " ".join(w if i == 0 or sum(c.isupper() for c in w) > 1 else w.lower() for i, w in enumerate(words))
     return txt
+
+
+def _title_fit(*args):
+    """fit() measured in the title's face."""
+    body = globals()["_AW"]
+    globals()["_AW"] = _AWT
+    try:
+        return fit(*args)
+    finally:
+        globals()["_AW"] = body
 
 
 def _styled_header(s, sl):
@@ -386,7 +460,7 @@ def _styled_header(s, sl):
         sub_gap = max(sub_gap, (sub["rule"][1] + 3) * PT)
 
     def layout(pt):
-        lines = fit(title, w, hd.get("max_lines", 2) * TITLE_PT * LINE * PT, pt, pt, hd.get("bold", True))[1]
+        lines = _title_fit(title, w, hd.get("max_lines", 2) * TITLE_PT * LINE * PT, pt, pt, hd.get("bold", True))[1]
         y = top - _ASC * pt * PT + len(lines) * pt * LINE * PT
         sub_ = None
         if sl.get("subtitle") and sub:
@@ -397,7 +471,8 @@ def _styled_header(s, sl):
             y += len(sl_) * spt * LINE * PT
         return pt, lines, sub_, y
 
-    first = fit(title, w, hd.get("max_lines", 2) * TITLE_PT * LINE * PT, TITLE_PT, TITLE_FLOOR, hd.get("bold", True))[0]
+    first = _title_fit(title, w, hd.get("max_lines", 2) * TITLE_PT * LINE * PT, TITLE_PT, TITLE_FLOOR,
+                       hd.get("bold", True))[0]
     head = layout(first)
     if limit is not None and head[3] > limit:
         for pt in [first - k * 0.5 for k in range(1, int((first - TITLE_FLOOR) * 2) + 1)]:
@@ -1588,8 +1663,8 @@ def _theme_xml():
     return ('<?xml version="1.0" encoding="UTF-8" standalone="yes"?><a:theme '
             'xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" name="House"><a:themeElements>'
             f'<a:clrScheme name="House">{scheme}</a:clrScheme><a:fontScheme name="House">'
-            f'<a:majorFont><a:latin typeface="{f}"/><a:ea typeface=""/><a:cs typeface=""/></a:majorFont>'
-            f'<a:minorFont><a:latin typeface="{f}"/><a:ea typeface=""/><a:cs typeface=""/></a:minorFont></a:fontScheme>'
+            f'<a:majorFont><a:latin typeface="{_attr(t.get("font_title", f))}"/><a:ea typeface=""/><a:cs typeface=""/></a:majorFont>'
+            f'<a:minorFont><a:latin typeface="{_attr(f)}"/><a:ea typeface=""/><a:cs typeface=""/></a:minorFont></a:fontScheme>'
             f'<a:fmtScheme name="House"><a:fillStyleLst>{solid * 3}</a:fillStyleLst>'
             f'<a:lnStyleLst>{ln(6350)}{ln(12700)}{ln(19050)}</a:lnStyleLst>'
             f'<a:effectStyleLst>{"<a:effectStyle><a:effectLst/></a:effectStyle>" * 3}</a:effectStyleLst>'
@@ -1629,14 +1704,15 @@ def _render(spec: dict, out: Path, size=(1600, 900), *, horizontal_bands=False, 
     try:
         slides = [_slide_xml(sl, deck, i, h, horizontal_bands, column_fallback, v2)
                   for i, sl in enumerate(spec["slides"], 1)]
-        write_package(slides, deck, h, out)
+        write_package(slides, deck, h, out, subs=_SUBS)
     finally:
         if saved:
             globals().update(saved)
 
 
-def write_package(slides, deck, h, out, pictures=()):
-    """Package slide XML, with optional sequences of PNGs indexed by slide."""
+def write_package(slides, deck, h, out, pictures=(), subs=None):
+    """Package slide XML, with optional sequences of PNGs indexed by slide. `subs` ({real family: substitute}) goes
+    into a custom document property that only to_png reads; Office ignores it and draws the real family."""
     files = {
         "ppt/theme/theme1.xml": _theme_xml(),
         "ppt/slideMasters/slideMaster1.xml": (
@@ -1673,8 +1749,16 @@ def write_package(slides, deck, h, out, pictures=()):
             ("rId1", RT + "officeDocument", "ppt/presentation.xml"),
             ("rId2", "http://schemas.openxmlformats.org/package/2006/relationships/metadata/core-properties",
              "docProps/core.xml"),
-            ("rId3", RT + "extended-properties", "docProps/app.xml")]),
+            ("rId3", RT + "extended-properties", "docProps/app.xml")]
+            + ([("rId4", RT + "custom-properties", "docProps/custom.xml")] if subs else [])),
     }
+    if subs:
+        files["docProps/custom.xml"] = (
+            '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Properties '
+            'xmlns="http://schemas.openxmlformats.org/officeDocument/2006/custom-properties" '
+            'xmlns:vt="http://schemas.openxmlformats.org/officeDocument/2006/docPropsVTypes">'
+            '<property fmtid="{D5CDD505-2E9C-101B-9397-08002B2CF9AE}" pid="2" name="RenderSubstitutes">'
+            f'<vt:lpwstr>{esc(json.dumps(subs, sort_keys=True))}</vt:lpwstr></property></Properties>')
     prels = [("rId1", RT + "slideMaster", "slideMasters/slideMaster1.xml"), ("rId2", RT + "theme", "theme/theme1.xml"),
              ("rId3", RT + "presProps", "presProps.xml"), ("rId4", RT + "viewProps", "viewProps.xml"),
              ("rId5", RT + "tableStyles", "tableStyles.xml")]
@@ -1702,7 +1786,8 @@ def write_package(slides, deck, h, out, pictures=()):
             ("/ppt/presProps.xml", "presentationml.presProps+xml"),
             ("/ppt/viewProps.xml", "presentationml.viewProps+xml"),
             ("/ppt/tableStyles.xml", "presentationml.tableStyles+xml"),
-            ("/docProps/app.xml", "extended-properties+xml")]
+            ("/docProps/app.xml", "extended-properties+xml")] + ([("/docProps/custom.xml", "custom-properties+xml")]
+                                                                  if subs else [])
     over += [(f"/ppt/slides/slide{n}.xml", "presentationml.slide+xml") for n in range(1, len(slides) + 1)]
     files["[Content_Types].xml"] = (
         '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
@@ -1728,6 +1813,56 @@ def _soffice():
     raise RuntimeError("LibreOffice (soffice) not found")
 
 
+def render_substitutes(pptx) -> dict:
+    """{real family: substitute} recorded by render(style=...) in the deck's custom properties; {} if none."""
+    with zipfile.ZipFile(pptx) as z:
+        if "docProps/custom.xml" not in z.namelist():
+            return {}
+        xml = z.read("docProps/custom.xml").decode()
+    m = re.search(r'name="RenderSubstitutes"><vt:lpwstr>(.*?)</vt:lpwstr>', xml, re.S)
+    return json.loads(unescape(m.group(1))) if m else {}
+
+
+def _replacement_xcu(subs: dict) -> str:
+    """LibreOffice user settings with a font replacement table (Tools > Options > Fonts, "always"): each real family
+    is drawn in its substitute. A missing substitute falls back as LibreOffice would for any missing font."""
+    q = lambda v: esc(v, {'"': '&quot;'})
+    pairs = "".join(
+        '<item oor:path="/org.openoffice.Office.Common/Font/Substitution/FontPairs">'
+        f'<node oor:name="_{i}" oor:op="replace">'
+        '<prop oor:name="Always" oor:op="fuse"><value>true</value></prop>'
+        '<prop oor:name="OnScreenOnly" oor:op="fuse"><value>false</value></prop>'
+        f'<prop oor:name="ReplaceFont" oor:op="fuse"><value>{q(a)}</value></prop>'
+        f'<prop oor:name="SubstituteFont" oor:op="fuse"><value>{q(b)}</value></prop></node></item>'
+        for i, (a, b) in enumerate(sorted(subs.items())))
+    return ('<?xml version="1.0" encoding="UTF-8"?><oor:items xmlns:oor="http://openoffice.org/2001/registry" '
+            'xmlns:xs="http://www.w3.org/2001/XMLSchema" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance">'
+            '<item oor:path="/org.openoffice.Office.Common/Font/Substitution">'
+            '<prop oor:name="Replacement" oor:op="fuse"><value>true</value></prop></item>' + pairs + '</oor:items>')
+
+
+def _profile(td: Path, pptx: Path) -> str:
+    """A private LibreOffice profile, with the deck's font substitutes; returns its -env:UserInstallation value."""
+    subs = render_substitutes(pptx)
+    if subs:
+        (td / "profile" / "user").mkdir(parents=True, exist_ok=True)
+        (td / "profile" / "user" / "registrymodifications.xcu").write_text(_replacement_xcu(subs))
+    return f"-env:UserInstallation={(td / 'profile').as_uri()}"
+
+
+def to_pdf(pptx: Path, outdir: Path) -> Path:
+    """The whole deck as PDF through LibreOffice with the deck's substitutes (check drawn faces with pdffonts)."""
+    pptx, outdir = Path(pptx), Path(outdir)
+    outdir.mkdir(parents=True, exist_ok=True)
+    with tempfile.TemporaryDirectory() as td:
+        r = subprocess.run([_soffice(), _profile(Path(td), pptx), "--headless", "--convert-to", "pdf", "--outdir",
+                            str(outdir), str(pptx)], capture_output=True, text=True, timeout=300)
+    pdf = outdir / (pptx.stem + ".pdf")
+    if not pdf.exists():
+        raise RuntimeError(f"LibreOffice did not export {pptx.name}: {r.stderr.strip()[-300:]}")
+    return pdf
+
+
 def to_png(pptx: Path, outdir: Path, width: int = 1600) -> list[Path]:
     """One PNG per slide, at the deck's aspect ratio: renders single-slide copies of the deck with LibreOffice headless (private profile)."""
     pptx, outdir = Path(pptx), Path(outdir)
@@ -1750,7 +1885,7 @@ def to_png(pptx: Path, outdir: Path, width: int = 1600) -> list[Path]:
                 for n, data in parts.items():
                     z.writestr(n, one if n == "ppt/presentation.xml" else data)
             copies.append(c)
-        r = subprocess.run([_soffice(), f"-env:UserInstallation={(td / 'profile').as_uri()}", "--headless",
+        r = subprocess.run([_soffice(), _profile(td, pptx), "--headless",
                             "--convert-to", filt, "--outdir", str(td / "png"), *map(str, copies)],
                            capture_output=True, text=True, timeout=300)
         pngs = []
