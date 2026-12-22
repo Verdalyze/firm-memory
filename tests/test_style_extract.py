@@ -178,3 +178,11 @@ def test_shape_names_do_not_change_the_profile(tmp_path):
     for p in (one, two):
         p.pop("slug"), p.pop("measured_from")
     assert one == two
+
+
+def test_one_off_header_text_is_not_taken_as_a_tag(tmp_path):
+    st = rp.load_style("jp-morgan")   # has a CONFIDENTIAL tag on every page
+    prof = se.extract_pptx(_deck(tmp_path, st))
+    assert prof["tag"]["text"] == st["tag"]["text"]
+    st = dict(st, tag=None)
+    assert "tag" not in se.extract_pptx(_deck(tmp_path, st))

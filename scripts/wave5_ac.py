@@ -410,6 +410,107 @@ def e2e(out=OUT, held=False, label="current"):
     (out / tag / f"e2e-{label}.json").write_text(json.dumps(res, indent=1))
 
 
+NATIVE = Path("<workspace>/firm-memory-native-decks")
+
+
+def _png(path, w, h, px):
+    """Write an RGB pixel list (rows of bytes) as a PNG with zlib only."""
+    import struct
+    import zlib
+    raw = b"".join(b"\x00" + bytes(r) for r in px)
+    chunk = lambda t, d: struct.pack(">I", len(d)) + t + d + struct.pack(">I", zlib.crc32(t + d) & 0xFFFFFFFF)
+    path.write_bytes(b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", struct.pack(">IIBBBBB", w, h, 8, 2, 0, 0, 0))
+                     + chunk(b"IDAT", zlib.compress(raw, 6)) + chunk(b"IEND", b""))
+
+
+def sketch(els, cx, cy, path, W=1200):
+    """A geometry sketch of one parsed slide: fills, lines, and each text line as a bar of its run colour and cap
+    height (no glyphs). For looking at layout and colour of an untrusted deck without opening it in an app."""
+    H = round(W * cy / cx)
+    px = [bytearray(b"\xff" * (3 * W)) for _ in range(H)]
+    rgb = lambda h: tuple(int(h[i:i + 2], 16) for i in (0, 2, 4)) if h else (0, 0, 0)
+
+    def rect(x0, y0, x1, y1, c):
+        x0, x1 = max(0, int(x0 * W / cx)), min(W, max(int(x0 * W / cx) + 1, int(x1 * W / cx)))
+        y0, y1 = max(0, int(y0 * H / cy)), min(H, max(int(y0 * H / cy) + 1, int(y1 * H / cy)))
+        for y in range(y0, y1):
+            px[y][3 * x0:3 * x1] = bytes(c) * (x1 - x0)
+    for e in els:
+        if e["kind"] == "sp" and e["fill"]:
+            rect(e["x"], e["y"], e["x"] + e["w"], e["y"] + e["h"], rgb(e["fill"]))
+        if e["kind"] == "tbl":
+            y = e["y"]
+            for r in e["rows"]:
+                x = e["x"]
+                for c, cw in zip(r["cells"], e["cols"]):
+                    if c["fill"]:
+                        rect(x, y, x + cw, y + r["h"], rgb(c["fill"]))
+                    if c["B"][0]:
+                        rect(x, y + r["h"], x + cw, y + r["h"] + c["B"][1] * 12700, rgb(c["B"][0]))
+                    t = se._cell_text(c)
+                    ru = next((q for p in c["paras"] for q in p["runs"] if q["t"].strip()), None)
+                    if t and ru and ru["sz"]:
+                        tw = min(cw - 91440, len(t) * ru["sz"] * 0.5 * 12700)
+                        rect(x + 45720, y + r["h"] / 2 - ru["sz"] * 0.35 * 12700, x + 45720 + tw,
+                             y + r["h"] / 2 + ru["sz"] * 0.35 * 12700, rgb(ru["color"] or "000000"))
+                    x += cw
+                y += r["h"]
+    for e in els:
+        if e["kind"] == "ln":
+            rect(e["x1"], e["y1"], max(e["x2"], e["x1"] + 12700), max(e["y2"], e["y1"] + e["pt"] * 12700), rgb(e["color"]))
+        if e["kind"] == "sp":
+            y = e["y"] + (e["tIns"] if e["anchor"] == "t" else 0)
+            for p in e["paras"]:
+                ru = next((q for q in p["runs"] if q["t"].strip()), None)
+                sz = (ru or {}).get("sz") or 18
+                if ru:
+                    tw = min(e["w"], len(p["text"]) * sz * 0.5 * 12700)
+                    x0 = e["x"] + (e["w"] - tw if p["algn"] == "r" else (e["w"] - tw) / 2 if p["algn"] == "ctr" else e["lIns"])
+                    rect(x0, y + 0.2 * sz * 12700, x0 + tw, y + 0.9 * sz * 12700, rgb(ru["color"] or "000000"))
+                y += sz * 1.2 * 12700
+    _png(path, W, H, px)
+
+
+def native(out=OUT):
+    """Part 2: each external deck's recovered profile, a sketch of its densest slide, its thumbnail, and one new
+    page drawn in the recovered style for Kestrel Lane Advisory."""
+    d = out / "native"
+    d.mkdir(parents=True, exist_ok=True)
+    summary = {}
+    for f in sorted(NATIVE.glob("*/*.pptx")):
+        slug = f.parent.name
+        prof = se.extract_pptx(f)
+        (d / f"{slug}-profile.json").write_text(json.dumps(prof, indent=1))
+        deck = se._read_pptx(f)
+        i = max(range(len(deck["slides"])), key=lambda k: sum(1 for e in deck["slides"][k] if e["kind"] in ("sp", "tbl", "ln")))
+        sketch(deck["slides"][i], deck["cx"], deck["cy"], d / f"{slug}-source-sketch-s{i + 1}.png")
+        z = zipfile.ZipFile(f)
+        if "docProps/thumbnail.jpeg" in z.namelist():
+            (d / f"{slug}-thumbnail.jpeg").write_bytes(z.read("docProps/thumbnail.jpeg"))
+        # the neutral base puts its notes (bottom 0.96) over its own page number (0.95): end them above it
+        base = copy.deepcopy(se.NEUTRAL)
+        base["notes"]["bottom"] = min(0.935, ((prof.get("footer") or {}).get("y") or 1) - 0.01)
+        rec = se.renderable(prof, base=base)
+        got = None
+        for name, sl in (("summary", SUMMARY), ("bridge", BRIDGE)):
+            try:
+                render_deck([sl], rec, d / f"{slug}-kestrel.pptx")
+                got = name
+                break
+            except (ValueError, KeyError, TypeError) as e:
+                summary.setdefault(slug, {})[f"fail_{name}"] = str(e)[:120]
+        if got:
+            rp.to_png(d / f"{slug}-kestrel.pptx", d)
+            sketch(se._read_pptx(d / f"{slug}-kestrel.pptx")["slides"][0], deck["cx"], deck["cy"],
+                   d / f"{slug}-kestrel-sketch.png")
+        fields = [k for k, _ in leaves({k: v for k, v in prof.items() if k not in ("font_observed",)}) if k]
+        summary.setdefault(slug, {}).update({"slides": len(deck["slides"]), "sketched_slide": i + 1,
+                                             "leaves": len(fields), "rendered": got,
+                                             "sections": sorted(k for k, v in prof.items() if v and k not in SKIP)})
+        print(slug, summary[slug], flush=True)
+    (d / "summary.json").write_text(json.dumps(summary, indent=1))
+
+
 if __name__ == "__main__":
     cmd = sys.argv[1]
     out = Path(sys.argv[sys.argv.index("--out") + 1]) if "--out" in sys.argv else OUT
@@ -417,4 +518,5 @@ if __name__ == "__main__":
     label = sys.argv[sys.argv.index("--label") + 1] if "--label" in sys.argv else "current"
     {"decks": lambda: decks(out, held), "ablate": lambda: ablate(out, held),
      "measure": lambda: measure(out, held, label), "misses": lambda: misses(out, held, label),
-     "genheld": lambda: heldout_profiles(out), "e2e": lambda: e2e(out, held, label)}[cmd]()
+     "genheld": lambda: heldout_profiles(out), "e2e": lambda: e2e(out, held, label),
+     "native": lambda: native(out)}[cmd]()

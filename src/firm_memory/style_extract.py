@@ -850,23 +850,31 @@ def _line_of(ln, scheme):
     return c, round(int(ln.get("w", "12700")) / _PT, 3), d.get("val") if d is not None else None
 
 
-def _paras(tx, scheme):
+def _paras(tx, scheme, dflt=()):
+    """Paragraphs of a text body; run properties a run leaves out come from `dflt` (inherited a:defRPr elements, the
+    nearest first: the shape's own list style, then its layout and master placeholder, then the master text style)."""
     out = []
     if tx is None:
         return out
+    own = tx.find(f"{_A}lstStyle/{_A}lvl1pPr/{_A}defRPr")
+    chain = ([own] if own is not None else []) + list(dflt)
     for p in tx.findall(f"{_A}p"):
         ppr = p.find(f"{_A}pPr")
         runs = []
-        for r in p.findall(f"{_A}r"):
+        for r in [q for q in p if q.tag in (f"{_A}r", f"{_A}fld")]:
             rpr, t = r.find(f"{_A}rPr"), r.find(f"{_A}t")
             rpr = rpr if rpr is not None else ET.Element("x")
+            get = lambda k: next((e.get(k) for e in [rpr] + chain if e.get(k) is not None), None)
+            colour = _fill_of(rpr, scheme) or next((c for e in chain for c in [_fill_of(e, scheme)] if c), None)
             lat = rpr.find(f"{_A}latin")
-            runs.append({"t": t.text or "" if t is not None else "", "sz": int(rpr.get("sz")) / 100 if rpr.get("sz") else None,
-                         "b": rpr.get("b") in ("1", "true"), "i": rpr.get("i") in ("1", "true"),
-                         "u": rpr.get("u") not in (None, "none"), "color": _fill_of(rpr, scheme),
+            if lat is None:
+                lat = next((e.find(f"{_A}latin") for e in chain if e.find(f"{_A}latin") is not None), None)
+            runs.append({"t": t.text or "" if t is not None else "", "sz": int(get("sz")) / 100 if get("sz") else None,
+                         "b": get("b") in ("1", "true"), "i": get("i") in ("1", "true"),
+                         "u": get("u") not in (None, "none"), "color": colour,
                          "font": lat.get("typeface") if lat is not None else None,
                          "pitch": lat.get("pitchFamily") if lat is not None else None,
-                         "spc": int(rpr.get("spc")) if rpr.get("spc") else None})
+                         "spc": int(get("spc")) if get("spc") else None})
         out.append({"algn": ppr.get("algn", "l") if ppr is not None else "l",
                     "marL": int(ppr.get("marL", 0)) if ppr is not None else 0,
                     "marR": int(ppr.get("marR", 0)) if ppr is not None else 0,
@@ -881,7 +889,7 @@ def _xf(el):
     return int(off.get("x")), int(off.get("y")), int(ext.get("cx")), int(ext.get("cy"))
 
 
-def _walk(tree, scheme, tf=lambda x, y, w, h: (x, y, w, h)):
+def _walk(tree, scheme, tf=lambda x, y, w, h: (x, y, w, h), inh=lambda ph: (None, [])):
     """Shapes of a spTree, group transforms applied: dicts with kind sp | ln | tbl and EMU geometry."""
     out = []
     for el in tree:
@@ -899,14 +907,17 @@ def _walk(tree, scheme, tf=lambda x, y, w, h: (x, y, w, h)):
                     o[0] + (x - ch[0]) * sx, o[1] + (y - ch[1]) * sy, w * sx, h * sy))(tf)
             else:
                 inner = tf
-            out += _walk(el, scheme, inner)
+            out += _walk(el, scheme, inner, inh)
         elif tag == "sp":
             sppr = el.find(f"{_PM}spPr")
             g = sppr.find(f"{_A}xfrm") if sppr is not None else None
+            ph = el.find(f".//{_PM}nvPr/{_PM}ph")
+            ig, dflt = inh(ph) if ph is not None else (None, [])
+            if g is None or _xf(g) is None:
+                g = ig   # a placeholder without its own frame sits where its layout or master puts it
             if g is None or _xf(g) is None:
                 continue
             x, y, w, h = tf(*_xf(g))
-            ph = el.find(f".//{_PM}nvPr/{_PM}ph")
             geom = sppr.find(f"{_A}prstGeom")
             bp = el.find(f".//{_A}bodyPr")
             out.append({"kind": "sp", "x": x, "y": y, "w": w, "h": h,
@@ -917,7 +928,7 @@ def _walk(tree, scheme, tf=lambda x, y, w, h: (x, y, w, h)):
                         "anchor": bp.get("anchor", "t") if bp is not None else "t",
                         "tIns": int(bp.get("tIns", 45720)) if bp is not None else 45720,
                         "lIns": int(bp.get("lIns", 91440)) if bp is not None else 91440,
-                        "paras": _paras(el.find(f"{_PM}txBody"), scheme)})
+                        "paras": _paras(el.find(f"{_PM}txBody"), scheme, dflt)})
         elif tag == "cxnSp":
             g = el.find(f"{_PM}spPr/{_A}xfrm")
             if g is None or _xf(g) is None:
@@ -964,6 +975,60 @@ def _is_num(t):
     return bool(_NUM.match(t.replace(" ", ""))) if t else False
 
 
+def _rel_target(z, part, kind):
+    """The part `part` points to with a relationship of type ending in `kind` (slideLayout, slideMaster), or None."""
+    rels = part.rsplit("/", 1)[0] + "/_rels/" + part.rsplit("/", 1)[1] + ".rels"
+    if rels not in z.namelist():
+        return None
+    for r in ET.fromstring(z.read(rels)):
+        if r.get("Type", "").endswith("/" + kind):
+            t = r.get("Target")
+            base = part.rsplit("/", 1)[0].split("/")
+            for seg in t.split("/"):
+                if seg == "..":
+                    base = base[:-1]
+                elif seg != ".":
+                    base.append(seg)
+            return "/".join(base)
+    return None
+
+
+def _inheritance(z, slide_part):
+    """ph -> (frame, [defRPr...]) from the slide's layout and master: the matching placeholder by idx, else type;
+    the master's title or body text style last."""
+    lay = _rel_target(z, slide_part, "slideLayout")
+    mas = _rel_target(z, lay, "slideMaster") if lay else None
+    trees = [ET.fromstring(z.read(p)) for p in (lay, mas) if p and p in z.namelist()]
+    norm = lambda t: {"ctrTitle": "title", None: "body", "subTitle": "body", "obj": "body"}.get(t, t)
+
+    def find(root, typ, idx):
+        sps = [(sp, sp.find(f".//{_PM}nvPr/{_PM}ph")) for sp in root.iter(f"{_PM}sp")]
+        sps = [(sp, ph) for sp, ph in sps if ph is not None]
+        hit = next((sp for sp, ph in sps if idx is not None and ph.get("idx") == idx), None)
+        return hit if hit is not None else next((sp for sp, ph in sps if norm(ph.get("type")) == norm(typ)), None)
+
+    def inh(ph):
+        typ, idx = ph.get("type"), ph.get("idx")
+        frame, chain = None, []
+        for root in trees:
+            sp = find(root, typ, idx)
+            if sp is None:
+                continue
+            g = sp.find(f"{_PM}spPr/{_A}xfrm")
+            if frame is None and g is not None and _xf(g):
+                frame = g
+            d = sp.find(f".//{_A}lstStyle/{_A}lvl1pPr/{_A}defRPr")
+            if d is not None:
+                chain.append(d)
+        if trees and len(trees) > 1:
+            style = "titleStyle" if norm(typ) == "title" else "bodyStyle" if norm(typ) == "body" else "otherStyle"
+            d = trees[-1].find(f".//{_PM}txStyles/{_PM}{style}/{_A}lvl1pPr/{_A}defRPr")
+            if d is not None:
+                chain.append(d)
+        return frame, chain
+    return inh
+
+
 def _read_pptx(path):
     ET_ = ET
     z = zipfile.ZipFile(path)
@@ -988,7 +1053,7 @@ def _read_pptx(path):
     slides = []
     for n in order:
         tree = ET_.fromstring(z.read(n)).find(f"{_PM}cSld/{_PM}spTree")
-        slides.append(_walk(tree, scheme) if tree is not None else [])
+        slides.append(_walk(tree, scheme, inh=_inheritance(z, n)) if tree is not None else [])
     masters = [ET_.fromstring(z.read(n)) for n in sorted(names) if re.match(r"ppt/(slideLayouts|slideMasters)/.*\.xml$", n)]
     return {"cx": cx, "cy": cy, "scheme": scheme, "fonts": fonts, "slides": slides, "masters": masters, "names": names}
 
@@ -1208,7 +1273,8 @@ def extract_pptx(path) -> dict:
     # fonts: the theme's major (title) and minor (body) faces; runs that carry a pitch family declare the pair form
     runs = [ru for r in roles for e in [r["title"]] if e for p in e["paras"] for ru in p["runs"]]
     major, minor = fonts.get("major") or fonts.get("minor") or "Arial", fonts.get("minor") or fonts.get("major") or "Arial"
-    title_face = _mode([ru["font"] for ru in runs]) or major
+    token = {"+mj-lt": major, "+mn-lt": minor}
+    title_face = _mode([token.get(ru["font"], ru["font"]) for ru in runs]) or major
     if any(ru["pitch"] for ru in runs):
         prof["font"] = {"title": title_face, "body": minor}
         if any(ru["pitch"] == "18" for ru in runs):
@@ -1245,9 +1311,7 @@ def extract_pptx(path) -> dict:
         t["x1"] = fx(vote("title.x1", [e["x"] + e["w"] for e in T], key=lambda v: round(v / cx, 3)))
         t["bold"] = vote("title.bold", [r0(e)["b"] for e in T])
         t["italic"] = vote("title.italic", [r0(e)["i"] for e in T])
-        c = vote("title.color", [r0(e)["color"] for e in T])
-        if c:
-            t["color"] = c
+        t["color"] = vote("title.color", [r0(e)["color"] for e in T]) or (scheme.get("dk1") or "000000").upper()
         texts = [_text(e) for e in T]
         letters = [ch for s in texts for ch in s if ch.isalpha()]
         lower_words = lambda s: [w for w in s.split()[1:] if w[:1].isalpha() and sum(ch.isupper() for ch in w) <= 1]
@@ -1268,7 +1332,7 @@ def extract_pptx(path) -> dict:
         s["size"] = em(sz) if sz else None
         s["bold"] = vote("subtitle.bold", [_run0(e)["b"] for _, e in S])
         s["italic"] = vote("subtitle.italic", [_run0(e)["i"] for _, e in S])
-        s["color"] = vote("subtitle.color", [_run0(e)["color"] for _, e in S])
+        s["color"] = vote("subtitle.color", [_run0(e)["color"] for _, e in S]) or (scheme.get("dk1") or "000000").upper()
         s["gap"] = fy(vote("subtitle.gap", [e["y"] - (t_["y"] + t_["h"]) for t_, e in S], key=lambda v: round(v / cy, 3)))
         s["gap"] = max(s["gap"], 0.0)
         s["max_lines"] = max(1, max(len(e["paras"]) for _, e in S))
@@ -1308,6 +1372,9 @@ def extract_pptx(path) -> dict:
             prof["logo"]["color"] = _run0(lg)["color"]
         if _run0(lg):
             prof["logo"]["align"] = {"l": "l", "ctr": "ctr", "r": "r"}.get(lg["paras"][0]["algn"], "l")
+    # a tag is short furniture text repeated on half the slides ("CONFIDENTIAL"); one-off text is the deck's content
+    # and must never be copied onto new pages
+    tags = [e for e in tags if len(_text(e)) <= 40 and sum(_text(q) == _text(e) for q in tags) * 2 >= n]
     if tags:
         tg = _mode(tags, key=lambda e: _text(e))
         ru = _run0(tg)
@@ -1551,10 +1618,10 @@ def extract_pptx(path) -> dict:
         if not any(e["kind"] == "tbl" for e in r["content"]) or not (r["subtitle"] or r["title"]):
             continue
         hd = r["subtitle"] or r["title"]
-        top_ = min(e["y"] if e["kind"] != "ln" else e["y1"] for e in r["content"] if e["kind"] in ("tbl", "sp", "ln")
+        top_ = min((e["y"] if e["kind"] != "ln" else e["y1"] for e in r["content"] if e["kind"] in ("tbl", "sp", "ln")
                    and e["y"  if e["kind"] != "ln" else "y1"] > hd["y"] and e["y" if e["kind"] != "ln" else "y1"] < 0.6 * cy
-                   and not (e["kind"] == "ln" and any(abs(e["y1"] - q["y"] * cy) < 2 for q in rules)))
-        if top_ > hd["y"] + hd["h"] + 0.1 * _EMU_IN + 0.002 * cy:
+                   and not (e["kind"] == "ln" and any(abs(e["y1"] - q["y"] * cy) < 2 for q in rules))), default=None)
+        if top_ is not None and top_ > hd["y"] + hd["h"] + 0.1 * _EMU_IN + 0.002 * cy:
             ct.append(top_)
     if ct:
         prof["content_top"] = fy(_mode(ct, key=lambda v: round(v / cy, 3)))
