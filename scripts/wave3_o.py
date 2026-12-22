@@ -380,5 +380,26 @@ def opus():
     print(json.dumps(out, indent=1))
 
 
+def checklist():
+    """Exploratory (controller note after pre-registration): model-free checklist arm. Of the 24 rules in
+    docs/research/literature/ib-deck-rules.json, only those that can differ between two arrangements of the same
+    content are scored: one type size per element type (type_spread), shapes on a grid (compose grid term) with
+    consistent margins (|margin_l - margin_r|). The variant that wins more rules is predicted; equal wins abstain."""
+    fs = json.loads((PRIVATE / "features.json").read_text())
+    checks = {"type_spread": lambda f: f["type_spread"], "grid": lambda f: f["grid"],
+              "margins": lambda f: abs(f["margin_l"] - f["margin_r"])}
+    k = n = 0
+    for r in unique_pairs():
+        a, b = fs[r["A"]], fs[r["B"]]
+        wins = sum((c(a) < c(b) - 1e-9) - (c(b) < c(a) - 1e-9) for c in checks.values())
+        if wins:
+            n += 1
+            k += (wins > 0) == r["human_a"]
+    out = {"rules_scored": list(checks), "agree": k, "decisive": n, "p": binom_tail(k, n),
+           "ci": clopper_pearson(k, n) if n else None}
+    (REPO / "docs/research/wave3-o/checklist.json").write_text(json.dumps(out, indent=1))
+    print(out)
+
+
 if __name__ == "__main__":
-    {"features": features, "screen": screen, "judge": judge, "opus": opus}[sys.argv[1]]()
+    {"features": features, "screen": screen, "judge": judge, "opus": opus, "checklist": checklist}[sys.argv[1]]()
