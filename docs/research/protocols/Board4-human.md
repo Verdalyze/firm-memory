@@ -72,3 +72,14 @@ quality 85, so sharpness and compression do not give the answer away.
 - H1 distinguishable with the reason chips concentrated on one or two causes: those causes are the next renderer
   work, in that order.
 - H2 failed with ours rated far below the real page: a gap the strict rules do not see; the notes name it.
+
+## Amendment B4-1 (before the board was built or shown; no answers exist)
+
+- **The extra stratum is dropped (0 items, within "up to 4").** Looking at the first G/L candidates showed that their
+  content is not the real page's: other titles, other panels, other rows (e.g. a "Valuation Summary" football field
+  beside a "Summary of financial analysis" page). They do not test "the same content", so they would mix a content
+  difference into the identification question. The board has the base items, the repeats and the attention checks.
+- **Attention checks use G/L pages** (their content mismatch does not matter there: ours is broken). Seeded order
+  gave G-MO-FF, L-MO-COMPS, G-EV-COMPS; the squeeze did not draw on G-MO-FF ("text does not fit") nor on the next
+  three, so the squeeze uses the next candidate that draws (G-KR-PREC). Breaks: squeeze (G-KR-PREC), type
+  (L-MO-COMPS), palette (G-EV-COMPS). All three looked at: clearly broken.
