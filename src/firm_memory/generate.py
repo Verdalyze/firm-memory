@@ -281,3 +281,228 @@ def make_fill(slide: dict, facts: str, ask, tries: int = 2) -> tuple[dict, list[
                   "item rather than guess) and reply with the full corrected JSON:\n- " + "\n- ".join(probs[:30])
                   + "\n\nPrevious reply:\n" + json.dumps(fill)[:8000])
     return fill, probs
+
+
+# --- clean copy (HOR-r2, docs/research/protocols/HOR-r2-clean-copy.md) ------------------------------------------
+# Machine-copy tells a reader or a judge spots: n.a. values, anonymisation placeholders, text that admits missing data,
+# boilerplate padding and one-row boxes. copy_check lists them; copy_repair removes the ones a rule can; clean_copy
+# asks the model once for the rest and keeps its reply only if it adds no number and loses no panel. All opt-in.
+COPY_NA = re.compile(r"(?i)^\s*(?:n\.?\s?[am]\.?|n/[am]|not (?:stated|disclosed|provided|available|given|meaningful))\s*$")
+COPY_PLACEHOLDER = re.compile(r"\b[Tt]he Advisor\b|\b(?:Party|Bidder|Company|Sponsor|Buyer|Acquiror|Target) [A-H]\b")
+COPY_ADMITS = re.compile(r"(?i)\bnot (?:separately |publicly )?(?:stated|disclosed|provided|available|given|specified)\b"
+                         r"|\b(?:in|from|by) the (?:source|facts)\b|\bsource (?:materials? )?(?:does|do) not\b"
+                         r"|\bthe facts\b|\bn\.[am]\.|\bn/[am]\b")
+COPY_BOILERPLATE = ("professional judgment", "inherently uncertain", "inherently subject", "not been audited",
+                    "no company is identical", "no company or transaction", "not necessarily indicative",
+                    "does not purport", "do not purport", "reasonably prepared", "best currently available",
+                    "for illustrative purposes", "should not be relied", "subject to significant uncertaint")
+_GRIDS = ("table", "grid")
+
+
+def _panels(slide):
+    yield from slide.get("panels") or []
+    yield from (slide.get("side") or {}).get("panels") or []
+
+
+def _na_lines(p):
+    """(columns, rows) of a table or grid panel whose every value is n.a. A table's first column is its labels."""
+    rows = p.get("rows") or []
+    first = 1 if p.get("kind") == "table" else 0
+    vals = [[bool(COPY_NA.match(str(c))) for c in r.get("cells", [])[first:]] for r in rows]
+    width = max((len(v) for v in vals), default=0)
+    cols = {j + first for j in range(width) if rows and all(j < len(v) and v[j] for v in vals)}
+    lines = {i for i, v in enumerate(vals) if v and all(v)}
+    return cols, lines
+
+
+def _boiler(text):
+    t = text.lower()
+    return any(k in t for k in COPY_BOILERPLATE)
+
+
+def copy_check(spec: dict) -> list[dict]:
+    """Copy tells on a slide (or on every slide of a spec): [{"tell", "where", "text"}]. "na-cell" (a lone n.a. inside
+    a filled table) is secondary: bank pages print NA and NM in dense tables too."""
+    if "slides" in spec:
+        return [t for s in spec["slides"] for t in copy_check(s)]
+    from . import spec as sm
+    out = []
+    add = lambda tell, where, text: out.append({"tell": tell, "where": where, "text": str(text)[:200]})
+    for i, p in enumerate(_panels(spec)):
+        name, kind = p.get("title") or p.get("kind"), p.get("kind")
+        if kind in _GRIDS:
+            cols, lines = _na_lines(p)
+            heads = p.get("columns") or []
+            for j in sorted(cols):
+                add("na-line", f"{name}: column {heads[j] if j < len(heads) else j}", "n.a.")
+            first = 1 if kind == "table" else 0
+            for ri, r in enumerate(p.get("rows") or []):
+                if ri in lines:
+                    add("na-line", f"{name}: row {r.get('label') or (r.get('cells') or [''])[0]}", "n.a.")
+                    continue
+                for j, c in enumerate(r.get("cells", [])):
+                    if j >= first and j not in cols and COPY_NA.match(str(c)):
+                        add("na-cell", f"{name}: row {r.get('label') or r['cells'][0]}", c)
+        if kind == "labelled":
+            for r in p.get("rows") or []:
+                if len(r.get("cells", [])) == 2 and COPY_NA.match(str(r["cells"][1])):
+                    add("na-field", f"{name}: {r['cells'][0]}", r["cells"][1])
+            if len(p.get("rows") or []) == 1:
+                add("one-row box", name, json.dumps(p["rows"][0].get("cells")))
+    for text in sm._strings(spec):
+        if COPY_NA.match(text):
+            continue  # counted above as a value
+        if COPY_PLACEHOLDER.search(text):
+            add("placeholder", "text", text)
+        if COPY_ADMITS.search(text):
+            add("admits", "text", text)
+    grid_text = {str(c) for p in _panels(spec) if p.get("kind") in _GRIDS
+                 for r in p.get("rows") or [] for c in r.get("cells", [])}
+    for text in sm._strings(spec):
+        if text not in grid_text and _boiler(text):
+            add("boilerplate", "text", text)
+    for ln in spec.get("lines") or []:
+        if COPY_NA.match(str(ln.get("value", ""))):
+            add("na-field", f"line {ln.get('label')}", ln.get("value"))
+    return out
+
+
+def _drop_lines(p):
+    cols, lines = _na_lines(p)
+    if p.get("marks"):  # shortcut: panels with cell marks keep their shape, as the marks index cells
+        return p
+    p["rows"] = [r for i, r in enumerate(p.get("rows") or []) if i not in lines]
+    if cols:
+        keep = [j for j in range(len(p.get("columns") or [])) if j not in cols]
+        new = {j: n for n, j in enumerate(keep)}
+        p["columns"] = [p["columns"][j] for j in keep]
+        if p.get("align"):
+            p["align"] = [a for j, a in enumerate(p["align"]) if j not in cols]
+        for r in p["rows"]:
+            r["cells"] = [c for j, c in enumerate(r.get("cells", [])) if j not in cols]
+        sps = []
+        for sp in p.get("spanners") or []:
+            inside = [new[j] for j in range(sp["from"], sp["to"] + 1) if j in new]
+            if inside:
+                sps.append(dict(sp, **{"from": inside[0], "to": inside[-1]}))
+        if "spanners" in p:
+            p["spanners"] = sps
+    if p.get("base") is not None:
+        b0, b1 = p["base"]
+        if b0 in lines or b1 in cols:
+            del p["base"]
+        else:
+            p["base"] = [b0 - sum(i < b0 for i in lines), b1 - sum(j < b1 for j in cols)]
+    return p
+
+
+def copy_repair(slide: dict, firm: str = "Kestrel Lane Advisory") -> dict:
+    """The rule-based part of the copy pass, on a copy: the firm's name for 'the Advisor'; all-n.a. columns and rows,
+    n.a. card fields, one-row boxes, and number-free notes that admit missing data or are boilerplate, dropped. A
+    slide never loses its last panel. Nothing is added, so no number can be."""
+    import copy
+    from . import spec as sm
+
+    def name(o):
+        if isinstance(o, str):
+            return re.sub(r"\b[Tt]he Advisor\b", firm, o)
+        if isinstance(o, list):
+            return [name(v) for v in o]
+        if isinstance(o, dict):
+            return {k: name(v) for k, v in o.items()}
+        return o
+    out = name(copy.deepcopy(slide))
+    for holder in (out, out.get("side") or {}):
+        panels = holder.get("panels")
+        if not panels:
+            continue
+        for p in panels:
+            if p.get("kind") in _GRIDS:
+                _drop_lines(p)
+            if p.get("kind") == "labelled":
+                p["rows"] = [r for r in p.get("rows") or []
+                             if not (len(r.get("cells", [])) == 2 and COPY_NA.match(str(r["cells"][1])))]
+        kept = [p for p in panels if (p.get("rows") or p.get("kind") not in _GRIDS + ("labelled", "bullets"))
+                and not (p.get("kind") == "labelled" and len(p.get("rows") or []) <= 1)]
+        holder["panels"] = kept if kept or holder is not out else panels[:1]
+    if "lines" in out:
+        out["lines"] = [ln for ln in out["lines"] if not COPY_NA.match(str(ln.get("value", "")))]
+    if out.get("footnotes"):
+        out["footnotes"] = [n for n in out["footnotes"]
+                            if sm.numbers_in(n) or not (COPY_ADMITS.search(n) or _boiler(n))]
+    return out
+
+
+def copy_guard(before: dict, after: dict) -> list[str]:
+    """Problems with a model's copy edit (empty = keep it): no number that `before` does not show, the same layout,
+    every panel kept, no new shape problem, and no more tells."""
+    from . import spec as sm
+    probs = []
+    if not isinstance(after, dict) or after.get("layout") != before.get("layout"):
+        return ["the reply must be the same slide (same layout)"]
+    have = {v for t in sm._strings(before) for v in sm._all_numbers(t)}
+    for t in sm._strings(after):
+        for v in sm.numbers_in(t):
+            if v not in have:
+                probs.append(f"number {v:g} in {t[:80]!r} is not on the slide before")
+    titles = {p.get("title") for p in _panels(after)}
+    probs += [f"panel {p.get('title')!r} was removed" for p in _panels(before) if p.get("title") not in titles]
+    try:
+        old, new = set(sm._check_v2(before)), sm._check_v2(after)
+    except (TypeError, KeyError, ValueError, AttributeError) as e:
+        old, new = set(), [f"not a valid slide: {e}"]
+    probs += [p for p in new if p not in old]
+    if len(copy_check(after)) > len(copy_check(before)):
+        probs.append("more copy tells than before")
+    return probs
+
+
+def copy_prompt(slide: dict, tells: list[dict], firm: str = "Kestrel Lane Advisory") -> str:
+    found = "\n".join(f"- {t['tell']} ({t['where']}): {t['text']}" for t in tells)
+    return (
+        f"This board-book slide spec was prepared by {firm}. A reviewer found machine-written copy on it that a bank "
+        "would never print:\n" + found + "\n\n"
+        "Rewrite ONLY the flagged text so the page reads like the bank's own book:\n"
+        "- never print n.a. or n.m. as a headline value, and never say a value is missing, 'not stated', 'not "
+        "disclosed' or 'not in the source': drop that cell's row or column, the card field, the clause or the "
+        "note instead;\n"
+        f"- name parties as the bank would: the preparer is {firm}; no placeholders such as 'the Advisor' or "
+        "'Party A';\n"
+        "- footnotes in bank register: terse 'Source: ...' and 'Note: ...' lines on definitions, basis and dates; "
+        "no disclaimers or padding about judgment, uncertainty or audits (delete such a bullet or note, or keep "
+        "only its factual part);\n"
+        "- a box with a single trivial row: delete it.\n"
+        "Hard rules, checked by code: do not add, change or move any number; every number you keep must already be "
+        "on the slide. Keep the layout and every panel (same titles); change nothing that is not flagged.\n\n"
+        f"The slide (spec JSON):\n{json.dumps(slide, ensure_ascii=False)[:16000]}\n\n"
+        "Reply with the full corrected slide as JSON only.")
+
+
+def clean_copy(slide: dict, ask, firm: str = "Kestrel Lane Advisory") -> tuple[dict, dict]:
+    """copy_repair, then at most one model call on the primary tells left (a lone n.a. cell is not sent). The reply is
+    kept only if copy_guard finds nothing; otherwise the rule-based repair stands. Returns (slide, log)."""
+    base = copy_repair(slide, firm)
+    tells = [t for t in copy_check(base) if t["tell"] != "na-cell"]
+    log = {"asked": False, "tells": tells, "guard": []}
+    if not tells:
+        return base, log
+    log["asked"] = True
+    try:
+        cand = llm.extract_json(ask(copy_prompt(base, tells, firm)))
+    except (ValueError, TypeError, AttributeError) as e:
+        log["guard"] = [f"not JSON: {e}"]
+        return base, log
+    log["guard"] = copy_guard(base, cand)
+    return (base, log) if log["guard"] else (copy_repair(cand, firm), log)
+
+
+def clean_fill(fill: dict) -> dict:
+    """A fill (HOR-r1) without items that admit missing data or are boilerplate, n.a. rows, or a one-row box."""
+    bad = lambda t: bool(COPY_ADMITS.search(t) or _boiler(t))
+    out = dict(fill)
+    for kind in ("commentary", "footnotes"):
+        out[kind] = [it for it in fill.get(kind) or [] if not bad(str(it.get("text", "")))]
+    asm = [it for it in fill.get("assumptions") or []
+           if not COPY_NA.match(str(it.get("value", ""))) and not bad(_item_text("assumptions", it))]
+    out["assumptions"] = asm if len(asm) > 1 else []
+    return out
