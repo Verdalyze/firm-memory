@@ -813,3 +813,90 @@ def test_pad_scale_shrinks_cell_padding_with_the_type_so_a_wide_table_keeps_more
     assert pt1 > pt0 and mx1 < mx0
     house = round(0.024 * 540 * 2) / 2
     assert abs(mx1 - mx0 * pt1 / house) <= 1                              # padding in proportion to the type set
+
+
+# --- HOR-r3 stack-board5 (opt-in) ----------------------------------------------------------------------------------
+
+def test_labels_echo_drops_a_marker_label_a_reference_line_already_prints(tmp_path):
+    spec = copy.deepcopy(EXAMPLE)
+    sl = spec["slides"][0]
+    sl["lines"].insert(1, {"label": "1M VWAP", "value": "4.92"})          # the row marker says the same thing
+    names = lambda xml: re.findall(r'name="(Marker[^"]*)"', xml)
+    plain = _slide(_styled(tmp_path, STYLE, spec, "p.pptx"), 1)
+    assert "Marker label: Recent unaffected range 1M VWAP" in names(plain)
+    style = copy.deepcopy(STYLE)
+    style["labels"] = {"echo": True}
+    xml = _slide(_styled(tmp_path, style, spec, "e.pptx"), 1)
+    assert "Marker label: Recent unaffected range 1M VWAP" not in names(xml)
+    assert "Marker: Recent unaffected range 1M VWAP" in names(xml)        # the diamond stays
+    assert "Marker label: Analyst price targets Average" in names(xml)    # a marker no line prints keeps its label
+    sl["lines"][1]["value"] = "4.95"                                      # same words, other value: not an echo
+    assert "Marker label: Recent unaffected range 1M VWAP" in names(_slide(_styled(tmp_path, style, spec, "v.pptx"), 1))
+
+
+def test_labels_echo_drops_a_panel_title_that_repeats_the_slide_title_or_its_first_header(tmp_path):
+    rows = [{"cells": ["Share Price", "$216.87"]}, {"cells": ["Market Cap", "14,268"]}]
+    spec = _v2({"layout": "tables", "title": "Selected Precedent Transactions", "panels": [
+        {"title": "Selected Precedent Transactions", "kind": "table", "row": 1, "columns": ["Target", "Value"], "rows": rows},
+        {"title": "Memo (Minority Equity Value):", "kind": "table", "row": 2,
+         "columns": ["Memo (Minority Equity Value):", "Value"], "rows": rows}]})
+    style = copy.deepcopy(STYLE)
+    style["title"]["case"] = "as-is"
+    plain = _slide(_styled(tmp_path, style, spec, "p.pptx"), 1)
+    assert _drawn(plain).count("Selected Precedent Transactions") == 2
+    assert _drawn(plain).count("Memo (Minority Equity Value):") == 2
+    style["labels"] = {"echo": True}
+    xml = _slide(_styled(tmp_path, style, spec, "e.pptx"), 1)
+    assert _drawn(xml).count("Selected Precedent Transactions") == 1     # the slide title only
+    assert _drawn(xml).count("Memo (Minority Equity Value):") == 1       # the panel title, not the header cell too
+    assert "Target" in _drawn(xml) and "$216.87" in _drawn(xml)
+
+
+def test_notes_single_sets_one_column_no_taller_than_the_columns_it_replaces(tmp_path):
+    style = copy.deepcopy(STYLE)
+    style["notes"].update(run_on=False, columns=2, reflow=True, max_h=0.16)
+    paras = [f"({i}) " + " ".join(f"word{i}x{j}" for j in range(30)) for i in range(1, 7)]
+    two = _boxes(_slide(_styled(tmp_path, style, _notes_spec(paras), "two.pptx"), 1))
+    assert len(two) == 2                                                  # D1: one column would be taller
+    style["notes"]["single"] = 0.6
+    one = _boxes(_slide(_styled(tmp_path, style, _notes_spec(paras), "one.pptx"), 1))
+    assert list(one) == ["Notes"]
+    assert one["Notes"][3] <= max(b[3] for b in two.values()) + 1        # no taller: the body keeps its room
+    style["notes"]["single"] = 0.99                                       # may not shrink enough: columns stay
+    assert len(_boxes(_slide(_styled(tmp_path, style, _notes_spec(paras), "keep.pptx"), 1))) == 2
+
+
+def test_head_target_brings_headers_down_a_line_at_a_time_while_spare_width_lasts(tmp_path):
+    cols = ["Date", "Target", "Offer Value ($bn)", "Enterprise Value ($bn)", "NTM Sales Growth %"]
+    rows = [{"cells": ["Mar-21", "GenMark", "$1.8", "$1.8", "8%"]}] * 4
+    spec = _v2({"layout": "tables", "title": "Prec", "panels": [{"title": "t", "kind": "table", "columns": cols, "rows": rows}]})
+    style = copy.deepcopy(STYLE)
+    style["body"]["size"] = 0.03
+    style["fit"] = {"body": 0.5, "header_lines": 3, "head_widths": True}
+    style["table"] = dict(STYLE["table"], max_stretch=1.25)
+
+    def lines(st, name):
+        tbl = re.search(r'name="Table: t".*?</a:tr>', _slide(_styled(tmp_path, st, spec, name), 1), re.S).group(0)
+        return max(len(re.findall(r"<a:p>", c)) for c in re.findall(r"<a:tc.*?</a:tc>", tbl, re.S))
+    assert lines(style, "a.pptx") == 3
+    style["fit"]["head_target"] = 2
+    assert lines(style, "b.pptx") == 2
+
+
+def test_marker_join_keeps_a_wrapped_header_marker_on_its_word_and_raises_it(tmp_path):
+    cols = ["$MM", "2024", "1H'29 (7)", "Terminal Year"]
+    rows = [{"cells": ["EBITDA", "132", "203", "345"]}] * 3
+    spec = _v2({"layout": "tables", "title": "DCF", "panels": [{"title": "t", "kind": "table", "columns": cols, "rows": rows}]})
+    style = copy.deepcopy(STYLE)
+    style["body"]["size"] = 0.03
+    style["notes"]["superscript"] = True
+    style["table"] = dict(STYLE["table"], max_stretch=1.0)
+
+    def head(st, name):
+        return re.search(r'name="Table: t".*?</a:tr>', _slide(_styled(tmp_path, st, spec, name), 1), re.S).group(0)
+    plain = head(style, "p.pptx")
+    assert re.search(r"<a:t>\(7\)</a:t>", plain) and 'baseline="30000"' not in plain   # its own line, plain
+    style["notes"]["marker_join"] = True
+    xml = head(style, "j.pptx")
+    assert re.search(r'baseline="30000"[^>]*>.*?<a:t>\(7\)</a:t>', xml, re.S)
+    assert "".join(_drawn(xml)).replace(" ", "").startswith("$MM20241H'29(7)")       # same characters
