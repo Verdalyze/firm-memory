@@ -18,8 +18,8 @@ Can Firm Memory learn a firm's house style from its own decks, and then produce 
 3. **Generation is exact.** Zero invented numbers across waves C, L and T: every drawn number is checked against the source.
    - [swarm C](2026-12-23-swarm-c-generation.md), [wave 3 L](2026-12-23-wave3-l-fit.md), [wave 4 V](2026-12-23-wave4-v-forms.md)
 4. **Two bottlenecks: fit, and over-strict layout rules.**
-   - **Fit:** the banks' OWN content did not fit our renderer at their type size on 11 of 20 pages; fixes brought it to 5. [wave 4 Q](2026-12-23-wave4-q-teardown.md); calibration continues in wave 4 W.
-   - **Layout rules:** of the 239 frames still without a usable page, only 69 fail fit on every candidate. The other 170 have a fitting layout blocked by a layout rule, and those rules also fire on 24% of real bank pages. [wave 4 V](2026-12-23-wave4-v-forms.md) (appended section), [wave 4 Y](2026-12-23-wave4-y-validator.md); band position is being tested in wave 5 AA.
+   - **Fit:** the banks' OWN content did not fit our renderer at their type size on 11 of 20 pages; fixes brought it to 5. [wave 4 Q](2026-12-23-wave4-q-teardown.md); [wave 4 W](2026-12-23-wave4-w-fit.md) calibrated the fit model (opt-in `fit.calib`): 11 of 20 pages now draw at ≥95% of house type, short of its 14 target. The biggest gains came from joining split tables under one header and letting side grids run smaller than the main table. The notes zone still takes about twice the real page's height.
+   - **Layout rules:** of the 239 frames still without a usable page, only 69 fail fit on every candidate. The other 170 have a fitting layout blocked by a layout rule, and those rules also fire on 24% of real bank pages. [wave 4 V](2026-12-23-wave4-v-forms.md) (appended section), [wave 4 Y](2026-12-23-wave4-y-validator.md); band position was tested in [wave 5 AA](2026-12-23-wave5-aa-gap-position.md) and failed on held-out real pages (8.9% vs ≤5%). Real banks leave space below short content, so the fix being tested is to spread the content (wave 5 AD), not reject the page. AA also added advisory convention checks (palette and source line usable; number formats and alignment too noisy).
 5. **Variety now exists.** Charts, cards, bridges, ranges tables and continuation pages can be drawn from the same numbers, and frames with ≥2 usable layouts doubled (68 → 136).
    - A deck-level selector avoids repeating skeletons.
    - [wave 3 K](2026-12-23-wave3-k-distinct.md), [wave 4 V](2026-12-23-wave4-v-forms.md), [wave 4 R](2026-12-23-wave4-r-rhythm.md)
@@ -44,7 +44,7 @@ Can Firm Memory learn a firm's house style from its own decks, and then produce 
 - **Style % v1** (fidelity.py) rewards shrunken pages and moves with typeface. [wave 4 Q](2026-12-23-wave4-q-teardown.md), [wave 4 X](2026-12-23-wave4-x-fidelity-v2.md)
 - **Style % v2** (opt-in) fixes shrink, empty-band and density, but over-rates some generated pages; its typeface control is being re-run after the font fix. [wave 4 X](2026-12-23-wave4-x-fidelity-v2.md)
 - **Strict validator:** fires on 24% of real bank pages and misses 16 of 20 seeded flaws. [wave 4 Y](2026-12-23-wave4-y-validator.md); band position is being tested in wave 5 AA.
-- **Font rendering:** until 22 December, LibreOffice drew any non-Arial face as a serif. This is fixed; corrections are in docs/research/2026-12-23-fontfix-corrections.md once written.
+- **Font rendering:** without `FONTCONFIG_FILE` set, LibreOffice here drew any non-Arial face as a serif. The renderer now carries the font files itself, so it no longer depends on that setting. Waves N and X had the setting and their numbers stand; other waves' non-Arial renders may have been serif. [corrections](2026-12-23-fontfix-corrections.md)
 
 ## Order to read, if new
 1. This map.

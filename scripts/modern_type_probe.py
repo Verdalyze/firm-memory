@@ -11,12 +11,14 @@ import pymupdf
 def profile(page):
     scale = 960 / page.rect.width
     h = page.rect.height
+    rotation = page.rotation_matrix
     spans = [
-        s
+        {**s, "bbox": pymupdf.Rect(s["bbox"]) * rotation}
         for b in page.get_text("dict", flags=0)["blocks"]
         for line in b.get("lines", [])
         for s in line["spans"]
-        if s["text"].strip()
+        # Require a visible fill or stroke. OCR overlays can name unrelated fonts.
+        if s["text"].strip() and s["alpha"] and s["char_flags"] & (8 | 16)
     ]
     top = [s for s in spans if s["bbox"][1] < 0.22 * h and len(s["text"].strip()) >= 5]
     body = [s for s in spans if 0.22 * h <= s["bbox"][1] < 0.89 * h]

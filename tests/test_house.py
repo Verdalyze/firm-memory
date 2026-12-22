@@ -163,3 +163,72 @@ def test_fit_keeps_the_house_size_when_the_rows_fit_at_it(tmp_path):
     for name, st in (("a", base), ("b", house.teardown(base, auto=False))):
         house.rp.render(spec, tmp_path / f"{name}.pptx", (1333, 749), style=st)
     assert min(_xml(tmp_path / "a.pptx")[1]) == min(_xml(tmp_path / "b.pptx")[1])  # the low floor is not used
+
+
+# --- wave 4 W: calibrated fit (profile fit.calib), all opt-in ---------------------------------------------------
+
+def _styled(profile, fn, h=6858000):
+    rp = house.rp
+    with rp._RENDER_LOCK:
+        saved = rp._use_style(profile, h)
+        try:
+            return fn()
+        finally:
+            rp.__dict__.update(saved)
+
+
+def test_calibrate_leaves_the_profile_alone_and_sets_only_fit_calib():
+    base = house.rp.load_style("jp-morgan")
+    before = json.dumps(base, sort_keys=True)
+    p = house.calibrate(base, pad=0.3)
+    assert json.dumps(base, sort_keys=True) == before
+    assert p["fit"]["calib"] == {**house.CALIB, "pad": 0.3}
+    assert {k: v for k, v in p.items() if k != "fit"} == base
+
+
+def test_calibrated_widths_use_the_bold_table_and_less_headroom():
+    rp, base = house.rp, house.rp.load_style("jp-morgan")
+    w = lambda prof: _styled(prof, lambda: (rp.text_w("1,234", 10), rp.text_w("1,234", 10, True), rp.text_w("margin", 10, True)))
+    reg, bold, word = w(base)
+    assert bold == pytest.approx(1.08 * reg)  # default: any bold text is charged 8%
+    creg, cbold, cword = w(house.calibrate(base))
+    assert cbold == creg == pytest.approx(reg * 1.02 / 1.05)  # Arial's bold digits are as wide as its regular ones
+    assert cword > word * 1.02 / 1.05  # bold lower case is wider than regular x 1.08
+    assert rp.text_w("1,234", 10, True) == pytest.approx(1.08 * rp.text_w("1,234", 10))  # nothing leaks out
+
+
+def test_calibrated_padding_is_in_em_and_replaces_the_column_allowance():
+    rp, base = house.rp, house.rp.load_style("jp-morgan")
+    assert _styled(house.calibrate(base), lambda: (rp.CELL_MX, rp.COL_AIR)) == (round(0.05 * rp.EMU_IN), 0.08 * rp.EMU_IN)
+    mx, air = _styled(house.calibrate(base, pad=0.3), lambda: (rp.CELL_MX, rp.COL_AIR))
+    assert air == 0 and mx == round(0.3 * 7 * rp.PT)  # 0.3 em of the 7 pt house body
+
+
+def test_a_table_with_the_same_columns_continues_the_one_above_under_one_header(tmp_path):
+    spec, base = _dense(6), house.teardown(house.rp.load_style("jp-morgan"), auto=False)
+    one = spec["slides"][0]["panels"][0]
+    spec["slides"][0]["panels"] = [dict(one, row=1), dict(one, row=2, title="Second block")]
+    house.rp.render(spec, tmp_path / "a.pptx", (1333, 749), style=base)
+    house.rp.render(spec, tmp_path / "b.pptx", (1333, 749), style=house.calibrate(base))
+    a, b = _xml(tmp_path / "a.pptx")[0], _xml(tmp_path / "b.pptx")[0]
+    assert a.count("<a:tbl>") == 2 and b.count("<a:tbl>") == 1
+    assert a.count(">Company<") == 2 and b.count(">Company<") == 1
+    assert b.count(">Peer 5<") == 2 and 'gridSpan="4"' in b and ">Second block<" in b  # every row kept; a section row
+
+
+def test_mixed_sizes_keep_the_long_table_larger_than_the_grids_under_it(tmp_path):
+    spec, base = _dense(30), house.teardown(house.rp.load_style("jp-morgan"), auto=False)
+    grid = {"kind": "grid", "title": "Sensitivity", "row": 2, "col_header": "Growth", "row_header": "WACC",
+            "columns": ["1.0%"] * 8, "rows": [{"label": "9.0%", "cells": ["$1,234,567"] * 8} for _ in range(5)]}
+    spec["slides"][0]["panels"] = [dict(spec["slides"][0]["panels"][0], row=1), grid, dict(grid, title="Second")]
+    import re
+
+    def sizes(st, name):  # type of the long table and of the grids
+        house.rp.render(spec, tmp_path / name, (1333, 749), style=st)
+        xml = _xml(tmp_path / name)[0]
+        at = lambda t: int(re.findall(r'sz="(\d+)"(?:(?!<a:t>).)*<a:t>' + re.escape(t) + "<", xml)[0]) / 100
+        return at("Peer 0"), at("$1,234,567")
+
+    one, mixed = sizes(base, "a.pptx"), sizes(house.calibrate(base, **{"continue": False}), "b.pptx")
+    assert one[0] == one[1] < 7  # one size for the page: the table shrinks with the grids
+    assert mixed[0] > one[0] and mixed[0] > mixed[1] >= 0.7 * mixed[0]
