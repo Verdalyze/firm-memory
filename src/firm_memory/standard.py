@@ -111,7 +111,8 @@ def rules_from(edits, comments, min_deliverables=2, min_share=0.25):
 def exemplars_for(rules, edits, anon, per_rule=2):
     out = []
     for r in rules[:10]:
-        picks = sorted((e for e in edits if e["pattern"] == r["pattern"] and e["kind"] in ("title", "text")),
+        picks = sorted((e for e in edits if not e.get("hidden") and e["pattern"] == r["pattern"]
+                        and e["kind"] in ("title", "text")),
                        key=lambda e: -e["grade"])
         n = 0
         for e in picks:

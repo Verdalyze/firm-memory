@@ -68,8 +68,10 @@ def standard_draft(firm: str, store: Path, names_file=None, allow_file=None, mod
         raise ValueError("draft failed the leak check; nothing written")
     model_text = None
     if model != "none":
-        prompt = standard.model_prompt(rules, exemplars, [anon(c["text"]) for c in comments])
-        hashes = {s["hash"] for s in spans if s["hash"]}
+        # Unlisted names can survive masking. Keep examples, comments and open-ended patterns local.
+        known_rules = [r for r in rules if r["pattern"] in standard.TEMPLATES
+                       and r["pattern"] not in ("", "chart: ")]
+        prompt = standard.model_prompt(known_rules, [], [])
         if anon_mod.leak_check(prompt, names, people, hashes, salt):
             raise ValueError("model prompt failed the leak check; nothing sent")
         ask = ASK or _default_ask(model)
@@ -188,7 +190,7 @@ def main(argv: list[str] | None = None) -> None:
     sd.add_argument("--names", type=Path, default=None, help="file of client names and codenames, one per line")
     sd.add_argument("--allow", type=Path, default=None, help="file of capitalised words that are safe to keep")
     sd.add_argument("--model", choices=["sonnet", "none"], default="none",
-                    help="default: local rules only. Selecting sonnet sends redacted examples and comments to an external model.")
+                    help="default: local rules only. Selecting sonnet sends fixed edit categories and aggregate counts to an external model.")
     sa = st.add_parser("approve", help="approve a reviewed draft (hash-bound) and export it")
     sa.add_argument("draft_id")
     sa.add_argument("--hash", required=True)

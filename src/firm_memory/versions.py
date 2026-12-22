@@ -163,7 +163,10 @@ def diff_versions(old: dict, new: dict, matter: str, deliverable: str) -> list:
             found = [("slide_removed", olds[i]["title"], None)]
         else:
             found = _slide_edits(olds[i], news[j]) + ([("slide_moved", str(i), str(j))] if j in moved else [])
-        edits += [{**who, "slide": i if j is None else j, "from_slide": i, "kind": k, "before": b, "after": a} for k, b, a in found]
+        context = dict(who, slide=i if j is None else j, from_slide=i)
+        if olds.get(i, {}).get("hidden") or news.get(j, {}).get("hidden"):
+            context["hidden"] = True
+        edits += [dict(context, kind=k, before=b, after=a) for k, b, a in found]
     return edits
 
 

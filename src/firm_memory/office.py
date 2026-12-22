@@ -51,10 +51,11 @@ class _Zip:
         return out
 
 
-def _run(r):
-    pr = r.find(A + "rPr")
+def _run(r, defaults=None):
     size = bold = color = font = None
-    if pr is not None:
+    for pr in (defaults, r.find(A + "rPr")):
+        if pr is None:
+            continue
         if pr.get("sz"):
             size = int(pr.get("sz")) / 100
         if pr.get("b") is not None:
@@ -62,9 +63,12 @@ def _run(r):
         clr = pr.find(f"{A}solidFill/{A}srgbClr")
         if clr is None:
             clr = pr.find(f"{A}solidFill/{A}schemeClr")
-        color = clr.get("val") if clr is not None else None
+        if any(pr.find(A + fill) is not None for fill in
+               ("solidFill", "noFill", "gradFill", "pattFill", "blipFill", "grpFill")):
+            color = clr.get("val") if clr is not None else None
         lat = pr.find(A + "latin")
-        font = lat.get("typeface") if lat is not None else None
+        if lat is not None:
+            font = lat.get("typeface")
     return {"text": r.findtext(A + "t") or "", "size": size, "bold": bold, "color": color, "font": font}
 
 
@@ -90,6 +94,8 @@ def _slide(zf, index, part):
     rels = zf.rels(part)
     tree = root.find(f"{P}cSld/{P}spTree")
     s = {"index": index, "title": "", "runs": [], "shapes": [], "tables": [], "charts": [], "notes": "", "text": ""}
+    if root.get("show", "1").strip().lower() in ("0", "false", "off"):
+        s["hidden"] = True
     lines = []
     def visit(el):
         nonlocal lines
@@ -103,7 +109,10 @@ def _slide(zf, index, part):
         sh.update(_geom(el))
         if tag == "sp":
             body = el.find(P + "txBody")
-            runs = [_run(r) for r in el.iter(A + "r")]
+            runs = []
+            for paragraph in el.iter(A + "p"):
+                defaults = paragraph.find(f"{A}pPr/{A}defRPr")
+                runs.extend(_run(r, defaults) for r in paragraph.iter(A + "r"))
             s["runs"] += runs
             text = _paras(body) if body is not None else []
             lines += [t for t in text if t]
