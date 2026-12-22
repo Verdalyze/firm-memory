@@ -84,7 +84,7 @@ def test_pptx_profile_reads_theme_and_title_geometry(tmp_path):
     out = tmp_path / "d.pptx"
     rp.render(spec, out, (1333, 749), style="jp-morgan")
     prof = se.extract_pptx(out)
-    assert prof["font"] == "Arial"
+    assert prof["font"] == {"title": "Arial", "body": "Arial"}   # runs carry a pitch family: the pair form
     assert prof["title"]["color"] == "2B2D33" and prof["title"]["bold"] is False
     assert abs(prof["title"]["size"] - 0.0447) < 0.002
     assert abs(prof["title"]["x"] - 0.047) < 0.003
@@ -112,3 +112,77 @@ def test_prose_lines_are_read_as_line_height_not_cap_height():
 def test_unevenly_spaced_label_rows_are_not_prose():
     # chart pages: label rows at irregular gaps keep the cap reading
     assert se._body_from_runs([27] * 10, [36, 38, 90, 37, 140, 60, 38, 75, 120])["kind"] == "table"
+
+
+# ---------- wave 5 AC: native .pptx round trip ----------
+
+_SUMMARY = {"layout": "tables", "title": "Northwind Holdings: summary financials", "subtitle": "$ in millions",
+            "panels": [{"kind": "table", "title": "Summary financials",
+                        "columns": ["$ in millions", "FY2024A", "FY2025E", "FY2026E"],
+                        "rows": [{"cells": ["Revenue", "$1,310.2", "$1,402.8", "$1,511.0"]},
+                                 {"cells": ["% Growth", "8.8%", "7.1%", "7.7%"]},
+                                 {"cells": ["Restructuring", "-$8.1", "($3.0)", "$0.0"]},
+                                 {"cells": ["Gross profit", "$566.0", "$611.9", "$664.8"]},
+                                 {"cells": ["EBITDA", "$221.4", "$240.6", "$262.3"], "style": "subtotal"},
+                                 {"cells": ["Net income", "-$4.2", "$101.5", "$112.9"]},
+                                 {"cells": ["EV / EBITDA", "8.2x", "7.5x", "6.9x"], "style": "highlight"}]}],
+            "footnotes": ["(1) Projections.", "(2) EBITDA excludes stock-based compensation."], "source": "Filings."}
+
+
+def _deck(tmp_path, style, n=3):
+    out = tmp_path / "rt.pptx"
+    rp.render({"spec": 2, "deck": {"firm": "Kestrel Lane Advisory"}, "slides": [_SUMMARY] * n}, out, (1600, 900),
+              style=style)
+    return out
+
+
+def test_round_trip_recovers_heading_notes_footer_and_rules(tmp_path):
+    st = rp.load_style("goldman-sachs")
+    prof = se.extract_pptx(_deck(tmp_path, st))
+    for k in ("bold", "color", "x"):
+        assert prof["title"][k] == st["title"][k]
+    assert abs(prof["title"]["top"] - st["title"]["top"]) <= 0.002
+    assert prof["subtitle"]["color"] == st["subtitle"]["color"]
+    assert prof["notes"]["italic"] is True and prof["notes"]["color"] == st["notes"]["color"]
+    assert prof["notes"]["run_on"] is False
+    assert prof["footer"]["page_bar"] == "right" and prof["footer"]["rule"]["color"] == st["footer"]["rule"]["color"]
+    assert abs(prof["rules"][0]["y"] - st["rules"][0]["y"]) <= 0.002
+    assert prof["table"]["header_rule"] == st["table"]["header_rule"]
+    assert prof["palette"]["tint"] == st["palette"]["tint"]
+
+
+def test_round_trip_recovers_wave4_z_table_and_number_fields(tmp_path):
+    st = rp.load_style("morgan-stanley")
+    st = dict(st, table={**st["table"], "band_fill": "F2F2F2", "subtotal_bold": False, "ratio_italic": False,
+                         "indent": 0.02, "header_rule": None}, numbers={**(st.get("numbers") or {}), "negative": "parens",
+                                                                        "dollar": "first_total"})
+    prof = se.extract_pptx(_deck(tmp_path, st))
+    tb = prof["table"]
+    assert tb["header_rule"] is None and tb["subtotal_bold"] is False and tb["ratio_italic"] is False
+    assert abs(tb["indent"] - 0.02) < 0.001 and tb["band_fill"] == "F2F2F2"
+    assert prof["numbers"]["negative"] == "parens" and prof["numbers"]["dollar"] == "first_total"
+
+
+def test_shape_names_do_not_change_the_profile(tmp_path):
+    import re
+    import zipfile
+    src = _deck(tmp_path, "citi")
+    renamed = tmp_path / "renamed.pptx"
+    with zipfile.ZipFile(src) as a, zipfile.ZipFile(renamed, "w") as b:
+        for n in a.namelist():
+            data = a.read(n)
+            if n.startswith("ppt/slides/slide"):
+                data = re.sub(rb'(<p:cNvPr id="\d+" name=")[^"]*"', rb'\1Shape"', data)
+            b.writestr(n, data)
+    one, two = se.extract_pptx(src), se.extract_pptx(renamed)
+    for p in (one, two):
+        p.pop("slug"), p.pop("measured_from")
+    assert one == two
+
+
+def test_one_off_header_text_is_not_taken_as_a_tag(tmp_path):
+    st = rp.load_style("jp-morgan")   # has a CONFIDENTIAL tag on every page
+    prof = se.extract_pptx(_deck(tmp_path, st))
+    assert prof["tag"]["text"] == st["tag"]["text"]
+    st = dict(st, tag=None)
+    assert "tag" not in se.extract_pptx(_deck(tmp_path, st))
