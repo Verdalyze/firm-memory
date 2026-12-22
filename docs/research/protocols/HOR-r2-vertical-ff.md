@@ -124,3 +124,7 @@ Resulting arm A choices (fixed now):
 So arm A cannot reach bar 2 (JPM-FF >= 4) unless F3 alone and the existing drawing carry it there; this was known
 from the classification above, before any render. The vertical evidence that exists (5 Evercore pages in one
 filing, 1 BofA page) is a minority even pooled. The oracle arm still tests F1.
+
+## Results (appended; see the write-up)
+Author scores before / A / O: 28 / 28 / 35 of 36 (means 4.67 / 4.67 / 5.83). JPM-FF 2 / 2 / 6. Bars 1 and 2 fail in
+arm A; bars 3–5 hold. Second rater (18 calls): 28 / 27 / 34; agreement 98/108 (90.7%), kappa 0.67.
