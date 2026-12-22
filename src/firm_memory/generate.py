@@ -196,6 +196,8 @@ def fill_prompt(slide: dict, facts: str) -> str:
         "- footnotes: up to 3 methodology footnotes, each at most 220 characters.\n"
         "Rules: use ONLY facts in the source text below. Every item carries \"quote\": a verbatim excerpt of the "
         "source (at most 300 characters) that states it, and every number in the item must appear in that quote. "
+        "Every item must be about THIS page's exhibit: its method, its data set or selection, its basis, or the "
+        "inputs behind its figures; facts about other analyses or the deal process do not belong on this page. "
         "Do not repeat anything the page already shows; each item states a different fact. No takeaway or summary "
         "callouts, no bank or adviser names (say 'the Advisor'), no new tables of figures. Leave out a part rather "
         "than pad it.\n\n"
