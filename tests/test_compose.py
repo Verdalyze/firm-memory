@@ -123,3 +123,19 @@ def test_hard_constraints_reject_type_below_the_floor():
     assert total is not None, why
     total, why = cp.score(m, "morgan-stanley", min_pt=40, **cp.RELAXED)
     assert total is None and "below" in why
+
+
+def test_a_football_field_that_only_fits_in_horizontal_bands_is_measured_in_them(monkeypatch):
+    real = rp.render
+
+    def picky(spec, out, size, style=None, **opts):
+        if not opts.get("horizontal_bands"):
+            raise ValueError("text does not fit: rotated group label")
+        return real(spec, out, size, style=style, **opts)
+
+    monkeypatch.setattr(cp.rp, "render", picky)
+    sl = {"layout": "football_field", "title": "Valuation summary", "axis": {"min": "10", "max": "30", "step": "5"},
+          "lines": [], "footnotes": [], "source": "",
+          "groups": [{"name": "Methods", "rows": [{"label": "DCF", "basis": "", "low": "12", "high": "20"}]}]}
+    m = cp.measure(sl, style="morgan-stanley")
+    assert "error" not in m and m["opts"] == {"horizontal_bands": True}

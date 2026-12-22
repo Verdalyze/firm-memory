@@ -64,6 +64,9 @@ def variants(task, refs, k, ask, *, out, pack=None, proxy_text=None, floor=None,
             probs.append(f"the renderer cannot draw this spec: {str(e)[:200]}; shorten that text or remove content")
         return probs
 
+    if forbid:  # said up front, so the repair round is not spent on it
+        pack = (pack or "") + (f"\n\nNever write the name of a real bank or adviser ({', '.join(forbid)}) on the "
+                               f"slide; it is prepared by {FIRM}. Cite the company's proxy statement instead.")
     if spec is None:
         spec, probs = sm.make_spec(task, pack, ask, FIRM, version=2, proxy_text=proxy_text, probe=probe)
     else:
@@ -85,7 +88,7 @@ def variants(task, refs, k, ask, *, out, pack=None, proxy_text=None, floor=None,
         pptx = out / f"variant{i}.pptx"
         try:
             rp.render({"spec": 2, "deck": deck, "slides": [p["slide"]], "receipts": spec.get("receipts") or []},
-                      pptx, size, style=profile)
+                      pptx, size, style=profile, **p["opts"])
             if render_png:
                 png = rp.to_png(pptx, out, width=size[0])[0]
                 png = png.rename(out / f"variant{i}.png")
