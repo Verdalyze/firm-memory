@@ -639,25 +639,49 @@ def _bars(s, sl, top, bottom):
         raise ValueError("bar values do not fit their columns")
     k = (base - top - 1.6 * lh) / max(_num(b["value"]) for b in bars)
     line(s, "Bars axis", ax0, base, MX + CW, base, t["grey"], 0.75)
+    lns = [dict(ln, _i0=ln.get("from", 0), _i1=ln.get("to", len(bars) - 1), _y=base - _num(ln["value"]) * k)
+           for ln in sl.get("lines") or [] if _known(ln["value"])]
+    for ln in lns:
+        ln["_x0"], ln["_x1"] = ax0 + (ln["_i0"] + 0.05) * slot, ax0 + (ln["_i1"] + 0.95) * slot
+    half, clear = 2.25 * PT / 2, 0.02 * EMU_IN
+    boxes, cols = [], []                                    # value labels and columns: line labels keep off them
     for i, b in enumerate(bars):
         bh = _num(b["value"]) * k
         bx, bw = ax0 + (i + 0.175) * slot, 0.65 * slot
         shape(s, f"Column {i}", bx, base - bh, bw, bh, fill=colour[b.get("group", "")])
-        text(s, f"Column value {i}", bx - 0.1 * EMU_IN, base - bh - lh - 0.03 * EMU_IN, bw + 0.2 * EMU_IN, lh,
-             [f(b["value"])], pt, t["text"], bold=True, algn="ctr")
+        cols.append((bx, base - bh, bx + bw, base))
+        # a median line never strikes a value: the value goes under the line if the column leaves room, else over it
+        vy = base - bh - lh - 0.03 * EMU_IN
+        for ly in sorted((ln["_y"] for ln in lns if ln["_i0"] <= i <= ln["_i1"]), reverse=True):
+            if ly - half - clear < vy + lh and vy < ly + half + clear:
+                below = ly + half + clear
+                vy = below if below + lh <= base - bh - 0.01 * EMU_IN else ly - half - clear - lh
+        vw = text_w(f(b["value"]), pt, True) + 0.04 * EMU_IN
+        boxes.append((bx + bw / 2 - vw / 2, vy, bx + bw / 2 + vw / 2, vy + lh))
+        text(s, f"Column value {i}", bx - 0.1 * EMU_IN, vy, bw + 0.2 * EMU_IN, lh, [f(b["value"])], pt, t["text"],
+             bold=True, algn="ctr")
     emph_c = ((STYLE or {}).get("bars") or {}).get("emphasis_color") or _line_style(True)[0]
-    for ln in sl.get("lines") or []:
-        if not _known(ln["value"]):
-            continue
-        i0, i1 = ln.get("from", 0), ln.get("to", len(bars) - 1)
-        lx0, lx1, ly = ax0 + (i0 + 0.05) * slot, ax0 + (i1 + 0.95) * slot, base - _num(ln["value"]) * k
+    hit = lambda a, c: a[0] < c[2] and c[0] < a[2] and a[1] < c[3] and c[1] < a[3]
+    for ln in lns:
+        lx0, lx1, ly = ln["_x0"], ln["_x1"], ln["_y"]
         stroke, lab_c = ((emph_c, emph_c) if ln.get("emphasis") else
                          (t["accent_light"], colour[ln["group"]]) if ln.get("group") in colour else (t["grey"], t["grey_dark"]))
         line(s, f"Bars line: {ln['label']}", lx0, ly, lx1, ly, stroke, 2.25)
+    for ln in lns:  # each label beside its own line, sliding left from the line's end until it is clear of everything
+        lx0, lx1, ly = ln["_x0"], ln["_x1"], ln["_y"]
+        lab_c = emph_c if ln.get("emphasis") else colour.get(ln.get("group"), t["grey_dark"])
         lab = f"{ln['label']}: {f(ln['value'])}"
         lw = text_w(lab, pt, True) + 0.04 * EMU_IN
-        text(s, f"Bars line label: {ln['label']}", lx1 - lw, ly - lh - 0.02 * EMU_IN, lw, lh, [lab], pt, lab_c,
-             bold=True, algn="r")
+        others = [(o["_x0"], o["_y"] - half, o["_x1"], o["_y"] + half) for o in lns if o is not ln]
+        steps = max(int((lx1 - lx0 - lw) / (slot / 4)), 0) + 1
+        cands = [(lx1 - lw - j * slot / 4, y) for y in (ly - half - clear - lh, ly + half + clear,
+                                                       ly - half - 2 * clear - 2 * lh) for j in range(steps)]
+        ok = [c for c in cands if c[1] >= top and not any(hit((c[0], c[1], c[0] + lw, c[1] + lh), o)
+                                                          for o in boxes + cols + others)]
+        x, y = (ok or cands)[0]
+        boxes.append((x, y, x + lw, y + lh))
+        text(s, f"Bars line label: {ln['label']}", x, y, lw, lh, [lab], pt, lab_c, bold=True, algn="r",
+             fill=None if ok else t["white"])
     ly = top
     for g in groups:
         if g:
@@ -697,6 +721,7 @@ def _football_field(s, sl, top, bottom, horizontal_bands=False, strip=None, v2=F
     if badges:  # spec v2 row badges sit between the band and the label (Morgan Stanley A-C, 1-4)
         label_x, label_w = label_x + bd_d + 0.06 * EMU_IN, label_w - bd_d - 0.06 * EMU_IN
     callouts = []
+    knock = bool(v2 or STYLE)  # labels knock out the lines under them (white ground, drawn last), as banks do
 
     # reference-line labels at the top, in as many tiers as needed to avoid collisions
     lpt = 7.5
@@ -835,13 +860,15 @@ def _football_field(s, sl, top, bottom, horizontal_bands=False, strip=None, v2=F
                 aw = text_w(lab, spt) + 0.02 * EMU_IN
                 ax = min(max((ax0 + ax1) / 2 - aw / 2, x0 - pad), x1 + pad - aw)
                 text(s, f"Alt label: {r['label']}", ax, cy + bar_h / 2 + 0.02 * EMU_IN, aw, small, [lab], spt,
-                     mark_c if not ref else t["grey_dark"], algn="ctr")
+                     mark_c if not ref else t["grey_dark"], algn="ctr", fill=t["white"] if knock else None)
+                if knock:
+                    foreground.append(s.parts.pop())
             vpt, gap = 8, 0.04 * EMU_IN
             for v, xx, al in ((r["low"], bx0 - gap, "r"), (r["high"], bx1 + gap, "l")):
                 vw = text_w(f(v), vpt) + 0.02 * EMU_IN
                 text(s, f"Value: {r['label']} {v}", xx - vw if al == "r" else xx, cy - vpt * LINE * PT / 2, vw,
                      vpt * LINE * PT, [f(v)], vpt, txt_c, algn=al, anchor="ctr", fill=t["white"])  # white ground over dashed alt edges
-                if horizontal_bands:
+                if horizontal_bands or knock:
                     foreground.append(s.parts.pop())  # keep endpoint values above reference lines
             # markers: diamond on the bar, label above
             for m in [m for m in r.get("markers") or [] if _known(m["value"])]:
@@ -852,7 +879,10 @@ def _football_field(s, sl, top, bottom, horizontal_bands=False, strip=None, v2=F
                 lab = f"{m['label']}: {f(m['value'])}"
                 mw = text_w(lab, spt) + 0.02 * EMU_IN
                 text(s, f"Marker label: {r['label']} {m['label']}", X(m["value"]) - mw / 2,
-                     cy - bar_h / 2 - small - 0.02 * EMU_IN, mw, small, [lab], spt, t["grey_dark"], algn="ctr")
+                     cy - bar_h / 2 - small - 0.02 * EMU_IN, mw, small, [lab], spt, t["grey_dark"], algn="ctr",
+                     fill=t["white"] if knock else None)
+                if knock:
+                    foreground.append(s.parts.pop())
             y += pitch
 
     # reference lines on top of the bars
