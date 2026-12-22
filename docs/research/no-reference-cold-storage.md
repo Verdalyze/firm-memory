@@ -22,3 +22,9 @@ The owner found the first draft too sparse. We held the ten-page limit, canvas a
 Page 6 rose from 38% to 51% after adding a site comparison. Page 9 rose from 39% to 58% after adding a second occupancy path and a site allocation schedule. Filling Quay first contributes $348 per new position for 4,000 positions. Orchard contributes $324 per new position thereafter. Closing the $3.593m annual earnings gap takes roughly 10,793 positions compared with 15,459 under proportional filling. This assumes transferable demand, immediate occupancy, unchanged fees, 12 moves per new position and no added fixed costs. It does not establish that the demand exists.
 
 While checking the revision we found a loop variable overwrote the valuation factor on pages 5 and 8. Corrected both and checked that the two site contributions of $8.468m and $7.840m reconcile to $16.308m. Before treating higher coverage as desirable, test the original and revised pages for time to locate the price threshold, case and units. No preference data for the revision yet.
+
+## Visual choice after the compactness revision
+
+The owner flagged excessive table use. All nine content pages contained tables in the compact revision. The next pass kept two tables, the operating statement and the contract sensitivity matrix. Site-level minimum ticks now show where billing exceeds usage, the allocation comparison shows the warehouse mix and the bid curves mark each intersection with the return hurdle. Some exact intermediate figures are no longer displayed. The output still relies heavily on horizontal bars.
+
+This is an authored revision. No generator defaults changed. For the next test, ask readers for both the crossover price and an exact intermediate value. Compare accuracy and time on the same questions across versions. Count chart repetition as well as table repetition. Do not use a table quota or coverage score as a preference proxy.
