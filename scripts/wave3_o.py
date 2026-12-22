@@ -1,10 +1,12 @@
 """Wave 3, workstream O: what, if anything, predicts the owner's blind layout choices
 (protocol docs/research/protocols/O-human-predictors.md, results docs/research/2026-12-23-wave3-o-predictors.md).
 
-    env -u VIRTUAL_ENV PYTHONPATH=src:scripts uv run python scripts/wave3_o.py features   # per-variant features
-    env -u VIRTUAL_ENV PYTHONPATH=src:scripts uv run python scripts/wave3_o.py screen     # single-feature LOCO screen
-    env -u VIRTUAL_ENV PYTHONPATH=src:scripts uv run python scripts/wave3_o.py judge      # Opus prompt variants
-    env -u VIRTUAL_ENV PYTHONPATH=src:scripts uv run python scripts/wave3_o.py opus       # Opus agreement
+    # features must measure the renderer the PNGs were judged on (wave 2 J build, commit 14b6988), plus collide.py:
+    git archive 14b6988 src | tar -x -C OLD && cp src/firm_memory/collide.py OLD/src/firm_memory/
+    env -u VIRTUAL_ENV PYTHONPATH=OLD/src:.:scripts uv run python scripts/wave3_o.py features   # per-variant features
+    env -u VIRTUAL_ENV PYTHONPATH=.:src:scripts uv run python scripts/wave3_o.py screen     # single-feature LOCO screen
+    env -u VIRTUAL_ENV PYTHONPATH=.:src:scripts uv run python scripts/wave3_o.py judge      # Opus prompt variants
+    env -u VIRTUAL_ENV PYTHONPATH=.:src:scripts uv run python scripts/wave3_o.py opus       # Opus agreement
 
 Human labels and per-pair outputs stay in PRIVATE (outside the repository); only aggregates are printed.
 """
