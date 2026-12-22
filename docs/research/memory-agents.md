@@ -1,0 +1,21 @@
+# What should a firm remember?
+
+Evidence review, 22 December 2026. Proposed experiments only.
+
+Start with a narrow question. If a reviewer changes 8.5 to 8.5x in three valuation models, can we apply the suffix to a new multiple while leaving percentages and share prices alone? The [Excel diagnostic](protocols/Mask-excel.md) found that the local reader preserved each transition but the generated rule only said reviewers change number formats. A more capable search index cannot recover a distinction discarded before indexing.
+
+## What the evidence supports
+
+* **Replay is an analogy.** A [human EEG and fMRI study](https://pubmed.ncbi.nlm.nih.gov/39169063/) linked rapid sequence replay during mental simulation with hippocampal and medial prefrontal activity. Its post-learning rest result concerns item reactivation. Neither observation establishes an optimal replay schedule for software.
+* **Links between observations can aid retrieval.** [HippoRAG 2, ICML 2025](https://proceedings.mlr.press/v267/gutierrez25a.html) reports a 7% improvement over the authors' embedding baseline on associative tasks. The [December 2026 Nomi-Mem preprint](https://arxiv.org/abs/2612.06375) reports the strongest recall at five on three QA benchmarks using sparse and dense representations together. These motivate testing a link from an edit to its governing example. Neither evaluates style transfer or firm isolation.
+* **Abstraction can help or hurt.** In [Hu et al., 2026, preprint](https://arxiv.org/html/2604.27003v1), detailed trajectories could help within a task. Reusing an easy task's steps on a harder task hurt performance in both simulated environments in one transfer direction. A memorized procedure omitted a required cleaning step. The useful distinction for bankers is whether a rule retains the conditions under which it applies.
+* **Compare against a capable file reader.** [LongMemEval-V2, 2026, preprint](https://arxiv.org/abs/2605.12493) reports 72.5% average accuracy for AgentRunbook-C, 69.3% for an off-the-shelf coding agent and 48.5% for the strongest retrieval baseline. The narrower gap is 3.2 percentage points. These web-environment results combine storage and search behavior. They do not isolate a biological mechanism.
+
+## Proposed paired study
+
+1. **Separate extraction from retrieval.** Freeze a chronological split by whole matter and template lineage. Label applicable edits, exceptions and effective dates before running. Give each arm the same authorized history. Compare no history, local file search, current rules, and typed transitions with scope and a source pointer. Add linked retrieval only after measuring the typed version alone. Include typography, page furniture and process chronology alongside financial formats.
+2. **Stress updates and interference.** Introduce a newer firm rule, a one-deal exception and an unrelated template. Recheck unchanged tasks after each update. Rebuild one arm from all prior examples and compare with incremental updates with and without replay of prior exceptions. Hold relevant evidence fixed while adding 0, 10 and 100 irrelevant same-firm examples. Fix the model, available context and search-call budget. Record ingestion cost, query latency and tokens separately.
+3. **Locate failure.** Score source capture, correct evidence in the first five results, correct application given the gold evidence, and end-to-end output. Report previously correct cases broken and previously wrong cases fixed with separate denominators. Count inappropriate application to exceptions, stale rules and unsupported facts. For design, measure rendered heading size, weight, position and fill against the held-out page, then use blinded banker preferences. Report paired differences with intervals clustered by matter.
+4. **Check boundaries independently.** Use synthetic firms with conflicting rules and unique markers. Test permission revocation and source deletion against indexes, derived rules, caches and final outputs. Any unauthorized retrieval blocks promotion even if the final response omits it. Record only counts for these probes.
+
+Before a decision run, freeze the held-out set, primary endpoint, acceptable regression margin and stopping rule. The three demo workbooks share a template and serve only as development fixtures.
