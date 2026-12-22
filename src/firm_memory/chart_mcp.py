@@ -15,7 +15,7 @@ def _render(rows, units, title, out, timing):
     render_series(rows, units, title, out, timing=timing)
 
 
-def server(path, sheet, address, units, title, target, *, timing):
+def server(path, sheet, address, units, title, target, *, timing, review=None, as_of=None):
     if timing not in ("snapshot", "effective"):
         raise ValueError("Specify the meaning of each date")
     path, target = Path(path).absolute(), Path(target).absolute()
@@ -25,7 +25,13 @@ def server(path, sheet, address, units, title, target, *, timing):
     def read():
         return read_range(path, sheet, address)
 
-    snapshot = read()
+    if (review is None) != (as_of is None):
+        raise ValueError("Review and as-of date must be supplied together")
+    if review is None:
+        snapshot = read()
+    else:
+        from .chart_review import check_review
+        snapshot = check_review(review, path, sheet, address, units, timing, as_of)
     revision = secrets.token_hex(16)
 
     def status(args):
@@ -90,6 +96,8 @@ def main():
     parser.add_argument("--range", dest="address", required=True)
     parser.add_argument("--units", required=True, choices=("fraction", "usd_m", "number"))
     parser.add_argument("--timing", required=True, choices=("snapshot", "effective"))
+    parser.add_argument("--review", type=Path, help="Local selection receipt captured before this session")
+    parser.add_argument("--as-of", help="Analyst-confirmed source date for the receipt")
     mode = parser.add_mutually_exclusive_group(required=True)
     mode.add_argument("--title", help="Serve this heading over local MCP")
     mode.add_argument("--brief", type=Path, help="Export once from a reviewed JSON brief instead of starting MCP")
@@ -109,7 +117,7 @@ def main():
             print(result)
             return
     except Exception:
-        parser.error("Check the brief, units, date role, visible workbook range and unused output path.")
+        parser.error("Check the source, review date, selected range, brief and unused output path.")
     session.run(sys.stdin, sys.stdout)
 
 
