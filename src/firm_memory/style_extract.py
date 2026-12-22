@@ -245,7 +245,8 @@ def measure_page(path) -> dict:
 
     # title: the first tall line in the top 30%, between 16% and 75% of the width (as fidelity.heading)
     x0, x1 = int(0.16 * W), int(0.75 * W)
-    cand = [r for r in p.runs(0, int(0.3 * H), x0, x1, floor=0.02) if r[1] - r[0] > 0.018 * H and r[2] >= 0.1 * (x1 - x0)]
+    cand = [r for r in p.runs(0, int(0.3 * H), x0, x1, floor=0.02) if r[1] - r[0] > 0.018 * H and r[2] >= 0.1 * (x1 - x0)
+            and r[0] > 0.005 * H]  # ink from the page's top edge is a corner shape or band (Kroll), not a title
     title = sub = None
     end = int(0.12 * H)
     if cand:
