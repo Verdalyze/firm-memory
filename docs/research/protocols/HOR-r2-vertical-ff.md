@@ -98,3 +98,29 @@ A page that fails to draw in an arm scores its before values for that arm and fa
 3. Build F1–F3 with tests (TDD), golden test green, commit.
 4. Render before / A / O, run checks, build contact sheets, look at each, score, run the second rater, write up.
    Results are appended only.
+
+## Prior, as read (appended after opening the pool; before any form code or render)
+Pool: 69 pages (75 football-field-tagged pages minus the 6 of the four test filings). Sheets:
+`firm-memory-hor/r2-vertical-ff/prior/pool-{0..7}.jpg`, page list `prior/pool.json` (index = `#n` on the sheets).
+Dropped as having no range chart (tables, a bar chart of analyst ratings): #5, #11, #18, #19, #21, #40, #59, #68.
+Classified: 61.
+
+| attribute | classes (pool indices) | majority |
+|---|---|---|
+| orientation | vertical floating columns 6 (#26, #27, #28, #29, #31 Evercore; #49 BofA); horizontal 55 | **horizontal** (90%) |
+| reference-line label | above the plot 43; below the plot 8 (#0, #1, #2, #31, #33, #35, #48, #67); at the line's end 1 (#49); no reference line 9 (#24, #25, #60–#66) | **above the plot** (70%; 83% of pages that have a line) |
+
+Citi p12 (level 1 for CITI-FF), re-read: horizontal range bars; the reference-line labels sit **above the plot** in dashed
+tags (light blue / red), above the column header; values regular, `$` with no space.
+
+Resulting arm A choices (fixed now):
+- **JPM-FF:** orientation from the prior = horizontal, so F1 is **not** applied in arm A. Label position from the prior
+  = above the plot (F3).
+- **GS-FF, MS-FF:** label position from the prior = above the plot (F3). MS-FF's renderer already draws its labels
+  above (the plain football field); GS-FF's `columns` football field draws them below, so F3 moves them.
+- **CITI-FF:** label position from p12 = above the plot (F3), as dashed tags.
+- **CITI-PREM, GS-PREC:** level 1 (r1 column grammar), F2 not applied.
+
+So arm A cannot reach bar 2 (JPM-FF >= 4) unless F3 alone and the existing drawing carry it there; this was known
+from the classification above, before any render. The vertical evidence that exists (5 Evercore pages in one
+filing, 1 BofA page) is a minority even pooled. The oracle arm still tests F1.
