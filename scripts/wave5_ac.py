@@ -352,8 +352,46 @@ def heldout_profiles(out=OUT, seed=20261223, n=3):
         (d / f"random-{i + 1}.json").write_text(json.dumps(base, indent=1))
 
 
+def measure(out=OUT, held=False, label="current"):
+    tag = "heldout" if held else "dev"
+    abl = json.loads((out / tag / "ablation.json").read_text())
+    res, tot = {}, {"exact": 0, "tol": 0, "miss": 0, "absent": 0}
+    for name, a in abl.items():
+        d = out / tag / name
+        prof = json.loads((d / "profile.json").read_text())
+        rec = se.extract_pptx(d / "extract.pptx")
+        (d / f"recovered-{label}.json").write_text(json.dumps(rec, indent=1))
+        cmp_ = compare(prof, rec, a["exercised"])
+        res[name] = {k: list(v) for k, v in cmp_.items()}
+        c = {v: sum(1 for x in cmp_.values() if x[2] == v) for v in tot}
+        for k in tot:
+            tot[k] += c[k]
+        n = sum(c.values())
+        print(f"{name:22s} {(c['exact'] + c['tol']) / n:.3f}  {c}", flush=True)
+    n = sum(tot.values())
+    print(f"{'POOLED':22s} {(tot['exact'] + tot['tol']) / n:.3f}  {tot}")
+    (out / tag / f"measure-{label}.json").write_text(json.dumps({"pooled": tot, "fields": res}, indent=1))
+
+
+def misses(out=OUT, held=False, label="current"):
+    """Failures by field path across profiles."""
+    tag = "heldout" if held else "dev"
+    res = json.loads((out / tag / f"measure-{label}.json").read_text())["fields"]
+    by = {}
+    for name, f in res.items():
+        for path, (want, got, v) in f.items():
+            if v in ("miss", "absent"):
+                key = ".".join("N" if k.isdigit() else k for k in path.split("."))
+                by.setdefault(key, []).append((name, want, got, v))
+    for k in sorted(by, key=lambda k: -len(by[k])):
+        print(len(by[k]), k, by[k][:2])
+
+
 if __name__ == "__main__":
     cmd = sys.argv[1]
     out = Path(sys.argv[sys.argv.index("--out") + 1]) if "--out" in sys.argv else OUT
     held = "--held" in sys.argv
-    {"decks": lambda: decks(out, held), "ablate": lambda: ablate(out, held)}[cmd]()
+    label = sys.argv[sys.argv.index("--label") + 1] if "--label" in sys.argv else "current"
+    {"decks": lambda: decks(out, held), "ablate": lambda: ablate(out, held),
+     "measure": lambda: measure(out, held, label), "misses": lambda: misses(out, held, label),
+     "genheld": lambda: heldout_profiles(out)}[cmd]()
