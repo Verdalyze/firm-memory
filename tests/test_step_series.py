@@ -63,3 +63,15 @@ def test_scientific_excel_numbers_are_scaled_once(tmp_path):
 def test_bad_headers(tmp_path, header):
     with pytest.raises(ValueError):
         render_series([header, *ROWS[1:]], "number", "Forecast", tmp_path / "out.pptx")
+
+
+def test_fraction_table_samples_dates_and_computes_net_basis_points(tmp_path):
+    rows = [["Date", "A", "B"], ["2025-01-01", "0.75", "0.68"],
+            ["2025-01-02", "0.60", "0.61"], ["2025-04-01", "0.5600000000000001", "0.7"],
+            ["2025-07-01", "0.71", "0.70125"]]
+    root = chart(tmp_path, rows, "fraction")
+    table = [[c.find(".//{*}t").text for c in row.findall("{*}tc")] for row in root.findall(".//{*}tr")]
+    assert table == [["Series", "2025-01-01", "2025-04-01", "2025-07-01", "Net (bp)"],
+                     ["A", "75%", "56%", "71%", "-400"], ["B", "68%", "70%", "70.125%", "+212.5"]]
+    assert len(root.find(".//{*}path").findall(".//{*}pt")) == 7
+    assert not chart(tmp_path, rows, "number").findall(".//{*}tbl")

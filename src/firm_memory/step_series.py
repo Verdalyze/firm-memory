@@ -54,6 +54,38 @@ def render_series(rows, units, title, out):
         rp.write_package([rp.slide_xml(slide)], {}, rp.H, out)
 
 
+def _fraction_table(s, margin, names, dates, values, xs, shown):
+    # Center each date and its values at the corresponding calendar coordinate.
+    centers = [xs[i] for i in shown]
+    edges = [margin, centers[0] - 0.55 * IN]
+    edges += [(a + b) / 2 for a, b in zip(centers, centers[1:])]
+    edges += [centers[-1] + 0.55 * IN, rp.W - margin]
+    widths = [b - a for a, b in zip(edges, edges[1:])]
+    data = [["Series", *(dates[i].isoformat() for i in shown), "Net (bp)"]]
+    for name, series in zip(names, values):
+        change = (series[-1] - series[0]) * 10000
+        net = ("+" if change > 0 else "") + _format(change, "number")
+        data.append([name, *(_format(series[i], "fraction") for i in shown), net])
+
+    rows = []
+    for r, row in enumerate(data):
+        cells = []
+        for j, text in enumerate(row):
+            offset = 0
+            if 0 < j < len(row) - 1:
+                offset = 2 * centers[j - 1] - edges[j] - edges[j + 1]
+            bold = r == 0 or j in (0, len(row) - 1)
+            color = COLORS[r - 1] if r and not j else "222D3D"
+            if rp.text_w(text, 9, bold) > widths[j] - abs(offset) - 2 * rp.CELL_MX:
+                raise ValueError("fraction table label too wide")
+            para = rp._p([rp._run(text, 9, color, bold)], "ctr" if j else "l", 9,
+                         marL=max(offset, 0), marR=max(-offset, 0))
+            cells.append({"paras": [para], "fill": "EAF0FC" if not r else "FFFFFF",
+                          "bottom": ("5676AD", 0.7) if not r else ("D6DCE7", 0.5)})
+        rows.append({"h": 0.32 * IN, "cells": cells})
+    rp.table(s, "Displayed observations", margin, 5.62 * IN, widths, rows)
+
+
 def _draw(rows, names, dates, values, units, title):
     s = rp._Slide()
     margin = 0.65 * IN
@@ -64,6 +96,10 @@ def _draw(rows, names, dates, values, units, title):
     if units == "usd_m":
         rp.text(s, "Units", margin, 1.04 * IN, width, 0.24 * IN, ["$ in millions"], 11, "414141")
 
+    fraction = units == "fraction"
+    if fraction:
+        # Drop binary storage noise beyond Excel's 15 significant digits.
+        values = [[Decimal(f"{v:.15g}") for v in series] for series in values]
     lo, hi = min(map(min, values)), max(map(max, values))
     span = hi - lo or max(abs(hi) / 10, Decimal(1))
     step = Decimal(f"{_nice(float(span)):.6g}")
@@ -74,7 +110,7 @@ def _draw(rows, names, dates, values, units, title):
     if low >= high:
         raise ValueError("series exceeds axis precision")
     ticks = [low + i * step for i in range(int((high - low) / step) + 1)]
-    top, bottom = 1.6 * IN, 6.30 * IN
+    top, bottom = 1.5 * IN, (5.15 if fraction else 6.30) * IN
 
     def y(v):
         return top + float((high - v) / (high - low)) * (bottom - top)
@@ -83,28 +119,36 @@ def _draw(rows, names, dates, values, units, title):
     for row, j in ((rows[1], 0), (rows[-1], -1)):
         labels.append([name + "  " + (row[i + 1] if units == "number" else _format(values[i][j], units))
                        for i, name in enumerate(names)])
-    label_w = max(rp.text_w(t, 12, True) for side in labels for t in side) + 0.04 * IN
+    label_pt = 10.5 if fraction else 12
+    label_w = max(rp.text_w(t, label_pt, True) for side in labels for t in side) + 0.04 * IN
     tick_w = max(rp.text_w(_format(t, units), 10) for t in ticks) + 0.08 * IN
     left = margin + tick_w + label_w + 0.55 * IN
     right = rp.W - margin - label_w - 0.35 * IN
+    if fraction:
+        right = min(right, rp.W - margin - 1.55 * IN)
     if right - left < 4 * IN:
         raise ValueError("endpoint labels leave too little plot width")
     for tick in ticks:
         rp.text(s, "Tick", margin, y(tick) - 0.1 * IN, tick_w, 0.2 * IN, [_format(tick, units)], 10, "555555", algn="r")
         rp.line(s, "Grid", left, y(tick), right, y(tick), "D6DCE7", 0.5)
     xs = [left + (d - dates[0]).days / (dates[-1] - dates[0]).days * (right - left) for d in dates]
-    previous = None
+    shown = []
     for i, x in enumerate(xs):
-        if i and i != len(xs) - 1 and min(x - previous, right - x) < 1.1 * IN:
+        if i and i != len(xs) - 1 and min(x - xs[shown[-1]], right - x) < 1.1 * IN:
             continue
-        rp.text(s, "Date", x - 0.55 * IN, bottom + 0.23 * IN, 1.1 * IN, 0.24 * IN, [dates[i].isoformat()], 10, algn="ctr")
-        previous = x
+        shown.append(i)
+    if fraction:
+        _fraction_table(s, margin, names, dates, values, xs, shown)
+    else:
+        for i in shown:
+            x = xs[i]
+            rp.text(s, "Date", x - 0.55 * IN, bottom + 0.23 * IN, 1.1 * IN, 0.24 * IN, [dates[i].isoformat()], 10, algn="ctr")
 
     for name, series, color in zip(names, values, COLORS):
         pts = [(left, y(series[0]))]
         for x, v in zip(xs[1:], series[1:]):
             pts.extend([(x, pts[-1][1]), (x, y(v))])
-        _path(s, "Series: " + name, pts, color, 2)
+        _path(s, "Series: " + name, pts, color, 1.65 if fraction else 2)
     for side, (x, j, direction) in enumerate(((left, 0, -1), (right, -1, 1))):
         # Ordered leaders keep endpoint identities visible even on tied observations.
         previous = top - 0.45 * IN
@@ -119,5 +163,5 @@ def _draw(rows, names, dates, values, units, title):
                      fill="FFFFFF", line=rp._ln(COLORS[i], 1.2), prst="diamond")
             tx = x + direction * 0.35 * IN - (label_w if not side else 0)
             rp.text(s, "Endpoint: " + names[i], tx, center - 0.12 * IN, label_w, 0.24 * IN,
-                    [labels[side][i]], 12, COLORS[i], True, algn="l" if side else "r")
+                    [labels[side][i]], label_pt, COLORS[i], True, algn="l" if side else "r")
     return s
