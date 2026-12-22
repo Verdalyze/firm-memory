@@ -105,3 +105,16 @@ def test_prepare_erases_and_crops(tmp_path):
     assert o.getpixel((170, 68)) == (255, 255, 255)  # logo gone
     assert o.getpixel((50, 30)) == (0, 0, 0)  # content kept
     assert o.getpixel((5, 0)) == (255, 255, 255)  # title band cropped away
+
+
+def test_bars_apply_the_four_registered_rules():
+    ch, idn = ["a", "b"], ["c"]
+    main = {"a-before": 4, "a-after": 2, "b-before": 3, "b-after": 3, "c-before": 2, "c-after": 2.5,
+            "a-real": 1, "c-real": 2}
+    retest = {"a-after": 2, "b-after": 4, "c-after": 2}
+    r = hp.bars(main, retest, changed=ch, identical=idn, need_changed=1)
+    assert r["1 changed improved"] == [1, 2] and r["1 pass"]
+    assert r["2 identical median |d|"] == 0.5 and r["2 pass"]
+    assert r["3 mean real"] == 1.5 and r["3 mean after"] == 2.25 and r["3 real in after range"] == 1
+    assert not r["3 pass"]  # needs 3 real pages in range
+    assert "4 spearman" in r and not r["all pass"]

@@ -742,12 +742,45 @@ def r2_items(which):
     return [(f"{k}-after", d / f"{k}-after.jpg") for k in keys]  # retest
 
 
-if __name__ == "__main__" and len(sys.argv) > 1 and sys.argv[1] in ("tells", "r2stage", "r2panel"):
+def bars(main, retest, changed=CHANGED, identical=IDENTICAL, need_changed=7):
+    """The four registered bars on {image id: score} dicts (primary score; lower = fewer tells)."""
+    d = {k: main[f"{k}-after"] - main[f"{k}-before"] for k in list(changed) + list(identical)}
+    keys = [k for k in list(changed) + list(identical) if f"{k}-real" in main]
+    after, real = [main[f"{k}-after"] for k in keys], [main[f"{k}-real"] for k in keys]
+    r = {"1 changed improved": [sum(d[k] < 0 for k in changed), len(changed)],
+         "2 identical median |d|": median([abs(d[k]) for k in identical]),
+         "3 mean real": sum(real) / len(real), "3 mean after": sum(after) / len(after),
+         "3 real in after range": sum(min(after) <= v <= max(after) for v in real), "3 n": len(keys)}
+    allk = list(changed) + list(identical)
+    r["4 spearman"] = spearman([main[f"{k}-after"] for k in allk], [retest[f"{k}-after"] for k in allk])
+    r["1 pass"] = r["1 changed improved"][0] >= need_changed
+    r["2 pass"] = r["2 identical median |d|"] <= 0.5
+    r["3 pass"] = r["3 mean real"] < r["3 mean after"] and r["3 real in after range"] >= 3
+    r["4 pass"] = r["4 spearman"] >= 0.6
+    r["all pass"] = all(r[f"{i} pass"] for i in range(1, 5))
+    r["deltas"] = d
+    return r
+
+
+def r2_score():
+    out = {}
+    for name, field, sign in (("primary", "tells", 1), ("bank_made (flipped: 100 - x)", "bank_made", -1)):
+        m = json.loads((OUT2 / "scores-main.json").read_text())
+        t = json.loads((OUT2 / "scores-retest.json").read_text())
+        f = (lambda v: v[field]) if sign == 1 else (lambda v: 100 - v[field])
+        out[name] = bars({k: f(v) for k, v in m.items()}, {k: f(v) for k, v in t.items()})
+    (OUT2 / "score.json").write_text(json.dumps(out, indent=1))
+    print(json.dumps(out, indent=1))
+
+
+if __name__ == "__main__" and len(sys.argv) > 1 and sys.argv[1] in ("tells", "r2stage", "r2panel", "r2score"):
     cmd = sys.argv[1]
     if cmd == "tells":  # tells MANIFEST OUT_DIR [JUDGES]
         tells_manifest(sys.argv[2], sys.argv[3], judges=int(sys.argv[4]) if len(sys.argv) > 4 else 3)
     elif cmd == "r2stage":
         r2_stage()
+    elif cmd == "r2score":
+        r2_score()
     else:  # r2panel main|retest
         res = score_images(r2_items(sys.argv[2]), OUT2, run=sys.argv[2])
         (OUT2 / f"scores-{sys.argv[2]}.json").write_text(json.dumps(res, indent=1))
