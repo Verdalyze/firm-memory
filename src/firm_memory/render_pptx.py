@@ -409,13 +409,15 @@ def _use_style(st, h):
     face = _faces(st.get("font", "Arial"))
     pt = lambda frac: round(frac * h / PT * 2) / 2           # profile sizes are fractions of page height (em)
     mx = round(st.get("margin", 0.057) * W)
-    body = pt(st["body"]["size"])
+    body, note = pt(st["body"]["size"]), pt(st["notes"]["size"])
+    shrink = st.get("fit") or {}  # opt-in: how far type may shrink before "does not fit" (shares of the house size)
     globals().update(
         STYLE=st, THEME={**THEME, **face.pop("theme"), **st.get("palette", {})}, MX=mx, CW=W - 2 * mx, **face,
         TITLE_PT=pt(st["title"]["size"]), TITLE_FLOOR=pt(st["title"]["size"]) - 4,
         SUB_PT=pt(st.get("subtitle", st["title"])["size"]), SUB_FLOOR=pt(st.get("subtitle", st["title"])["size"]) - 2,
-        BODY_PT=body, BODY_FLOOR=max(body - 2, 6), NOTE_PT=pt(st["notes"]["size"]),
-        NOTE_FLOOR=max(pt(st["notes"]["size"]) - 1.5, 5),
+        BODY_PT=body, NOTE_PT=note,
+        BODY_FLOOR=min(body, max(round(body * shrink["body"] * 2) / 2, 5)) if "body" in shrink else max(body - 2, 6),
+        NOTE_FLOOR=min(note, max(round(note * shrink["notes"] * 2) / 2, 5)) if "notes" in shrink else max(note - 1.5, 5),
         CELL_MY=round(max((st["body"]["row_pitch"] - LINE) * body * PT / 2, 0.003 * EMU_IN)))
     return saved
 
@@ -522,6 +524,8 @@ def _styled_notes(s, sl):
     notes.bottom; returns the content bottom."""
     nt = STYLE["notes"]
     floor = STYLE.get("content_bottom", nt["bottom"]) * s.h
+    if (STYLE.get("fit") or {}).get("frame") == "notes":  # opt-in: the body runs down to this page's own notes
+        floor = nt["bottom"] * s.h
     src, notes = _source_notes(sl)
     paras = (["Source: " + src] if src else []) + notes
     if not paras:
@@ -1128,7 +1132,7 @@ def _table_layout(cols, rows, w, h, my=None):
         if None in heads or any(None in r for r in body):
             continue  # a word wider than its column (bold highlight cells are measured regular in _natural)
         lines = [max(len(c) for c in r) for r in body]
-        if max(len(hh) for hh in heads) > 2 or (lines and max(lines) > 3):
+        if max(len(hh) for hh in heads) > ((STYLE or {}).get("fit") or {}).get("header_lines", 2) or (lines and max(lines) > 3):
             continue
         head_h = max(len(hh) for hh in heads) * lh + 2 * CELL_MY + 0.04 * EMU_IN
         pad = 2 * CELL_MY + 0.03 * EMU_IN if my is None else 2 * my + 0.01 * EMU_IN
@@ -1208,7 +1212,7 @@ def _table_panel(s, p, x, y, w, h, v2=False):
         trs.append({"h": rh, **({"my": my} if my is not None else {}), "cells": [
             {"paras": [_p([_run(ln, pt, color, sub or hil, ital)], al(align[j]) if not (j and _is_num(c))
                           else "r", pt, IND if ital and not j else 0, mr(j, c)) for ln in cells[j]],
-             "fill": (tb["key_fill"] if "key_fill" in tb else t["tint"]) if hil else None,
+             "fill": (tb["key_fill"] if "key_fill" in tb else t["tint"]) if hil else tb.get("subtotal_fill") if sub else None,
              "top": (dark if sub and not (i and rows[i - 1].get("style") == "subtotal")
                      else hil_rule if hil else None),
              "bottom": last_rule if last else hil_rule if hil and hil_rule and hil_rule[0] else row_rule}
@@ -1394,6 +1398,25 @@ def _need(p, pt=BODY_PT):
 
 
 def _panel_rows(s, panels, top, bottom):
+    """Spec v2 panel rows (_panel_rows_at). With a profile `fit` (opt-in) the page is laid out at the largest single
+    body size at which every row fits, tried from the house size down: a low floor must not let one row claim its
+    height at the smallest type and squeeze the others."""
+    if not (STYLE or {}).get("fit") or BODY_PT == BODY_FLOOR:
+        return _panel_rows_at(s, panels, top, bottom)
+    err = None
+    for pt in [BODY_PT - k * 0.5 for k in range(int((BODY_PT - BODY_FLOOR) * 2) + 1)]:
+        t = s.trial()
+        try:
+            with _type_cap(pt, exact=True):
+                _panel_rows_at(t, panels, top, bottom)
+        except ValueError as e:
+            err = e
+            continue
+        return s.absorb(t)
+    raise err
+
+
+def _panel_rows_at(s, panels, top, bottom):
     """Spec v2: panels with the same `row` sit side by side (widths by content); rows stack top-down. Each row gets
     the least height it can be drawn in (found on a scratch slide), plus a share of what is left in proportion to
     that minimum."""

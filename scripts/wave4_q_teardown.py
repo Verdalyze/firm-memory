@@ -154,6 +154,241 @@ def unverified(key):
     return total, seen
 
 
+# --- renders --------------------------------------------------------------------------------------------------
+def profile_of(key):
+    """The bundled hand profile, or the auto profile of up to 5 other pages of the filing (as house.variants)."""
+    slug = PAGES[key][1]
+    if slug:
+        return rp.load_style(slug)
+    cache = OUT / key / "profile.json"
+    if cache.exists():
+        return json.loads(cache.read_text())
+    refs, _ = g.references(task_of(key))
+    prof = se.renderable(se.extract(refs, slug="auto"), base="neutral")
+    accent = prof["palette"].get("accent")
+    if not prof.get("panel_title") and accent and se._lum(se._rgb(accent)) >= 170:
+        prof["panel_title"] = {"size": prof["body"]["size"], "color": prof["palette"].get("text", "101010")}
+    cache.write_text(json.dumps(prof, indent=1))
+    return prof
+
+
+SUBTOTAL_FILL = {"JPM": "D3EADB", "CV": None}  # houses whose averages sit on a tinted band (by eye, these filings)
+
+
+def fixes(key):
+    """The page's profile with every wave 4 Q fix switched on (house.teardown). Fonts are never touched, so before
+    and after draw in the same face."""
+    prof = profile_of(key)
+    bank = key.split("-")[0]
+    tint = SUBTOTAL_FILL.get(bank) or ((prof.get("table") or {}).get("key_fill") if bank in SUBTOTAL_FILL else None)
+    return house.teardown(prof, auto=not PAGES[key][1], subtotal_fill=tint)
+
+
+def render(key, mode):
+    out = OUT / key
+    spec = json.loads((out / "spec.json").read_text())
+    spec = {"spec": 2, "deck": dict(spec.get("deck") or {}, firm=house.FIRM), "slides": spec["slides"], "receipts": []}
+    size = house.size_of(out / "real.jpg")
+    base = profile_of(key) if mode == "before" else fixes(key)
+    lay = spec["slides"][0].get("layout")
+    opts = [{}, {"horizontal_bands": True}] if lay == "football_field" else [{}, {"column_fallback": True}] if lay == "tables" else [{}]
+    log = {"errors": []}
+    for scale in (1.0, 0.9, 0.8, 0.7, 0.6, 0.5):
+        prof = copy.deepcopy(base)
+        prof["body"]["size"] = base["body"]["size"] * scale
+        for o in opts:
+            try:
+                rp.render(spec, out / f"{mode}.pptx", size, style=prof, **o)
+            except (ValueError, KeyError, TypeError, IndexError, ZeroDivisionError, AttributeError) as e:
+                log["errors"].append(f"{scale} {o}: {type(e).__name__}: {str(e)[:300]}")
+                continue
+            png = rp.to_png(out / f"{mode}.pptx", out, width=size[0])[0]
+            png.rename(out / f"{mode}.png")
+            log.update(scale=scale, opts=o, body_pt=round(prof["body"]["size"] * rp.W * size[1] / size[0] / rp.PT, 1))
+            (out / f"{mode}.json").write_text(json.dumps(log, indent=1))
+            print(key, mode, "scale", scale, o, "pt", log["body_pt"], "first error:", (log["errors"] or [""])[0][:160], flush=True)
+            return
+    (out / f"{mode}.json").write_text(json.dumps(log, indent=1))
+    print(key, mode, "NO RENDER", log["errors"][0][:200], flush=True)
+
+
+# --- structured diff ------------------------------------------------------------------------------------------
+def _runs_len(mask):
+    return [len(r) for r in mask.split(b"\x00") if r]
+
+
+def measures(path):
+    """One page image as the teardown's measures (fractions of page width / height)."""
+    path = Path(path)
+    cache = path.with_name(path.name + ".measures.json")
+    if cache.exists() and cache.stat().st_mtime > path.stat().st_mtime:
+        return json.loads(cache.read_text())
+    p = se.Page(path)
+    W, H = p.w, p.h
+    m, f = se.measure_page(p), fd.features(path)
+    dark = [sum(1 for v in row if v < 128) for row in p.L]
+    y0, y1 = int(0.18 * H), int(0.90 * H)
+    bh = (y1 - y0) // 8
+    bands = [sum(dark[y0 + i * bh: y0 + (i + 1) * bh]) / (W * bh) for i in range(8)]
+    col = [0] * W
+    for row in p.ink:
+        for x, v in enumerate(row):
+            col[x] += v
+    tot = sum(col) or 1
+    cols32 = [sum(col[i * W // 32:(i + 1) * W // 32]) / tot for i in range(32)]
+    tint = solid = 0
+    long_rows = []
+    lim = max(3, round(0.006 * H))
+    for y in range(H):
+        tm = bytes(map(lambda i, l, s: (not i) and (l < 240 or s >= 20), p.ink[y], p.L[y], p.S[y]))
+        tint += sum(n for n in _runs_len(tm) if n >= 0.02 * W)
+        runs = _runs_len(bytes(p.ink[y]))
+        long_rows.append((max(runs, default=0), sum(n for n in runs if n >= 0.10 * W)))
+    rules, y = [], 0
+    while y < H:  # vertical runs of rows holding a long ink run: thin = rule, thick = solid fill
+        if long_rows[y][1]:
+            e = y
+            while e < H and long_rows[e][1]:
+                e += 1
+            if e - y <= lim:
+                if max(r[0] for r in long_rows[y:e]) >= 0.25 * W:
+                    rules.append((e - y) / H)
+            else:
+                solid += sum(r[1] for r in long_rows[y:e])
+            y = e
+        else:
+            y += 1
+    body, title = m.get("body") or {}, m.get("title") or {}
+    out = {"dark": f["dark"], "gap": f["gap"], "lines": f["bands"], "lower": f["lower"], "rows16": f["rows"],
+           "right_align": f["right_align"], "bands8": bands, "cols32": cols32, "tint": tint / (W * H),
+           "solid": solid / (W * H), "rules": len(rules), "rule_h": median(rules) if rules else None,
+           "body_cap": body.get("cap"), "pitch": body.get("pitch"), "title_cap": title.get("cap"),
+           "features": f}
+    cache.write_text(json.dumps(out))
+    return out
+
+
+def _ratio(a, b):
+    return a / b if a and b else None
+
+
+def _sev(ratio, up, down):
+    import math
+    if not ratio:
+        return 0.0
+    return math.log(ratio) / math.log(up) if ratio >= 1 else math.log(ratio) / math.log(down)
+
+
+def residuals(r, o):
+    """Residuals of our render `o` against the real page `r`, and each defect type's severity (>= 1 is a defect;
+    thresholds as registered in docs/research/protocols/Q-teardown.md)."""
+    l1 = lambda a, b: sum(abs(x - y) for x, y in zip(a, b)) / 2
+    res = {"density": _ratio(o["dark"], r["dark"]),
+           "band_low": sum(1 for a, b in zip(o["bands8"], r["bands8"]) if b >= 0.005 and a < 0.5 * b),
+           "band_ratio": [round(a / b, 2) if b >= 0.005 else None for a, b in zip(o["bands8"], r["bands8"])],
+           "gap": o["gap"] - r["gap"], "gap_ours": o["gap"], "gap_real": r["gap"],
+           "body": _ratio(o["body_cap"], r["body_cap"]), "title": _ratio(o["title_cap"], r["title_cap"]),
+           "pitch": _ratio(o["pitch"], r["pitch"]), "lines": _ratio(o["lines"], r["lines"]),
+           "columns": l1(o["cols32"], r["cols32"]), "align": o["right_align"] - r["right_align"],
+           "rule_count": o["rules"] - r["rules"], "rule_h": _ratio(o["rule_h"], r["rule_h"]),
+           "tint": o["tint"] - r["tint"], "solid": o["solid"] - r["solid"],
+           "rows": l1(o["rows16"], r["rows16"]), "lower": o["lower"] - r["lower"],
+           "layout_distance": fd.layout_distance(o["features"], r["features"])}
+    sev = {"density": _sev(res["density"], 1.33, 0.75), "band-density": res["band_low"] / 2,
+           "empty-band": res["gap"] / 0.05, "body-type": _sev(res["body"], 1.18, 0.85),
+           "title-type": _sev(res["title"], 1.18, 0.85), "row-pitch": _sev(res["pitch"], 1.25, 0.80),
+           "lines": _sev(res["lines"], 1.25, 0.75), "columns": res["columns"] / 0.20, "number-align": -res["align"] / 0.15,
+           "rules": max(abs(res["rule_count"]) / 4, abs(_sev(res["rule_h"], 2, 0.5))),
+           "fill": max(abs(res["tint"]), abs(res["solid"])) / 0.04,
+           "vertical": max(res["rows"] / 0.25, abs(res["lower"]) / 0.15)}
+    res["severity"] = {k: round(min(abs(v), 3), 2) for k, v in sev.items()}
+    res["defects"] = sorted(k for k, v in sev.items() if abs(v) >= 1 and (k not in ("empty-band", "number-align") or v >= 1))
+    return res
+
+
+def style_pct(key, png):
+    t = task_of(key)
+    _, score_refs = g.references(t)
+    floor, scale = g.floor_and_scale(t["bank"])
+    cache = OUT / key / "refs.features.json"
+    ref_f = json.loads(cache.read_text()) if cache.exists() else [fd.features(r) for r in score_refs]
+    cache.write_text(json.dumps(ref_f))
+    fc = house.span(ref_f, floor, scale)
+    pct = lambda img: round(fd.progress(fd.set_distance(measures(img)["features"], ref_f, scale), fc["ceiling"], fc["floor"]), 1)
+    return pct(png), pct(OUT / key / "real.jpg")
+
+
+def diff(mode, keys=None):
+    rows = {}
+    for key in keys or PAGES:
+        out = OUT / key
+        if not (out / f"{mode}.png").exists():
+            rows[key] = {"defects": ["no-render"], "severity": {"no-render": 3}}
+            continue
+        res = residuals(measures(out / "real.jpg"), measures(out / f"{mode}.png"))
+        log = json.loads((out / f"{mode}.json").read_text())
+        res["scale"], res["first_error"] = log["scale"], (log["errors"] or [None])[0]
+        if log["scale"] < 1:
+            res["defects"].append("no-render")
+            res["severity"]["no-render"] = 3
+        res["style_pct"], res["real_style_pct"] = style_pct(key, out / f"{mode}.png")
+        rows[key] = res
+        print(key, "measured", flush=True)
+    (OUT / f"diff-{mode}.json").write_text(json.dumps(rows, indent=1))
+    report(mode)
+
+
+TYPES = ["density", "band-density", "empty-band", "body-type", "title-type", "row-pitch", "lines", "columns",
+         "number-align", "rules", "fill", "vertical"]
+
+
+def report(mode):
+    rows = json.loads((OUT / f"diff-{mode}.json").read_text())
+    f = lambda v, n=2: "  -  " if v is None else f"{v:5.{n}f}"
+    print(f"{'key':10} dens  gap   body  title pitch lines cols  align rule# ruleh tint  solid rows  lower layd  style real  defects")
+    for k, r in rows.items():
+        if "density" not in r:
+            print(f"{k:10} no render")
+            continue
+        print(f"{k:10}", f(r["density"]), f(r["gap"]), f(r["body"]), f(r["title"]), f(r["pitch"]), f(r["lines"]),
+              f(r["columns"]), f(r["align"]), f"{r['rule_count']:5d}", f(r["rule_h"]), f(r["tint"]), f(r["solid"]),
+              f(r["rows"]), f(r["lower"]), f(r["layout_distance"]), f(r["style_pct"], 0), f(r["real_style_pct"], 0),
+              f"x{r['scale']}", " ".join(r["defects"]))
+    for name, keys in (("all", list(rows)), ("dev", DEV), ("test", TEST)):
+        sub = [rows[k] for k in keys if k in rows]
+        ok = [r for r in sub if "density" in r]
+        count = {t: sum(t in r["defects"] for r in sub) for t in TYPES + ["no-render"]}
+        cost = {t: round(sum(r["severity"].get(t, 0) for r in sub if t in r["defects"]), 1) for t in count}
+        print(f"\n{name}: {len(sub)} pages, defects (12 types) {sum(count[t] for t in TYPES)}, no-render {count['no-render']}")
+        print("  type pages/cost: ", "  ".join(f"{t} {count[t]}/{cost[t]}" for t in sorted(count, key=lambda t: -cost[t])))
+        if ok:
+            med = lambda k: round(median(r[k] for r in ok if r.get(k) is not None), 3)
+            print("  medians:", {k: med(k) for k in ("density", "gap", "body", "pitch", "lines", "layout_distance", "style_pct", "real_style_pct")})
+
+
+# --- contact sheets -------------------------------------------------------------------------------------------
+def sheet(key, width=760):
+    """real | before | after side by side (stdlib BMP, then sips to PNG)."""
+    out = OUT / key
+    blank = (width, 8, [b"\xff" * (width * 3)] * 8, 3)  # a render that raised leaves its column empty
+    imgs = [fd._load(p, width) if p.exists() else blank for p in (out / "real.jpg", out / "before.png", out / "after.png")]
+    Hh = max(i[1] for i in imgs)
+    pad, lines = b"\xff" * 3 * 12, []
+    for y in range(Hh):
+        line = b""
+        for w, h, rows, n in imgs:
+            row = rows[y] if y < h else b"\xff" * (w * n)
+            line += (row if n == 3 else b"".join(row[i:i + 3] for i in range(0, w * 4, 4))) + pad
+        lines.append(line + b"\x00" * (-len(line) % 4))
+    Wt = sum(i[0] + 12 for i in imgs)
+    data = b"".join(reversed(lines))
+    bmp = out / "sheet.bmp"
+    bmp.write_bytes(b"BM" + struct.pack("<IHHI", 54 + len(data), 0, 0, 54)
+                    + struct.pack("<IiiHHIIiiII", 40, Wt, Hh, 1, 24, 0, len(data), 2835, 2835, 0, 0) + data)
+    subprocess.run(["sips", "-s", "format", "png", str(bmp), "--out", str(OUT / f"sheet-{key}.png")], check=True, capture_output=True)
+    bmp.unlink()
+
+
 if __name__ == "__main__":
     cmd, args = sys.argv[1], sys.argv[2:]
     if cmd == "transcribe":
@@ -164,3 +399,14 @@ if __name__ == "__main__":
             if (OUT / k / "spec.json").exists():
                 total, miss = unverified(k)
                 print(k, f"{total} numbers, {len(miss)} not in the stored text:", list(miss.items())[:12])
+    elif cmd == "render":
+        for k in args[1:] or list(PAGES):
+            if (OUT / k / "spec.json").exists():
+                render(k, args[0])
+    elif cmd == "diff":
+        diff(args[0], args[1:] or None)
+    elif cmd == "report":
+        report(args[0])
+    elif cmd == "sheet":
+        for k in args or list(PAGES):
+            sheet(k)
