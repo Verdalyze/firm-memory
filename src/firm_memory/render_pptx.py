@@ -117,16 +117,65 @@ _FACES = {
         "560 364 433 358 558 516 786 498 516 452 301 250 301 580")},
 }
 _FACES["Liberation Sans"] = _FACES["Helvetica"] = _FACES["Arial"]
+# Bold advance widths of the same faces (wave 4 W; used only under a profile `fit.calib`). Arial, Nunito Sans and Lato
+# from the bold font files; the others (variable fonts, Carlito) as LibreOffice draws their bold against the regular.
+# Arial's bold digits are as wide as its regular digits and its bold lower case is 10% wider; the default model
+# charges 8% for any bold text.
+_FACES_BOLD = {
+    "Arial": _widths(
+        "278 333 474 556 556 889 722 238 333 333 389 584 278 333 278 278 556 556 556 556 556 556 556 556 556 556 333 "
+        "333 584 584 584 611 975 722 722 722 722 667 611 778 722 278 556 722 611 833 722 778 667 778 722 667 611 722 "
+        "667 944 667 667 611 333 278 333 584 556 333 556 611 556 611 556 333 611 611 278 278 556 278 889 611 611 611 "
+        "611 389 556 333 611 556 778 556 556 500 389 280 389 584"),
+    "Carlito": _widths(
+        "226 326 438 498 507 729 705 233 311 311 498 498 258 306 266 429 507 507 507 507 507 507 507 507 507 507 276 "
+        "276 498 498 498 463 899 606 561 528 630 487 458 638 630 267 331 547 423 875 660 676 532 686 562 472 494 653 "
+        "592 907 551 519 478 325 429 325 498 498 299 494 536 419 536 504 316 474 536 246 256 480 246 814 536 538 536 "
+        "536 356 398 346 536 473 745 460 474 397 343 475 343 498"),
+    "Work Sans": _widths(
+        "285 302 448 689 641 938 645 250 402 401 588 603 289 527 289 442 644 431 596 592 645 583 617 608 627 616 302 "
+        "302 603 603 603 606 931 676 683 681 718 630 612 723 742 317 619 693 603 911 741 738 668 738 689 644 653 710 "
+        "683 997 664 673 634 391 468 391 613 540 498 582 635 571 634 586 418 568 624 290 290 625 331 945 624 608 635 "
+        "634 440 541 437 625 561 900 590 564 522 420 320 420 598"),
+    "Cabin": _widths(
+        "225 251 354 710 581 919 627 184 331 329 435 451 231 419 222 359 706 369 529 539 622 537 562 510 604 562 222 "
+        "230 411 451 411 467 722 625 627 609 720 568 525 664 730 281 281 628 500 834 707 760 596 760 626 581 554 718 "
+        "619 963 627 604 547 335 338 335 512 558 477 499 572 457 573 515 337 501 552 244 244 479 263 869 552 572 573 "
+        "574 331 425 337 553 498 724 486 539 473 338 224 338 465"),
+    "Nunito Sans": _widths(
+        "270 248 447 600 600 945 726 242 358 358 452 600 248 434 248 313 600 600 600 600 600 600 600 600 600 600 248 "
+        "248 600 600 600 459 950 744 688 679 762 597 562 736 773 281 355 664 562 868 748 785 652 785 686 631 621 738 "
+        "713 1113 672 618 605 354 313 354 600 500 500 547 600 472 600 542 364 604 585 255 259 536 319 877 585 576 600 "
+        "600 392 488 384 579 527 853 546 526 474 391 289 391 600"),
+    "Lato": _widths(
+        "243 281 396 580 580 820 724 212 274 274 425 580 234 373 238 466 580 580 580 580 580 580 580 580 580 580 258 "
+        "270 580 580 580 460 844 694 658 662 760 575 566 726 770 296 430 686 520 945 770 808 619 808 643 548 600 742 "
+        "694 1051 670 648 606 314 466 314 580 466 400 508 568 482 568 534 358 528 564 254 254 534 248 838 564 574 568 "
+        "568 373 440 372 564 528 802 522 528 460 306 261 306 580"),
+}
+_FACES_BOLD["Liberation Sans"] = _FACES_BOLD["Helvetica"] = _FACES_BOLD["Arial"]
 _AWT = _AW                              # widths of the title's face
 _WSCALE = 1.0                           # profile font.width_scale: the real face is this much wider than the drawn one
 _EXACT = False                          # the drawn face's natural line exceeds LINE: lines are set at exactly LINE
 _SUBS = {}                              # real family -> substitute drawn by to_png, while render(style=...) runs
+# Calibrated fit (profile `fit.calib`, opt-in; docs/research/2026-12-23-wave4-w-fit.md). The defaults below are the
+# uncalibrated model, so a render without the field is unchanged.
+_AWB = _AWTB = None                     # bold widths of the body and title faces; None: regular widths x 1.08
+_HEAD = 1.05                            # headroom on every estimated width
+_AIR = 1.0                              # scale on the fixed allowances round panels (gaps, header and title air)
+_TIGHT = None                           # table line height (em) when the house row pitch is under LINE
+_CELL_LINES = 3                         # lines a table body cell may wrap to
+_PANELS = 6                             # panels a spec v2 tables slide may hold
+_CONT = False                           # a table under a table with the same columns continues it (one header)
+_MIXED = None                           # least share of the main table's type the other panel rows may be set at
+_NOTES2 = None                          # notes go to two columns when one column needs more lines than this
 
 
 def text_w(text, pt, bold=False):
     """Width in EMU, with 5% headroom (and 8% more for bold) so renderer differences never overflow."""
-    units = sum(_AW[ord(c) - 32] if 32 <= ord(c) <= 126 else 600 for c in text)
-    return units / 1000 * pt * PT * (1.08 if bold else 1.0) * 1.05 * _WSCALE
+    tab = _AWB if bold and _AWB else _AW
+    units = sum(tab[ord(c) - 32] if 32 <= ord(c) <= 126 else 600 for c in text)
+    return units / 1000 * pt * PT * (1.08 if bold and not _AWB else 1.0) * _HEAD * _WSCALE
 
 
 def _wrap(text, pt, width, bold=False):
@@ -201,9 +250,9 @@ def _run(text, pt, color=None, bold=False, italic=False, underline=False, title=
             f'<a:latin typeface="{f}"{pf}/><a:cs typeface="{f}"{pf}/></a:rPr><a:t>{esc(text) or "\u00a0"}</a:t></a:r>')  # empty: renderers fall back to 18pt
 
 
-def _p(runs, algn="l", pt=BODY_PT, marL=0, marR=0):
+def _p(runs, algn="l", pt=BODY_PT, marL=0, marR=0, line=None):
     m = (f' marL="{round(marL)}"' if marL else "") + (f' marR="{round(marR)}"' if marR else "")  # indent, hang
-    ln = f'<a:spcPts val="{round(pt * LINE * 100)}"/>' if _EXACT else '<a:spcPct val="100000"/>'
+    ln = f'<a:spcPts val="{round(pt * (line or LINE) * 100)}"/>' if _EXACT or line else '<a:spcPct val="100000"/>'
     return (f'<a:p><a:pPr algn="{algn}"{m}><a:lnSpc>{ln}</a:lnSpc><a:spcBef><a:spcPts val="0"/>'
             f'</a:spcBef></a:pPr>{"".join(runs)}<a:endParaRPr lang="en-US" sz="{round(pt * 100)}"/></a:p>')
 
@@ -248,7 +297,10 @@ def table(s, name, x, y, cols, rows):
         tcs = ""
         for c in r["cells"]:
             top, bot = c.get("top") or (None, 0), c.get("bottom") or (None, 0)
-            tcs += (f'<a:tc><a:txBody><a:bodyPr/><a:lstStyle/>{"".join(c["paras"])}</a:txBody>'
+            if c.get("merged"):  # covered by the spanning cell to its left
+                tcs += '<a:tc hMerge="1"><a:txBody><a:bodyPr/><a:lstStyle/><a:p/></a:txBody><a:tcPr/></a:tc>'
+                continue
+            tcs += (f'<a:tc{" gridSpan=" + chr(34) + str(c["span"]) + chr(34) if c.get("span") else ""}><a:txBody><a:bodyPr/><a:lstStyle/>{"".join(c["paras"])}</a:txBody>'
                     f'<a:tcPr marL="{CELL_MX}" marR="{CELL_MX}" marT="{r.get("my", CELL_MY)}" marB="{r.get("my", CELL_MY)}" anchor="ctr">'
                     f'{_border("lnL", None, 0)}{_border("lnR", None, 0)}{_border("lnT", *top)}{_border("lnB", *bot)}'
                     f'{_fill(c.get("fill"))}</a:tcPr></a:tc>')
@@ -262,6 +314,7 @@ def table(s, name, x, y, cols, rows):
 
 
 CELL_MX, CELL_MY = round(0.05 * EMU_IN), round(0.02 * EMU_IN)
+COL_AIR = 0.08 * EMU_IN            # room a column keeps beyond its cell margins (0 under fit.calib.pad)
 DENSE_MY = round(0.005 * EMU_IN)  # spec v2 dense tables only
 
 
@@ -387,30 +440,46 @@ def _faces(font):
     real families; widths, cap position and line pitch follow the face LibreOffice draws (the substitute)."""
     if not isinstance(font, dict):
         w = _FACES.get(font, _FACES["Arial"])["w"]
-        return {"theme": {"font": font}, "_AW": w, "_AWT": w}
+        b = _FACES_BOLD.get(font if font in _FACES else "Arial")
+        return {"theme": {"font": font}, "_AW": w, "_AWT": w, "bold": (b, b)}
     body = font.get("body", "Arial")
     title = font.get("title", body)
     sub = font.get("render_substitute") or {}
     subs = {f: sub.get(f, f) if isinstance(sub, dict) else sub for f in (title, body)}
     subs = {f: d for f, d in subs.items() if d != f}
     drawn = lambda f: _FACES.get(subs.get(f, f), _FACES["Arial"])
+    bold = lambda f: _FACES_BOLD.get(subs.get(f, f) if subs.get(f, f) in _FACES else "Arial")
     return {"theme": {"font": body, "font_title": title, "font_pitch": "18" if font.get("generic") == "serif" else "34"},
             "_AW": drawn(body)["w"], "_AWT": drawn(title)["w"], "_ASC": drawn(title)["asc"],
             "_WSCALE": font.get("width_scale", 1.0), "_EXACT": max(drawn(body)["line"], drawn(title)["line"]) > LINE,
-            "_SUBS": subs}
+            "_SUBS": subs, "bold": (bold(body), bold(title))}
 
 
 def _use_style(st, h):
     """Points the module's house constants at profile `st` for slide height `h`; returns the old values.
     Callers hold _RENDER_LOCK (render does), so concurrent renders never see another render's style."""
     keys = ("STYLE", "THEME", "MX", "CW", "TITLE_PT", "TITLE_FLOOR", "SUB_PT", "SUB_FLOOR", "BODY_PT", "BODY_FLOOR",
-            "NOTE_PT", "NOTE_FLOOR", "CELL_MY", "_AW", "_AWT", "_ASC", "_WSCALE", "_EXACT", "_SUBS")
+            "NOTE_PT", "NOTE_FLOOR", "CELL_MY", "_AW", "_AWT", "_ASC", "_WSCALE", "_EXACT", "_SUBS",
+            "CELL_MX", "COL_AIR", "_AWB", "_AWTB", "_HEAD", "_AIR", "_TIGHT", "_CELL_LINES", "_PANELS", "_CONT",
+            "_MIXED", "_NOTES2")
     saved = {k: globals()[k] for k in keys}
     face = _faces(st.get("font", "Arial"))
     pt = lambda frac: round(frac * h / PT * 2) / 2           # profile sizes are fractions of page height (em)
     mx = round(st.get("margin", 0.057) * W)
     body, note = pt(st["body"]["size"]), pt(st["notes"]["size"])
     shrink = st.get("fit") or {}  # opt-in: how far type may shrink before "does not fit" (shares of the house size)
+    awb, awtb = face.pop("bold")
+    cal, calib = shrink.get("calib"), {}
+    if cal is not None:  # opt-in (wave 4 W): the fit model at measured values, not the default allowances
+        rp_ = st["body"]["row_pitch"]
+        bold = cal.get("bold", True)
+        calib = dict(_AWB=awb if bold else None, _AWTB=awtb if bold else None, _HEAD=cal.get("headroom", 1.02),
+                     _AIR=min(1.0, body / 9) if cal.get("air") == "type" else cal.get("air", 1.0),
+                     _CELL_LINES=cal.get("cell_lines", 3), _PANELS=cal.get("panels", 6),
+                     _CONT=cal.get("continue", False), _MIXED=cal.get("mixed"), _NOTES2=cal.get("notes_lines"),
+                     _TIGHT=max(rp_, cal["tight"]) if "tight" in cal and rp_ < LINE else None)
+        if "pad" in cal:  # cell side padding in em of the house body size; the column allowance is folded into it
+            calib.update(CELL_MX=round(cal["pad"] * body * PT), COL_AIR=0)
     globals().update(
         STYLE=st, THEME={**THEME, **face.pop("theme"), **st.get("palette", {})}, MX=mx, CW=W - 2 * mx, **face,
         TITLE_PT=pt(st["title"]["size"]), TITLE_FLOOR=pt(st["title"]["size"]) - 4,
@@ -418,7 +487,7 @@ def _use_style(st, h):
         BODY_PT=body, NOTE_PT=note,
         BODY_FLOOR=min(body, max(round(body * shrink["body"] * 2) / 2, 5)) if "body" in shrink else max(body - 2, 6),
         NOTE_FLOOR=min(note, max(round(note * shrink["notes"] * 2) / 2, 5)) if "notes" in shrink else max(note - 1.5, 5),
-        CELL_MY=round(max((st["body"]["row_pitch"] - LINE) * body * PT / 2, 0.003 * EMU_IN)))
+        CELL_MY=round(max((st["body"]["row_pitch"] - LINE) * body * PT / 2, 0.003 * EMU_IN)), **calib)
     return saved
 
 
@@ -433,12 +502,12 @@ def _case(txt, case):
 
 def _title_fit(*args):
     """fit() measured in the title's face."""
-    body = globals()["_AW"]
-    globals()["_AW"] = _AWT
+    body = globals()["_AW"], globals()["_AWB"]
+    globals()["_AW"], globals()["_AWB"] = _AWT, _AWTB
     try:
         return fit(*args)
     finally:
-        globals()["_AW"] = body
+        globals()["_AW"], globals()["_AWB"] = body
 
 
 def _styled_header(s, sl):
@@ -516,7 +585,7 @@ def _styled_header(s, sl):
             line(s, "Subtitle rule", x, ry, x + w, ry, *sub["rule"])
         text(s, "Subtitle", x, sy, w, len(sl_) * spt * LINE * PT, sl_, spt, sub["color"], bold=sub.get("bold", False),
              italic=sub.get("italic", False))
-    return max(y + 0.1 * EMU_IN, st.get("content_top", 0) * s.h + shift)
+    return max(y + 0.1 * EMU_IN * _AIR, st.get("content_top", 0) * s.h + shift)
 
 
 def _styled_notes(s, sl):
@@ -529,7 +598,7 @@ def _styled_notes(s, sl):
     src, notes = _source_notes(sl)
     paras = (["Source: " + src] if src else []) + notes
     if not paras:
-        return floor - 0.1 * EMU_IN
+        return floor - 0.1 * EMU_IN * _AIR
     if nt.get("run_on"):
         paras = [paras[0], " ".join(paras[1:])] if src and len(paras) > 1 else [" ".join(paras)]
     x0, x1 = nt.get("x0", STYLE.get("margin", 0.057)) * W, nt.get("x1", 1 - STYLE.get("margin", 0.057)) * W
@@ -541,6 +610,15 @@ def _styled_notes(s, sl):
             continue
         flat = [ln for w in wrapped for ln in w]
         per = -(-len(flat) // cols)
+        if _NOTES2 and cols == 1 and per > _NOTES2:  # opt-in: long notes are set in two columns, as the dense pages do
+            cols = 2
+            cw = (x1 - x0 - gap) / 2
+            wrapped = [_wrap(p, pt, cw) for p in paras]
+            if not all(wrapped):
+                cols, cw = 1, x1 - x0
+                continue
+            flat = [ln for w in wrapped for ln in w]
+            per = -(-len(flat) // cols)
         if per * pt * LINE * PT <= nt.get("max_h", 0.16) * s.h:
             break
     else:
@@ -560,7 +638,7 @@ def _styled_notes(s, sl):
         if chunk:
             shape(s, "Notes" if c == 0 else f"Notes {c + 1}", x0 + c * (cw + gap), top, cw, h, anchor="t", paras=[
                 _p([_run(ln, pt, nt["color"], italic=nt.get("italic", False))], "l", pt) for ln in chunk])
-    return min(top, floor) - 0.1 * EMU_IN
+    return min(top, floor) - 0.1 * EMU_IN * _AIR
 
 
 def _styled_footer(s, deck, page):
@@ -1105,9 +1183,9 @@ def _natural(cols, rows, pt):
     out = []
     for j, c in enumerate(cols):
         body = max((text_w(r["cells"][j], pt, r.get("style") == "subtotal") + (IND if j == 0 and r.get("_ratio") else 0)
-                    for r in rows), default=0)
+                    for r in rows if r.get("style") != "section"), default=0)
         head = max((text_w(wd, pt, True) for wd in c.split()), default=0)
-        out.append(max(body, head) + 2 * CELL_MX + 0.08 * EMU_IN)
+        out.append(max(body, head) + 2 * CELL_MX + COL_AIR)
     return out
 
 
@@ -1115,7 +1193,7 @@ def _table_layout(cols, rows, w, h, my=None):
     """Font size, column widths, wrapped header and body cells, header and row heights; the first
     (label) column wraps to 3 lines when the numbers need the room."""
     for pt in [BODY_PT - k * 0.5 for k in range(int((BODY_PT - BODY_FLOOR) * 2) + 1)]:
-        lh = pt * LINE * PT
+        lh = pt * (_TIGHT or LINE) * PT
         nat = _natural(cols, rows, pt)
         if sum(nat) > w:
             rest = sum(nat[1:])
@@ -1126,18 +1204,18 @@ def _table_layout(cols, rows, w, h, my=None):
         tw = min(w, cap * sum(nat)) if cap else w
         widths = [n + (tw - sum(nat)) / len(nat) for n in nat]
         heads = [_wrap(c, pt, cw - 2 * CELL_MX, True) for c, cw in zip(cols, widths)]
-        body = [[_wrap(c, pt, cw - 2 * CELL_MX - (IND if j == 0 and r.get("_ratio") else 0),
-                       r.get("style") in ("subtotal", "highlight")) for j, (c, cw) in enumerate(zip(r["cells"], widths))]
-                for r in rows]
+        body = [[_wrap(c, pt, (tw if sec else cw) - 2 * CELL_MX - (IND if j == 0 and r.get("_ratio") else 0),
+                       sec or r.get("style") in ("subtotal", "highlight")) for j, (c, cw) in enumerate(zip(r["cells"], widths))]
+                for r in rows for sec in [r.get("style") == "section"]]
         if None in heads or any(None in r for r in body):
             continue  # a word wider than its column (bold highlight cells are measured regular in _natural)
         lines = [max(len(c) for c in r) for r in body]
-        if max(len(hh) for hh in heads) > ((STYLE or {}).get("fit") or {}).get("header_lines", 2) or (lines and max(lines) > 3):
+        if max(len(hh) for hh in heads) > ((STYLE or {}).get("fit") or {}).get("header_lines", 2) or (lines and max(lines) > _CELL_LINES):
             continue
-        head_h = max(len(hh) for hh in heads) * lh + 2 * CELL_MY + 0.04 * EMU_IN
+        head_h = max(len(hh) for hh in heads) * lh + 2 * CELL_MY + 0.04 * EMU_IN * _AIR
         pad = 2 * CELL_MY + 0.03 * EMU_IN if my is None else 2 * my + 0.01 * EMU_IN
         if STYLE:  # house row pitch: one-line row = row_pitch x type size
-            pad = max(STYLE["body"]["row_pitch"] * pt * PT - lh, 0.01 * EMU_IN)
+            pad = max(STYLE["body"]["row_pitch"] * pt * PT - lh, 0 if _TIGHT else 0.01 * EMU_IN)
         need = head_h + sum(n * lh + pad for n in lines)
         if need > h:
             continue
@@ -1161,8 +1239,8 @@ def _table_panel(s, p, x, y, w, h, v2=False):
     if nums.get("space"):
         rows = [dict(r, cells=[_spaced(c) if j and _is_num(c) else c for j, c in enumerate(r["cells"])]) for r in rows]
     spanners = (p.get("spanners") or []) if v2 else []
-    span_h = (BODY_PT * LINE * PT + 0.08 * EMU_IN) if spanners else 0
-    note_h = (BODY_PT * LINE * PT + 0.1 * EMU_IN) if v2 and p.get("mark_note") else 0
+    span_h = (BODY_PT * LINE * PT + 0.08 * EMU_IN * _AIR) if spanners else 0
+    note_h = (BODY_PT * LINE * PT + 0.1 * EMU_IN * _AIR) if v2 and p.get("mark_note") else 0
     lay = _table_layout(cols, rows, w, h - span_h - note_h)
     my = None
     if lay is None and v2:  # dense: bank row pitch is ~1.25x the type size; ours with default padding ~1.9x
@@ -1194,7 +1272,7 @@ def _table_panel(s, p, x, y, w, h, v2=False):
                                corner.get("italic", False), corner.get("underline", False)) if j == 0 and corner
                           else _run(ln, pt, tb.get("header_color") or t["primary"], hb))
     trs = [{"h": head_h, "cells": [
-        {"paras": [_p([hrun(ln, j)], al(align[j]), pt) for ln in heads[j]],
+        {"paras": [_p([hrun(ln, j)], al(align[j]), pt, line=_TIGHT) for ln in heads[j]],
          "bottom": dark, **({"fill": tb["header_fill"]} if tb.get("header_fill") else {})} for j in range(len(cols))]}]
     rule = lambda k, d: tuple(tb[k]) if tb.get(k) else (None, 0) if k in tb else d  # null in a profile: no rule
     row_rule, last_rule = rule("row_rule", (t["grey_light"], 0.5)), rule("last_rule", (t["grey"], 0.75))
@@ -1205,14 +1283,15 @@ def _table_panel(s, p, x, y, w, h, v2=False):
     for i, (r, cells, rh) in enumerate(zip(rows, body, row_hs)):
         if STYLE:
             # Wrapped lines already occupy row height, even when every label wraps.
-            my = round(max(rh - max(map(len, cells)) * pt * LINE * PT, 0) / 2)
-        sub, hil = r.get("style") == "subtotal", r.get("style") == "highlight"
+            my = round(max(rh - max(map(len, cells)) * pt * (_TIGHT or LINE) * PT, 0) / 2)
+        sub, hil, sec = r.get("style") == "subtotal", r.get("style") == "highlight", r.get("style") == "section"
         last, ital = i == len(rows) - 1, r.get("_ratio", False)
         color = (tb.get("key_color") or t["text"]) if sub or hil else t["text"]
         mr = lambda j, c: paren if j in hang and _is_num(c) and c.strip() and not c.rstrip().endswith(")") else 0
         trs.append({"h": rh, **({"my": my} if my is not None else {}), "cells": [
-            {"paras": [_p([_run(ln, pt, color, sub or hil, ital)], al(align[j]) if not (j and _is_num(c))
-                          else "r", pt, IND if ital and not j else 0, mr(j, c)) for ln in cells[j]],
+            {**({"span": len(cols)} if sec and not j else {"merged": True} if sec else {}),
+             "paras": [_p([_run(ln, pt, color, sub or hil or sec, ital)], al(align[j]) if not (j and _is_num(c))
+                          else "r", pt, IND if ital and not j else 0, mr(j, c), line=_TIGHT) for ln in cells[j]],
              "fill": (tb["key_fill"] if "key_fill" in tb else t["tint"]) if hil else tb.get("subtotal_fill") if sub else None,
              "top": (dark if sub and not (i and rows[i - 1].get("style") == "subtotal")
                      else hil_rule if hil else None),
@@ -1254,13 +1333,13 @@ def _labelled_panel(s, p, x, y, w, h):
     rows = p["rows"]
     for pt in [BODY_PT - k * 0.5 for k in range(int((BODY_PT - BODY_FLOOR) * 2) + 1)]:
         lh = pt * LINE * PT
-        lw = min(0.4 * w, max(text_w(r["cells"][0], pt, True) for r in rows) + 2 * CELL_MX + 0.1 * EMU_IN)
+        lw = min(0.4 * w, max(text_w(r["cells"][0], pt, True) for r in rows) + 2 * CELL_MX + 0.1 * EMU_IN * _AIR)
         tw = w - lw
         wrapped = [(_wrap(r["cells"][0], pt, lw - 2 * CELL_MX, True), _wrap(r["cells"][1], pt, tw - 2 * CELL_MX))
                    for r in rows]
         if not all(a and b for a, b in wrapped):
             continue
-        hs = [max(len(a), len(b)) * lh + 2 * CELL_MY + 0.12 * EMU_IN for a, b in wrapped]
+        hs = [max(len(a), len(b)) * lh + 2 * CELL_MY + 0.12 * EMU_IN * _AIR for a, b in wrapped]
         if sum(hs) <= h:
             break
     else:
@@ -1300,7 +1379,7 @@ def _panel_title(s, p, x, y, w):
     if pst.get("rule"):  # Goldman: a rule under the panel title, across the panel
         line(s, f"Panel rule: {title}", x, y + th + 0.03 * EMU_IN, x + w, y + th + 0.03 * EMU_IN, *pst["rule"])
         th += 0.06 * EMU_IN
-    return y + th + 0.08 * EMU_IN
+    return y + th + 0.08 * EMU_IN * _AIR
 
 
 def _grid_panel(s, p, x, y, w, h):
@@ -1318,10 +1397,10 @@ def _grid_panel(s, p, x, y, w, h):
     tx, tw = x + band_w + 0.04 * EMU_IN, w - band_w - 0.04 * EMU_IN
     for pt in [BODY_PT - k * 0.5 for k in range(int((BODY_PT - BODY_FLOOR) * 2) + 1)]:
         lh = pt * LINE * PT
-        rh = lh + 2 * CELL_MY + 0.06 * EMU_IN
-        least = max(STYLE["body"]["row_pitch"] * pt * PT, lh + 0.02 * EMU_IN) if STYLE else rh  # house pitch when tight
-        lw = max(text_w(r["label"], pt, True) for r in rows) + 2 * CELL_MX + 0.08 * EMU_IN
-        cw = max(text_w(c, pt, True) for r in rows for c in r["cells"] + cols) + 2 * CELL_MX + 0.08 * EMU_IN
+        rh = lh + 2 * CELL_MY + 0.06 * EMU_IN * _AIR
+        least = max(STYLE["body"]["row_pitch"] * pt * PT, lh + 0.02 * EMU_IN * _AIR) if STYLE else rh  # house pitch when tight
+        lw = max(text_w(r["label"], pt, True) for r in rows) + 2 * CELL_MX + COL_AIR
+        cw = max(text_w(c, pt, True) for r in rows for c in r["cells"] + cols) + 2 * CELL_MX + COL_AIR
         if lw + cw * len(cols) <= tw and (len(rows) + 2) * least <= h:
             break
     else:
@@ -1358,7 +1437,7 @@ def _bullets_panel(s, p, x, y, w, h):
     for pt in [BODY_PT - k * 0.5 for k in range(int((BODY_PT - BODY_FLOOR) * 2) + 1)]:
         lh = pt * LINE * PT
         wrapped = [_wrap(r["cells"][0], pt, w - ind * n) for r, n in zip(p["rows"], lv)]
-        if all(wrapped) and sum(len(b) * lh + 0.08 * EMU_IN for b in wrapped) <= h:
+        if all(wrapped) and sum(len(b) * lh + 0.08 * EMU_IN * _AIR for b in wrapped) <= h:
             break
     else:
         raise ValueError(f"bullets {p.get('title')!r} do not fit")
@@ -1368,7 +1447,7 @@ def _bullets_panel(s, p, x, y, w, h):
     for i, (b, n) in enumerate(zip(wrapped, lv)):
         text(s, f"Bullet mark {i}", x + ind * (n - 1), y, ind, lh, ["\u2022" if n == 1 else "\u2013"], pt, t["primary"])
         text(s, f"Bullet {i}", x + ind * n, y, w - ind * n, len(b) * lh, b, pt)
-        y += len(b) * lh + 0.08 * EMU_IN
+        y += len(b) * lh + 0.08 * EMU_IN * _AIR
 
 
 def _draw_panel(s, p, x, y, w, h, v2=False):
@@ -1385,6 +1464,31 @@ def _draw_panel(s, p, x, y, w, h, v2=False):
         render_charts.draw(s, p, x, y, w, h)
     else:
         raise ValueError(f"unknown panel kind {p['kind']!r}")
+
+
+def _continued(panels):
+    """Opt-in (fit.calib.continue): a table alone in its row, under a table alone in its row with the same columns,
+    continues it: its rows join the table above under one header, its own title (if it says something new) as a
+    bold section row across the table. Real pages print one header over such blocks; a spec splits them at the
+    18-row cap or at each section."""
+    rows, out = {}, []
+    for p in panels:
+        rows.setdefault(p.get("row", 1), []).append(p)
+    alone = lambda p: p["kind"] == "table" and "row" in p and len(rows[p["row"]]) == 1
+    for p in panels:
+        up = out[-1] if out else None
+        if up and alone(p) and alone(up) and p["columns"] == up["columns"] and p.get("align") == up.get("align"):
+            title = re.sub(r"\s*\(continued\)\s*$", "", p.get("title") or "", flags=re.I)
+            head = [] if title in ("", up.get("title"), up.get("_first"), p["columns"][0]) else [
+                {"cells": [title] + [""] * (len(p["columns"]) - 1), "style": "section"}]
+            n = len(up["rows"]) + len(head)
+            out[-1] = dict(up, rows=up["rows"] + head + p["rows"], _first=up.get("_first", up.get("title")),
+                           marks=(up.get("marks") or []) + [[i + n, j] for i, j in p.get("marks") or []],
+                           row=up["row"])
+            rows[up["row"]] = [out[-1]]
+        else:
+            out.append(p)
+    return out
 
 
 def _need(p, pt=BODY_PT):
@@ -1405,7 +1509,23 @@ def _panel_rows(s, panels, top, bottom):
     if not (STYLE or {}).get("fit") or BODY_PT == BODY_FLOOR:
         return _panel_rows_at(s, panels, top, bottom)
     err = None
-    for pt in [BODY_PT - k * 0.5 for k in range(int((BODY_PT - BODY_FLOOR) * 2) + 1)]:
+    sizes = [BODY_PT - k * 0.5 for k in range(int((BODY_PT - BODY_FLOOR) * 2) + 1)]
+    tabs = [p for p in panels if p["kind"] == "table"]
+    if _MIXED and tabs and len({p.get("row", 1) for p in panels}) > 1:
+        # opt-in (fit.calib.mixed): the row of the longest table keeps the largest type the page allows; the other
+        # rows share one size no larger, down to _MIXED of it (banks set sensitivity grids under the projections)
+        main = max(tabs, key=lambda p: len(p["rows"])).get("row", 1)
+        for pt in sizes:
+            for rest in [r for r in sizes if pt * _MIXED <= r <= pt]:
+                t = s.trial()
+                try:
+                    _panel_rows_at(t, panels, top, bottom, caps=(main, pt, rest))
+                except ValueError as e:
+                    err = e
+                    continue
+                return s.absorb(t)
+        raise err
+    for pt in sizes:
         t = s.trial()
         try:
             with _type_cap(pt, exact=True):
@@ -1417,11 +1537,11 @@ def _panel_rows(s, panels, top, bottom):
     raise err
 
 
-def _panel_rows_at(s, panels, top, bottom):
+def _panel_rows_at(s, panels, top, bottom, caps=None):
     """Spec v2: panels with the same `row` sit side by side (widths by content); rows stack top-down. Each row gets
     the least height it can be drawn in (found on a scratch slide), plus a share of what is left in proportion to
     that minimum."""
-    gap, vgap = 0.3 * EMU_IN, 0.18 * EMU_IN
+    gap, vgap = 0.3 * EMU_IN * _AIR, 0.18 * EMU_IN * _AIR
     groups = {}
     for p in panels:
         groups.setdefault(p.get("row", 1), []).append(p)
@@ -1432,11 +1552,13 @@ def _panel_rows_at(s, panels, top, bottom):
         need = [p["width"] for p in g] if all("width" in p for p in g) else [_need(p) for p in g]
         avail = CW - gap * (len(g) - 1)
         x = MX
-        for p, n in zip(g, need):
-            w = avail * n / sum(need)
-            body_y = _panel_title(t, p, x, y, w)
-            _draw_panel(t, p, x, body_y, w, y + rh - body_y, True)
-            x += w + gap
+        cap = _type_cap(caps[1] if g[0].get("row", 1) == caps[0] else caps[2], exact=True) if caps else contextlib.nullcontext()
+        with cap:
+            for p, n in zip(g, need):
+                w = avail * n / sum(need)
+                body_y = _panel_title(t, p, x, y, w)
+                _draw_panel(t, p, x, body_y, w, y + rh - body_y, True)
+                x += w + gap
 
     def fits(g, rh):
         try:
@@ -1467,7 +1589,7 @@ def _panel_rows_at(s, panels, top, bottom):
     t = s.trial()
     for g, yy, rh in plan:
         draw(t, g, yy, rh)
-    if _USED and min(_USED) < BODY_PT:
+    if _USED and min(_USED) < BODY_PT and not caps:
         try:
             with _type_cap(min(_USED)):
                 t2 = s.trial()
@@ -1511,8 +1633,8 @@ def _tables(s, sl, top, bottom, column_fallback=False, v2=False):
     v2: panels that name a `row` are laid out in rows instead (_panel_rows)."""
     panels = sl["panels"]
     if v2 and any("row" in p for p in panels):
-        if not 1 <= len(panels) <= 6:
-            raise ValueError("a spec v2 tables slide has 1 to 6 panels")
+        if not 1 <= len(panels) <= _PANELS:
+            raise ValueError(f"a spec v2 tables slide has 1 to {_PANELS} panels")
         return _panel_rows(s, panels, top, bottom)
     if not 1 <= len(panels) <= 3:
         raise ValueError("a tables slide has 1 to 3 panels")
@@ -1596,7 +1718,7 @@ def _side_from(s, sl, side, top, bottom):
     """Spec v2 `side` with `from` (Citi p14): panel rows before row `from` run the full width; the side column sits
     beside the rows from there down, with an optional dashed `divider`. Heights: each block its least, plus a share
     of the spare in proportion."""
-    vgap, gap = 0.18 * EMU_IN, 0.3 * EMU_IN
+    vgap, gap = 0.18 * EMU_IN * _AIR, 0.3 * EMU_IN * _AIR
     upper = [p for p in sl["panels"] if p.get("row", 1) < side["from"]]
     lower = [p for p in sl["panels"] if p.get("row", 1) >= side["from"]]
     sw = round(CW * side["width"])
@@ -1628,21 +1750,23 @@ def _side_from(s, sl, side, top, bottom):
 def _slide_xml(sl, deck, page, h, horizontal_bands=False, column_fallback=False, v2=False):
     s = _Slide(h)
     s.deck, s.v2 = deck, v2
+    if _CONT and v2 and sl.get("layout") == "tables" and sl.get("panels"):
+        sl = dict(sl, panels=_continued(sl["panels"]))
     top = _header(s, sl)
-    bottom = _notes(s, sl) - (0 if STYLE and STYLE["body"].get("justify") else 0.12 * EMU_IN)  # justify: fill to the notes
+    bottom = _notes(s, sl) - (0 if STYLE and STYLE["body"].get("justify") else 0.12 * EMU_IN * _AIR)  # justify: fill to the notes
     side, below = (sl.get("side"), sl.get("below")) if v2 else (None, None)
     chart_type = _type_cap(8) if sl["layout"] == "football_field" else contextlib.nullcontext()
     if below and sl["layout"] == "football_field":  # v2: panels in a band under the chart
         cut = top + (bottom - top) * below["height"]
         with _type_cap(8):  # tables beside a chart share its 8 pt value type, not the house body size
-            _panel_rows(s, below["panels"], cut + 0.18 * EMU_IN, bottom)
+            _panel_rows(s, below["panels"], cut + 0.18 * EMU_IN * _AIR, bottom)
         bottom = cut
     if side and side.get("from") and sl["layout"] == "tables":  # v2: rows above `from` full width, the side beside the rest
         _side_from(s, sl, side, top, bottom)
         side = None
         sl = dict(sl, panels=[])
     if side:  # v2: a column of panels beside the whole body (football fields: right only; their label column is fixed)
-        gap = 0.3 * EMU_IN
+        gap = 0.3 * EMU_IN * _AIR
         sw = round(CW * side["width"])
         left = side.get("at", "right") == "left"
         if left and sl["layout"] == "football_field":
