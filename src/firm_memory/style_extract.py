@@ -649,6 +649,157 @@ def renderable(profile, base="neutral") -> dict:
     return out
 
 
+# ---------- panel layout of one page (wave 4 P: exemplar grid) ----------
+
+def _empty_runs(flags, lo):
+    """[(start, end)] runs of False at least `lo` long, inside the flagged span (leading and trailing gaps dropped)."""
+    idx = [i for i, v in enumerate(flags) if v]
+    if not idx:
+        return []
+    out, i = [], idx[0]
+    while i <= idx[-1]:
+        if not flags[i]:
+            e = i
+            while not flags[e]:
+                e += 1
+            if e - i >= lo:
+                out.append((i, e))
+            i = e
+        else:
+            i += 1
+    return out
+
+
+def _lines_in(p, x0, y0, x1, y1):
+    """Text-line tops and heights in a region: ink row runs between 0.5% and 3.5% of the page height."""
+    return [(a, b - a) for a, b, n in p.runs(y0, y1, x0, x1)
+            if 0.005 * p.h <= b - a <= 0.035 * p.h and n < 0.7 * (x1 - x0)]   # a header band is not a text line
+
+
+def _same_rows(p, a, b):
+    """Two regions side by side whose text lines sit on the same rows are columns of one table, not two panels."""
+    la, lb = (_lines_in(p, *r) for r in (a, b))
+    if min(len(la), len(lb)) < 4:
+        return False
+    few, many = sorted((la, lb), key=len)
+    hit = sum(any(abs(t - u) <= 3 for u, _ in many) for t, _ in few)
+    return hit >= 0.6 * len(few)
+
+
+def _cut(p, x0, y0, x1, y1, depth=0):
+    """XY-cut of the ink in a region into panel boxes [(x0, y0, x1, y1)] in pixels. Horizontal cuts at empty bands
+    clearly taller than the region's own row gaps; vertical cuts at gutters of 2.5% of the width or more, unless
+    the two sides share their text rows (table columns)."""
+    W, H = p.w, p.h
+    rows = [any(p.ink[y][x0:x1]) for y in range(y0, y1)]
+    if not any(rows):
+        return []
+    ys = [i for i, v in enumerate(rows) if v]
+    y0, y1 = y0 + ys[0], y0 + ys[-1] + 1
+    cols = [False] * (x1 - x0)
+    for y in range(y0, y1):
+        r = p.ink[y]
+        for x in range(x0, x1):
+            if r[x]:
+                cols[x - x0] = True
+    xs = [i for i, v in enumerate(cols) if v]
+    x0, x1 = x0 + xs[0], x0 + xs[-1] + 1
+    rows = [any(p.ink[y][x0:x1]) for y in range(y0, y1)]
+    gaps = _empty_runs(rows, 2)
+    if depth < 3 and gaps:
+        hs = sorted(e - s for s, e in gaps)
+        typical = hs[len(hs) // 2] if len(hs) >= 4 else 0
+        lim = max(0.04 * H, 2.2 * typical)   # group spacing inside one table is not a panel break
+        cuts = [(s, e) for s, e in gaps if e - s >= lim]
+        if cuts:
+            out, a = [], y0
+            for s, e in cuts:
+                out += _cut(p, x0, a, x1, y0 + s, depth + 1)
+                a = y0 + e
+            return out + _cut(p, x0, a, x1, y1, depth + 1)
+    if depth < 3:
+        cols = [False] * (x1 - x0)
+        for y in range(y0, y1):
+            r = p.ink[y]
+            for x in range(x0, x1):
+                if r[x]:
+                    cols[x - x0] = True
+        gut = _empty_runs(cols, max(3, int(0.03 * W)))
+        parts, a = [], x0
+        for s, e in gut:
+            parts.append((a, x0 + s))
+            a = x0 + e
+        parts.append((a, x1))
+        merged = [parts[0]]
+        for q in parts[1:]:   # table columns stay together
+            if _same_rows(p, (merged[-1][0], y0, merged[-1][1], y1), (q[0], y0, q[1], y1)):
+                merged[-1] = (merged[-1][0], q[1])
+            else:
+                merged.append(q)
+        if len(merged) > 1:
+            return [b for a_, b_ in merged for b in _cut(p, a_, y0, b_, y1, depth + 1)]
+    return [(x0, y0, x1, y1)]
+
+
+def _box_table(p, slabs, x0, y0, x1, y1):
+    """Table measures of one box: text rows, row pitch, cap height, column spans, the header band and row rules."""
+    W, H = p.w, p.h
+    lines = _lines_in(p, x0, y0, x1, y1)
+    out = {"lines": len(lines), "pitch": None, "cap": None, "columns": [], "header": None, "row_rule": None}
+    if len(lines) >= 3:
+        d = sorted(b[0] - a[0] for a, b in zip(lines, lines[1:]))
+        out["pitch"] = d[len(d) // 2] / H
+        out["cap"] = statistics.mode(h for _, h in lines) / H
+        cols = [False] * (x1 - x0)
+        for t, h in lines:
+            for y in range(t, t + h):
+                r = p.ink[y]
+                for x in range(x0, x1):
+                    if r[x]:
+                        cols[x - x0] = True
+        a = 0
+        for s, e in _empty_runs(cols, max(3, int(0.012 * W))) + [(len(cols), len(cols))]:
+            if s > a:
+                out["columns"].append((round((x0 + a) / W, 4), round((x0 + s) / W, 4)))
+            a = e
+    inside = [s for s in slabs if y0 / H - 0.004 <= s["y"] <= y1 / H and s["x0"] < x1 / W and s["x1"] > x0 / W
+              and min(s["x1"], x1 / W) - max(s["x0"], x0 / W) >= 0.5 * (x1 - x0) / W]
+    band = next((s for s in inside if s["kind"] == "bar" and _lum(_rgb(s["color"])) < 150
+                 and 0.012 <= s["h"] <= 0.09 and s["y"] <= y0 / H + 0.35 * (y1 - y0) / H), None)
+    if band:   # a dark band near the top of the box with light text on it: the table header
+        out["header"] = {"fill": band["color"], "y": band["y"], "h": band["h"]}
+    rules = [s for s in inside if s["kind"] == "rule" and (not band or s["y"] > band["y"] + band["h"])]
+    if len(rules) >= 3:
+        col, _ = _aggc([r["color"] for r in rules], len(rules), 0.2)
+        out["row_rule"] = [col, min(max(statistics.median(r["pt"] for r in rules), 0.25), 1.5)]
+        out["rules"] = len(rules)
+    return out
+
+
+def measure_layout(path, page=None) -> dict:
+    """The panel grid of one page, for drawing new content in the same boxes: `boxes` [{"x", "y", "w", "h"
+    (fractions of the page), "lines", "pitch", "cap", "columns", "header", "row_rule", "kind"}] in reading order,
+    the content area they were cut from, and the page's own `measure_page` under "page"."""
+    p = path if isinstance(path, Page) else Page(path)
+    m = page or measure_page(p)
+    W, H = p.w, p.h
+    top = int((m["content_top"] or 0.15) * H)
+    wide = sorted(r["y"] for r in m["rules"] if r["x1"] - r["x0"] >= 0.6 and r["y"] > 0.8)
+    bottom = int(min([m["notes"]["top"] if m["notes"] else 0.93] + wide[:1] + [(m["band"] or {}).get("y", 1)]) * H)
+    x0, x1 = int(0.015 * W), int(0.985 * W)
+    slabs = _slabs(p)
+    boxes = []
+    for bx0, by0, bx1, by1 in _cut(p, x0, top, x1, bottom):
+        if (bx1 - bx0) < 0.08 * W or (by1 - by0) < 0.02 * H:   # a stray label or mark, not a panel
+            continue
+        t = _box_table(p, slabs, bx0, by0, bx1, by1)
+        kind = "table" if t["lines"] >= 3 and len(t["columns"]) >= 2 else "text" if t["lines"] >= 2 else "figure"
+        boxes.append({"x": round(bx0 / W, 4), "y": round(by0 / H, 4), "w": round((bx1 - bx0) / W, 4),
+                      "h": round((by1 - by0) / H, 4), "kind": kind, **t})
+    boxes.sort(key=lambda b: (round(b["y"] / 0.04), b["x"]))
+    return {"size": (W, H), "content": [top / H, bottom / H], "boxes": boxes, "page": m}
+
+
 # ---------- native .pptx ----------
 
 _A = "{http://schemas.openxmlformats.org/drawingml/2006/main}"
