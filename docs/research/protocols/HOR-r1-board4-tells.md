@@ -67,3 +67,17 @@ AG's best configuration on the 20 Q pages, re-rendered today with `scripts/wave5
 
 ---
 ## Results (appended after the data)
+
+Data: `firm-memory-hor/r1-board4-tells/`. Write-up: [2026-12-23-hor-r1-board4-tells.md](../2026-12-23-hor-r1-board4-tells.md).
+
+**Deviation D1** (applied after the first after-render): `notes.reflow` takes fewer columns than the profile's count only when the block is no taller. The registered rule made the notes taller on MS-DCF (least type 0.74 → 0.68) and MS-PREC (1.00 → 0.95).
+
+| criterion | registered rule | with D1 |
+|---|---|---|
+| 1. tells removed on ≥5 of 17 base pages | pass | **pass: 10 of 17** |
+| 2. 0 new defects on 20 pages | **fail** (type shrank on MS-DCF, MS-PREC) | **pass: 0** |
+| 3. golden test and suite green | pass | **pass: 1277 passed, 6 skipped** |
+| 4. 0 invented numbers | pass | **pass: 0 on 19 pages; 0 on 590 K pages** |
+| 5. K counts no worse than 214 / 164 / 129 | not run | **pass: 214 / 164 / 129, 0 gained / 0 lost** |
+
+Proxy-ready pairs are built for the 17 base pages. No judge was run.
