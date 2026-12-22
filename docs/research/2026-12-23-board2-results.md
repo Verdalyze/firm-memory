@@ -43,3 +43,10 @@ Driver: `scripts/wave4_u.py`, committed with the banker prompt hash before any m
 - **Model-vs-model**: the banker agrees with the lower-`type_spread` rule on 17 of 20 pairs where that feature differs, more often than the owner does (15 of 20). The only other model arm (GPT, H-gpt) is still pending from Codex. Compose's hand score agrees with the owner on 12 of 30 and with the banker on 14 of 30 (both at chance).
 - **Decision rules, as registered**: H-type is supported after Holm over the two arms in hand, so `type_spread` enters compose as a penalty, with the caveat that the owner's consistency of 1 in 6 weakens any reading and that H-gpt's p can push the adjusted value over 0.05. H-banker is not supported, so the banker persona may not be used to choose; whether it may filter is not decided by this test.
 - **Caveats**: `type_spread` may be confounded with the form axis (columns redraws add chart text sizes); the registered analysis does not adjust for that and it was not run as an extra. 40 of 40 Opus calls were used (36 planned, 4 re-asks for 3 replies that did not parse as JSON; q2 and q13 needed a second answer, q13 a third). The prompt was not changed between calls.
+
+## Exploratory addendum: is H-type only a form effect? (controller, 22 Dec)
+- **Form pairs:** on all 11 decisive form pairs where `type_spread` differs, the lower-spread page is the table "as written", so there the hypothesis is inseparable from a table preference. The owner picked it on 8 of 11.
+- **Arrangement, lead and split pairs**, where the forms are the same: the owner picked the lower-spread page on 7 of 9.
+- So the direction holds outside the form confound, on very few pairs.
+
+Combined with wave 3 O (16/22 on board 1, exploratory) this is the only signal that has appeared twice. It is still fragile: the owner reproduced 1 of 6 repeats, and the Holm adjustment depends on the pending H-gpt arm.
