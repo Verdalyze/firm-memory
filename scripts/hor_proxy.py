@@ -464,6 +464,296 @@ def reward(pairs_dir, config="r1"):
     return res
 
 
+# --- HOR-r2 graded tell-count scorer (docs/research/protocols/HOR-r2-graded-proxy.md) --------------------------------
+OUT2 = ROOT / "firm-memory-hor" / "r2-graded-proxy"
+CAP2 = 300  # registered budget for HOR-r2 model calls
+TELL_TAGS = ("labels and text", "notes and footnotes", "placeholder or wrong content", "type and fonts", "table style",
+             "chart design", "colours", "spacing and alignment", "density and fill", "rules and lines", "other")
+PROMPT_TELLS = (
+    "Read the image page.jpg in this folder. It is the body of one slide from an M&A board book: the title band and "
+    "page footer are cropped away, and logos may have been erased. List every concrete, visible defect on it that "
+    "suggests the page was NOT produced by an investment bank's own presentation team, i.e. anything a bank's "
+    "graphics team would not let through. List only flaws you can point to on the image, not matters of taste and "
+    "not facts you cannot check. For each give one tag from: " + ", ".join(TELL_TAGS) + "; a box [x0, y0, x1, y1] "
+    "as fractions of the image width and height (0,0 is the top-left corner) around the flaw; and a short "
+    "description. Then give bank_made: your 0-100 confidence that a bank's own team produced this page. Answer only "
+    "JSON {\"tells\": [{\"tag\": \"...\", \"box\": [x0, y0, x1, y1], \"what\": \"...\"}], \"bank_made\": 0-100}. "
+    "An empty list is a valid answer.")
+# Crop (top, bottom) as fractions of the page, the same on our before / after page and the real page: under the
+# lowest title or subtitle line of any version, down to the page bottom (or above a footer row that holds only marks).
+CROPS = {
+    "CITI-PREM": (0.145, 1.0), "CV-COMPS": (0.215, 1.0), "CV-DCF": (0.175, 1.0), "CV-PREC": (0.135, 1.0),
+    "EV-PREM": (0.13, 0.915), "GS-DCF": (0.20, 1.0), "GS-FF": (0.205, 1.0), "GS-PREC": (0.20, 1.0),
+    "JPM-COMPS": (0.125, 1.0), "JPM-DCF": (0.14, 1.0), "JPM-FF": (0.125, 1.0), "KR-COMPS": (0.175, 1.0),
+    "MO-DCF": (0.10, 1.0), "MO-PREM": (0.108, 1.0), "MS-DCF": (0.17, 0.935), "MS-FF": (0.19, 0.935),
+    "MS-PREC": (0.20, 0.935),
+}
+DEFAULT_CROP = (0.15, 1.0)  # pages with no registered crop
+# Real-only marks the board-4 masks did not cover, erased on the real page (page fractions).
+EXTRA_REAL_MARKS = {"GS-FF": [(0.045, 0.29, 0.09, 0.68)]}  # the A-D badge circles left of the methodology rows
+# Real pages whose marks cannot be erased without erasing content: their real-page item is dropped.
+DROP_REAL = {
+    "GS-PREC": "client logos stand in for the acquirer and target names",
+    "JPM-COMPS": "client logos stand in for company names",
+    "JPM-FF": "client logos (MTN oval, helios) sit inside the chart",
+    "MS-DCF": "hand-drawn red circles around sensitivity values",
+    "MS-PREC": "hand-drawn red circles around implied prices",
+}
+
+
+def norm_box(b):
+    """A judge's box, clamped to [0, 1] and ordered; anything unreadable is the whole image."""
+    try:
+        x0, y0, x1, y1 = (min(1.0, max(0.0, float(v))) for v in b)
+    except (TypeError, ValueError):
+        return [0.0, 0.0, 1.0, 1.0]
+    return [min(x0, x1), min(y0, y1), max(x0, x1), max(y0, y1)]
+
+
+def _iou(a, b):
+    w = min(a[2], b[2]) - max(a[0], b[0])
+    h = min(a[3], b[3]) - max(a[1], b[1])
+    inter = max(0.0, w) * max(0.0, h)
+    union = (a[2] - a[0]) * (a[3] - a[1]) + (b[2] - b[0]) * (b[3] - b[1]) - inter
+    return inter / union if union > 0 else 0.0
+
+
+def tells_match(a, b):
+    """Same tag and the same place: box IoU >= 0.1 or box centres within 0.08 of the image."""
+    if a["tag"] != b["tag"]:
+        return False
+    A, B = norm_box(a["box"]), norm_box(b["box"])
+    d = math.hypot((A[0] + A[2] - B[0] - B[2]) / 2, (A[1] + A[3] - B[1] - B[3]) / 2)
+    return _iou(A, B) >= 0.1 or d < 0.08
+
+
+def consensus_count(judges):
+    """judges: one list of tells per judge. Tells of different judges that match are linked; each linked group that
+    holds tells of >= 2 judges counts as one tell."""
+    nodes = [(j, t) for j, ts in enumerate(judges) for t in ts]
+    parent = list(range(len(nodes)))
+
+    def find(i):
+        while parent[i] != i:
+            parent[i] = parent[parent[i]]
+            i = parent[i]
+        return i
+    for i in range(len(nodes)):
+        for k in range(i + 1, len(nodes)):
+            if nodes[i][0] != nodes[k][0] and tells_match(nodes[i][1], nodes[k][1]):
+                parent[find(i)] = find(k)
+    groups = {}
+    for i, (j, _) in enumerate(nodes):
+        groups.setdefault(find(i), set()).add(j)
+    return sum(len(js) >= 2 for js in groups.values())
+
+
+def parse_tells(text):
+    from firm_memory.llm import extract_json
+    j = extract_json(text)
+    if not isinstance(j.get("tells"), list):
+        raise ValueError("tells")
+    tells = []
+    for t in j["tells"]:
+        if not isinstance(t, dict):
+            continue
+        tg = str(t.get("tag", "")).strip().lower()
+        tells.append({"tag": tg if tg in TELL_TAGS else "other", "box": norm_box(t.get("box")),
+                      "what": str(t.get("what", ""))})
+    bm = j.get("bank_made")
+    return {"tells": tells, "bank_made": float(bm) if isinstance(bm, (int, float)) else None}
+
+
+def _ranks(x):
+    order = sorted(range(len(x)), key=lambda i: x[i])
+    r = [0.0] * len(x)
+    i = 0
+    while i < len(order):
+        k = i
+        while k + 1 < len(order) and x[order[k + 1]] == x[order[i]]:
+            k += 1
+        for m in range(i, k + 1):
+            r[order[m]] = (i + k) / 2 + 1
+        i = k + 1
+    return r
+
+
+def spearman(x, y):
+    """Pearson r of mid ranks."""
+    rx, ry = _ranks(x), _ranks(y)
+    mx, my = sum(rx) / len(rx), sum(ry) / len(ry)
+    sx = math.sqrt(sum((v - mx) ** 2 for v in rx))
+    sy = math.sqrt(sum((v - my) ** 2 for v in ry))
+    return float("nan") if not sx or not sy else sum((a - mx) * (b - my) for a, b in zip(rx, ry)) / (sx * sy)
+
+
+def median(xs):
+    s = sorted(xs)
+    n = len(s)
+    return s[n // 2] if n % 2 else (s[n // 2 - 1] + s[n // 2]) / 2
+
+
+def prepare(src, out, crop=DEFAULT_CROP, erase=(), width=1400):
+    """Resample to `width`, fill each erase box (page fractions) with the median colour of a thin ring around it (so
+    no visible mask is left), crop rows crop[0]..crop[1] of the page, save as JPEG q85 (PNG if out ends .png)."""
+    from PIL import Image, ImageDraw
+    im = Image.open(src).convert("RGB")
+    h = round(im.height * width / im.width)
+    im = im.resize((width, h), Image.LANCZOS)
+    dr = ImageDraw.Draw(im)
+    for x0, y0, x1, y1 in (b[:4] for b in erase):
+        X0, Y0, X1, Y1 = int(x0 * width) - 2, int(y0 * h) - 2, int(x1 * width) + 2, int(y1 * h) + 2
+        ring = [im.getpixel((x, y)) for x in range(max(0, X0 - 3), min(width, X1 + 3), 2)
+                for y in (max(0, Y0 - 3), min(h - 1, Y1 + 3))]
+        ring += [im.getpixel((x, y)) for y in range(max(0, Y0 - 3), min(h, Y1 + 3), 2)
+                 for x in (max(0, X0 - 3), min(width - 1, X1 + 3))]
+        fill = tuple(int(median([p[c] for p in ring])) for c in range(3))
+        dr.rectangle([X0, Y0, X1, Y1], fill=fill)
+    im = im.crop((0, round(crop[0] * h), width, round(crop[1] * h)))
+    if str(out).endswith(".png"):
+        im.save(out)
+    else:
+        im.save(out, quality=85)
+
+
+def judge_tells(img, log_f, model=MODEL, ledger=OUT2 / "calls.jsonl", cap=CAP2):
+    """One fresh judge on a prepared page image (copied alone into a temp folder as page.jpg)."""
+    import tempfile
+    from firm_memory import llm
+    with tempfile.TemporaryDirectory(dir=OUT2 / "tmp") as d:
+        shutil.copyfile(img, Path(d) / "page.jpg")
+        for attempt in range(2):
+            if cap is not None and _calls(ledger) >= cap:
+                raise RuntimeError("registered call cap reached")
+            usage = []
+            text = llm.ask(PROMPT_TELLS, cwd=Path(d), model=model, tools="Read", usage=usage)
+            with open(ledger, "a") as f:
+                f.write(json.dumps({"img": str(img), "attempt": attempt, **(usage[0] if usage else {})}) + "\n")
+            try:
+                rec = {"img": str(img), "sha": _h(img), "attempt": attempt, "raw": text, **parse_tells(text)}
+                log_f.write_text(json.dumps(rec, indent=1))
+                return rec
+            except ValueError:
+                continue
+    rec = {"img": str(img), "raw": text, "invalid": True}
+    log_f.write_text(json.dumps(rec, indent=1))
+    return rec
+
+
+def page_score(recs):
+    """recs: the judges' parsed replies on one image -> primary (consensus tell count) and secondary (mean bank_made)."""
+    ok = [r for r in recs if not r.get("invalid")]
+    bm = [r["bank_made"] for r in ok if r.get("bank_made") is not None]
+    return {"tells": consensus_count([r["tells"] for r in ok]) if ok else None, "judges": len(ok),
+            "bank_made": sum(bm) / len(bm) if bm else None,
+            "raw_tells": [len(r["tells"]) for r in ok]}
+
+
+def _our_marks(png):
+    """Our logo / page-number / Kestrel footer boxes, read from the pptx beside the png (if any)."""
+    pptx = Path(png).with_suffix(".pptx")
+    if not pptx.exists():
+        return []
+    import wave5_ag_board as bd
+    return bd.our_boxes(pptx)
+
+
+def _real_marks(key):
+    import wave5_ag_board as bd
+    return [b for b in bd.MASKS.get(key, [])] + EXTRA_REAL_MARKS.get(key, [])
+
+
+def score_images(items, out_dir, judges=3, run="r1", model=MODEL, ledger=None, cap=CAP2):
+    """items [(id, prepared image)] -> {id: page_score}; logs under out_dir/panel/<run>/; resumable."""
+    out_dir = Path(out_dir)
+    (out_dir / "panel" / run).mkdir(parents=True, exist_ok=True)
+    (OUT2 / "tmp").mkdir(parents=True, exist_ok=True)
+    ledger = ledger or out_dir / "calls.jsonl"
+    jobs = [(iid, img, out_dir / "panel" / run / f"{iid}-j{j}.json") for iid, img in items for j in range(judges)]
+    todo = [jb for jb in jobs if not jb[2].exists()]
+    print(len(todo), "calls to make", flush=True)
+    with ThreadPoolExecutor(6) as ex:
+        for r in ex.map(lambda a: judge_tells(a[1], a[2], model=model, ledger=ledger, cap=cap), todo):
+            print(Path(r["img"]).name, "INVALID" if r.get("invalid") else len(r["tells"]), flush=True)
+    res = {}
+    for iid, _ in items:
+        res[iid] = page_score([json.loads(f.read_text()) for _, _, f in (jb for jb in jobs if jb[0] == iid)])
+    return res
+
+
+def tells_manifest(manifest, out_dir, judges=3, run="r1"):
+    """Round-3 entry point. manifest: JSON list of {page, ours_png, real_png} (optional: crop [top, bottom], erase_ours,
+    erase_real as lists of page-fraction boxes). Writes out_dir/scores.json {page: {ours: score, real: score, gap}}.
+    Our marks are read from ours_png's sibling .pptx when present; the real page's from the registered board-4 boxes."""
+    out_dir = Path(out_dir)
+    (out_dir / "prepared").mkdir(parents=True, exist_ok=True)
+    items, meta = [], {}
+    for m in json.loads(Path(manifest).read_text()):
+        key = m["page"]
+        crop = tuple(m.get("crop") or CROPS.get(key, DEFAULT_CROP))
+        o = out_dir / "prepared" / f"{key}-ours.jpg"
+        prepare(m["ours_png"], o, crop, m.get("erase_ours") or _our_marks(m["ours_png"]))
+        items.append((f"{key}-ours", o))
+        meta[key] = {"crop": crop}
+        if m.get("real_png") and key not in DROP_REAL:
+            r = out_dir / "prepared" / f"{key}-real.jpg"
+            prepare(m["real_png"], r, crop, m.get("erase_real") or _real_marks(key))
+            items.append((f"{key}-real", r))
+        elif key in DROP_REAL:
+            meta[key]["real_dropped"] = DROP_REAL[key]
+    res = score_images(items, out_dir, judges=judges, run=run, ledger=out_dir / "calls.jsonl", cap=None)
+    out = {k: {**meta[k], "ours": res[f"{k}-ours"], "real": res.get(f"{k}-real")} for k in meta}
+    for v in out.values():
+        if v["real"] and v["real"]["tells"] is not None and v["ours"]["tells"] is not None:
+            v["gap"] = v["ours"]["tells"] - v["real"]["tells"]
+    (out_dir / "scores.json").write_text(json.dumps(out, indent=1))
+    print(json.dumps({k: [v["ours"]["tells"], (v["real"] or {}).get("tells")] for k, v in out.items()}))
+    return out
+
+
+# validation sets (a)-(c)
+R1T = ROOT / "firm-memory-hor" / "r1-board4-tells"
+CHANGED = ("CITI-PREM", "CV-COMPS", "CV-DCF", "CV-PREC", "GS-FF", "GS-PREC", "JPM-FF", "MO-DCF", "MO-PREM", "MS-FF")
+IDENTICAL = ("EV-PREM", "GS-DCF", "JPM-COMPS", "JPM-DCF", "KR-COMPS", "MS-DCF", "MS-PREC")
+
+
+def r2_stage():
+    import wave4_q_teardown as q
+    d = OUT2 / "stage"
+    d.mkdir(parents=True, exist_ok=True)
+    rows = {}
+    for key in CHANGED + IDENTICAL:
+        for arm in ("before", "after"):
+            png = R1T / "pages" / key / arm / "best.png"
+            prepare(png, d / f"{key}-{arm}.jpg", CROPS[key], _our_marks(png))
+        if key not in DROP_REAL:
+            prepare(q.OUT / key / "real.jpg", d / f"{key}-real.jpg", CROPS[key], _real_marks(key))
+        rows[key] = {"set": "changed" if key in CHANGED else "identical", "real_dropped": DROP_REAL.get(key)}
+    (OUT2 / "stage.json").write_text(json.dumps(rows, indent=1))
+    print(len(list(d.glob("*.jpg"))), "images staged")
+
+
+def r2_items(which):
+    d = OUT2 / "stage"
+    keys = CHANGED + IDENTICAL
+    if which == "main":  # before, after, real
+        return [(f"{k}-{a}", d / f"{k}-{a}.jpg") for k in keys for a in ("before", "after", "real")
+                if (d / f"{k}-{a}.jpg").exists()]
+    return [(f"{k}-after", d / f"{k}-after.jpg") for k in keys]  # retest
+
+
+if __name__ == "__main__" and len(sys.argv) > 1 and sys.argv[1] in ("tells", "r2stage", "r2panel"):
+    cmd = sys.argv[1]
+    if cmd == "tells":  # tells MANIFEST OUT_DIR [JUDGES]
+        tells_manifest(sys.argv[2], sys.argv[3], judges=int(sys.argv[4]) if len(sys.argv) > 4 else 3)
+    elif cmd == "r2stage":
+        r2_stage()
+    else:  # r2panel main|retest
+        res = score_images(r2_items(sys.argv[2]), OUT2, run=sys.argv[2])
+        (OUT2 / f"scores-{sys.argv[2]}.json").write_text(json.dumps(res, indent=1))
+    sys.exit(0)
+
+
 if __name__ == "__main__":
     cmd = sys.argv[1]
     (OUT / "panel").mkdir(parents=True, exist_ok=True)
