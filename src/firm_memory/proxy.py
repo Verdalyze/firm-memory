@@ -116,3 +116,104 @@ def fetch_proxy(root: Path, deals: int | None, fetch: Callable[[str], bytes]) ->
         atomic_write(folder / "proxy.json", json.dumps({"url": url, "form": form, "accession": acc}).encode())
         saved += 1
     return saved
+
+
+_PROJ_HEAD = re.compile(r"(?i)prospective financial information|projected financial information|projections|forecasts")
+_CANON = re.compile(r"(?i)prospective financial information|projected financial information|^certain\b|"
+                    r"financial (projections|forecasts)")
+_PROJ_END = re.compile(r"(?i)^(opinions? of|interests of|background of|reasons for|financing\b|material u\.s\.|regulatory "
+                       r"approvals|appraisal rights|the merger agreement|recommendation of|summary of .*financial analys|"
+                       r"[A-Z][\w ,&’'/()-]{0,80}\b(Analysis|Analyses)$)")
+_CELL = re.compile(r"(?i)^(\$|—|–|-|n\.?[am]\.?|nm|[$€£]?\s?\(?[$€£]?-?\d[\d,]*(\.\d+)?\)?\s?(%|x|bps|k|mm|m|bn)?|(fy|cy|q[1-4])?\s?"
+                   r"20\d\d\s?[eapb]?(\(\d+\))?|year \d{1,2})$")
+
+
+_YEAR = re.compile(r"(?i)^(((fy|cy|h[12]|q[1-4])\s?)?20\d\d\s?[eapb]?(\(\d+\))?|year \d{1,2})$")
+
+
+def _head(ln):
+    return next((t.strip() for t in ln.split("\t") if t.strip()), "")
+
+
+def _tokens(lines):
+    for ln in lines:
+        for tok in ln.split("\t"):
+            if tok.strip():
+                yield tok.strip()
+
+
+def _titled(h):  # a heading, not a sentence that mentions projections: most longer words are capitalised
+    words = [w for w in re.findall(r"[A-Za-z][\w’'-]*", h) if len(w) > 3]
+    return sum(w[0].isupper() for w in words) * 2 >= len(words)
+
+
+def _rows(lines):
+    """Re-joins a table that html_to_text split into one cell per line: a text token opens a row, cells extend it."""
+    rows = []
+    for tok in _tokens(lines):
+        if tok == ")" and rows and len(rows[-1]) > 1:  # "(249" and ")" split over two lines
+            rows[-1][-1] += ")"
+        elif _CELL.match(tok) and rows:
+            if tok != "$":
+                rows[-1].append(tok)
+        else:
+            rows.append([tok])
+    return rows
+
+
+def _section(lines, i):
+    out, cells, quiet = [_head(lines[i])], 0, 0
+    for ln in lines[i + 1:]:
+        h = _head(ln)
+        if len(h) <= 90 and not h.endswith((".", ",", ";")) and _titled(h) and _PROJ_END.match(h):  # heading, not prose
+            break
+        n = sum(1 for t in _tokens([ln]) if _CELL.match(t) and t != "$")
+        cells, quiet = cells + n, 0 if n else quiet + 1
+        if quiet > (250 if cells else 400):
+            break
+        out.append(ln)
+    return out
+
+def _score(sec):  # numeric cells in tables whose header row runs across years; analysis tables score nothing
+    got, in_years = 0, False
+    for r in _rows(sec[1:]):
+        years = sum(bool(_YEAR.match(c)) for c in r)
+        if years >= 3:
+            in_years = True
+        elif len(r) == 1 and len(r[0]) > 100:
+            in_years = False
+        elif in_years:
+            got += len(r) - 1
+    return got
+
+
+def projections(text: str, limit: int = 12000) -> str:
+    """The management projections section ("Certain Unaudited Prospective Financial Information", "Financial
+    Projections", "Forecasts", ...) with its tables rebuilt as "label | cell | cell" rows, at most `limit` characters.
+    Of all heading lines that name it, the one followed by the most table cells wins, so the table of contents loses.
+    Empty string when no such section has a table."""
+    lines = text.splitlines()
+    heads = [i for i, ln in enumerate(lines) if (h := _head(ln)) and len(h) <= 90
+             and _PROJ_HEAD.search(h) and h[0].isupper() and not re.search(r"[.;,:“”\"]$|^[“\"]", h) and _titled(h)]
+
+    best, best_key = None, (0, False)
+    for i in heads:  # ties go to the standard caption over a table label that happens to name projections
+        sec = _section(lines, i)
+        if (key := (_score(sec), bool(_CANON.search(sec[0])))) > best_key:
+            best, best_key = sec, key
+    best_cells = best_key[0]
+    if not best or best_cells < 6:
+        return ""
+    out, size = [], 0
+    for r in _rows(best[1:]):
+        if len(r) == 1 and len(r[0]) > 100:  # prose: drop boilerplate, keep the start of lines that carry figures
+            if not re.search(r"\$\s?\d|\d\s?%", r[0]):
+                continue
+            if len(r[0]) > 300:
+                r = [r[0][:300].rsplit(" ", 1)[0] + " …"]
+        row = " | ".join(r)
+        if size + len(row) + 1 > limit - len(best[0]) - 1:
+            break
+        out.append(row)
+        size += len(row) + 1
+    return "\n".join([_head(best[0])] + out)

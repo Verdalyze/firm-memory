@@ -429,6 +429,11 @@ def _styled_notes(s, sl):
     rule = (STYLE.get("footer") or {}).get("rule")
     if rule and top < rule["y"] * s.h < nt["bottom"] * s.h:  # too long for below the footer rule: sit above it
         top = rule["y"] * s.h - 0.04 * EMU_IN - h
+    ft = STYLE.get("footer") or {}
+    fy, px1 = ft.get("y", 1) * s.h, ft.get("page_x1", 1 - STYLE.get("margin", 0.057)) * W
+    fh = round(ft.get("size", 0) * s.h / PT * 2) / 2 * LINE * PT
+    if top < fy + fh and fy < top + h and nt.get("x1", 1 - STYLE.get("margin", 0.057)) * W > px1 - 0.12 * EMU_IN:  # page number about 0.1 in wide
+        raise ValueError("notes do not fit: they would cover the page number")
     for c in range(cols):
         chunk = flat[c * per:(c + 1) * per]
         if chunk:

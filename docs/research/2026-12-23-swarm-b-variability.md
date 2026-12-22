@@ -192,3 +192,30 @@ arrange any new panel kind the renderer draws, because it reads geometry back fr
   beats perturbed copies" test.
 - `_natural` for the stretch check uses the smallest font found in the frame. That is approximate for tables
   that wrap.
+
+## Blind external review (added after Codex froze its verdicts, codex-034 and codex-035)
+
+The 14 rendered picks were renamed at random (seed 20261222) and reviewed blind by three independent OpenAI contexts in Codex. The question was the banker one: fewer edits to fit the rest of this book? The key was revealed only after all three verdict sets were frozen. These are correlated model judgments, not human ones.
+
+| Page | Blind id | Codex accepts | compose strict rules |
+|---|---|---|---|
+| CITI14 v1 | 605 | 3/3 | fail (no strict candidate; looser pick) |
+| GS6 v1 | 294 | 3/3 | pass |
+| MS19 v1 | 193 | 2/3 | fail (stretched side table) |
+| MS19 v2 | 629 | 3/3 | pass |
+| MS9 v1 | 320 | 1/3 | pass |
+| MS9 v2 | 588 | 3/3 | pass |
+| Soho 1 | 632 | 0/3 | fail |
+| Soho 2 | 658 | 3/3 | pass |
+| Soho 3 | 255 | 0/3 | fail |
+| Soho 4 v1 | 758 | 2/3 | fail |
+| Soho 4 v2 | 493 | 2/3 | pass |
+| Soho 5 v1 | 197 | 1/3 | pass |
+| Soho 5 v2 | 965 | 0/3 | fail |
+| Soho 5 v3 | 778 | 1/3 | pass |
+
+**Reading**
+- **The hard rules recognise bad layouts.** All 3 unanimous rejects fail the strict rules, and 4 of the 5 unanimous accepts pass them.
+- **The rules don't pick winners.** They agree with the majority on 8 of 14 pages, and the split pages are at chance. The objective filters well but does not rank.
+- **Real variability is rare so far.** Two of the 9 content sets (MS19 and Soho 4) have two distinct variants that a majority accepts. MS9's two variants are near-identical in topology (all three judges said so), so they are one layout, not two.
+- **Skeletons repeat across different content.** Judges called MS19 v1 / Soho 4 v2 and Soho 3 / Soho 1 the same skeleton. The enumerator reuses a few frames, which is the homogenisation risk the literature warns about, at deck level.

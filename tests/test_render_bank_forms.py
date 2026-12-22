@@ -267,3 +267,24 @@ def test_a_long_spanner_label_shrinks_to_one_line_above_its_rule(tmp_path):
     size = int(re.search(r'sz="(\d+)"', sp).group(1)) / 100
     from firm_memory.render_pptx import text_w
     assert sp.count("<a:p>") == 1 and text_w("Premium Paid to Unaffected and One-Day Prior Prices", size, True) <= w
+
+
+def test_goldman_five_line_notes_never_overlap_the_footer(tmp_path):
+    slide = dict(EXAMPLE["slides"][1], footnotes=[f"Note {i}: cash flows are discounted to 31-Dec-2025 using the "
+                                                  f"mid-year convention and figures are rounded." for i in range(5)])
+    out = tmp_path / "gs.pptx"
+    render(_v2(slide), out, (1100, 849), style="goldman-sachs")
+    xml, h = _slide(out, 1), round(12192000 * 849 / 1100)
+    _, ny, _, nh = _shape(xml, "Notes")
+    _, ry, _, _ = _shape(xml, "Footer rule")
+    _, py, _, _ = _shape(xml, "Page number")
+    assert ny + nh <= ry and ny + nh <= py
+
+
+def test_notes_that_would_cover_the_page_number_fail_loudly(tmp_path):
+    style = copy.deepcopy(STYLE)
+    style["notes"].update(bottom=0.99, max_h=0.3, run_on=False, x1=0.97)
+    style["footer"] = dict(style["footer"], band=None, rule=None, y=0.96)
+    slide = dict(EXAMPLE["slides"][1], footnotes=["A long note that runs on. " * 30] * 2)
+    with pytest.raises(ValueError, match="notes do not fit"):
+        render(_v2(slide), tmp_path / "n.pptx", style=style)
