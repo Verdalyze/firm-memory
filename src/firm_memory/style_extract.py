@@ -903,3 +903,316 @@ def extract_pptx(path) -> dict:
         conf.update({f"title.{k}": 0.9 for k in t if k not in ("case", "max_lines")})
     prof["confidence"] = conf
     return prof
+
+
+# ---------- table micro-style (wave 4 Z) ----------
+
+TAB_COV = 0.45      # a row of a table box is a rule or fill row when this share of its width is non-white
+TAB_THICK = 1.8     # effective rule thickness (px, darkness-weighted) from which a header rule is "thick"
+TAB_BOLD = 1.3      # a line whose mean stroke run is this many times the table median is bold
+TAB_ITALIC = 1.08   # shear gain (forward over backward slant) from which a label is italic
+
+
+def _row_runs(p, x0, y0, x1, y1):
+    """Rule and fill runs of a box: rows whose non-white share passes TAB_COV, grouped. Each run: top, bottom
+    (exclusive), kind (rule = thin; fill = light and thick; band = dark and thick), colour, effective thickness.
+    A dark rule touching a fill (a rule under a header fill) is split off the fill."""
+    wd = x1 - x0
+    cov, mean_l = [], []
+    for y in range(y0, y1):
+        L, S = p.L[y][x0:x1], p.S[y][x0:x1]
+        cov.append(sum(map(lambda l, s: l < 246 or s >= 14, L, S)) / wd)
+        mean_l.append(sum(L) / wd)
+    thin_max = max(3, round(0.005 * p.h))
+
+    def colour(i, e):
+        px = [p.px(x, y) for y in range(y0 + i, y0 + e) for x in range(x0, x1, 3)
+              if p.L[y][x] < 246 or p.S[y][x] >= 14]
+        bins = {}
+        for c in px:   # the dominant colour: a fill's own, not its text's or anti-aliased edges'
+            bins.setdefault((c[0] >> 4, c[1] >> 4, c[2] >> 4), []).append(c)
+        mid = max(bins.values(), key=len) if bins else [(255, 255, 255)]
+        col = tuple(statistics.median(c[k] for c in mid) for k in range(3))
+        same = sum(1 for c in px if max(abs(c[k] - col[k]) for k in range(3)) <= 16) / max(len(px), 1)
+        return col, same
+
+    def dom(y):
+        bins = {}
+        for x in range(x0, x1, 2):
+            if p.L[y][x] < 246 or p.S[y][x] >= 14:
+                k = (p.R[y][x] >> 5, p.G[y][x] >> 5, p.B[y][x] >> 5)
+                bins[k] = bins.get(k, 0) + 1
+        return max(bins, key=bins.get) if bins else None
+
+    def emit(i, e, out):
+        n = e - i
+        if n > thin_max:   # split where the row's dominant colour changes (a rule under a fill, a band over a fill)
+            ds = [dom(y0 + k) for k in range(i, e)]
+            cuts = [k for k in range(1, n) if ds[k] != ds[k - 1]]
+            if cuts:
+                segs, a = [], 0
+                for c in cuts + [n]:
+                    segs.append([a, c])
+                    a = c
+                ml = lambda sg: sum(mean_l[i + k] for k in range(*sg)) / (sg[1] - sg[0])
+                keep = []   # a short segment stays only if clearly darker than its neighbours (a rule)
+                for j, sg in enumerate(segs):
+                    nb = [ml(segs[q]) for q in (j - 1, j + 1) if 0 <= q < len(segs) and segs[q][1] - segs[q][0] > thin_max]
+                    if sg[1] - sg[0] <= thin_max and not (nb and ml(sg) < min(nb) - 30) and keep:
+                        keep[-1][1] = sg[1]
+                    elif keep and keep[-1][1] - keep[-1][0] <= thin_max and not (ml(keep[-1]) < ml(sg) - 30):
+                        keep[-1][1] = sg[1]
+                    else:
+                        keep.append(list(sg))
+                if len(keep) > 1:
+                    for a, c in keep:
+                        emit(i + a, i + c, out)
+                    return
+        col, same = colour(i, e)
+        lo = max(0, i - 1)
+        dark = [255 - mean_l[k] for k in range(lo, min(len(cov), e + 1))]
+        eff = sum(dark) / max(max(dark), 1)
+        thin = n <= thin_max
+        big = n >= max(4, 0.012 * p.h)
+        kind = ("rule" if thin and _lum(col) < 235 else None if thin else
+                "band" if _lum(col) < 150 and big else "fill" if big and same >= 0.35 else None)
+        if kind:
+            out.append({"y0": y0 + i, "y1": y0 + e, "kind": kind, "color": _hex(col), "eff": round(eff, 2)})
+
+    out, i = [], 0
+    while i < len(cov):
+        if cov[i] < TAB_COV:
+            i += 1
+            continue
+        e = i
+        while e < len(cov) and cov[e] >= TAB_COV:
+            e += 1
+        emit(i, e, out)
+        i = e
+    return out
+
+
+def _stroke(p, y0, y1, x0, x1):
+    """Mean horizontal ink-run length in the middle half of a text line (px): stroke weight."""
+    lens = []
+    h = y1 - y0
+    for y in range(y0 + h // 4, y0 + max(3 * h // 4, h // 4 + 1)):
+        row, run = p.ink[y], 0
+        for x in range(x0, x1 + 1):
+            if x < x1 and row[x]:
+                run += 1
+            elif run:
+                lens.append(run)
+                run = 0
+    return statistics.mean(lens) if len(lens) >= 4 else None
+
+
+def _slant(p, y0, y1, x0, x1):
+    """Sharpness of the column profile sheared forward over the same shear backward (best of slants 0.1-0.3):
+    about 1 for roman type, above TAB_ITALIC for italics (stems line up only once the rows are sheared back)."""
+    h = y1 - y0
+    pts = [(x, y - y0) for y in range(y0, y1) for x in range(x0, x1) if p.ink[y][x]]
+    if len(pts) < 20 or h < 5:
+        return 1.0
+
+    def sharp(k):
+        prof = {}
+        for x, dy in pts:
+            c = round(x + k * (dy - h / 2))
+            prof[c] = prof.get(c, 0) + 1
+        return sum(v * v for v in prof.values())
+    return max(sharp(k) / max(sharp(-k), 1) for k in (0.1, 0.15, 0.2, 0.25, 0.3))  # mirror: blur cancels out
+
+
+def _measure_box(p, x0, y0, x1, y1):
+    W, H = p.w, p.h
+    lines = _lines_in(p, x0, y0, x1, y1)
+    runs = _row_runs(p, x0, y0, x1, y1)
+    out = {"x": x0 / W, "y": y0 / H, "w": (x1 - x0) / W, "h": (y1 - y0) / H, "lines": len(lines)}
+    if len(lines) < 3:
+        return None
+    # header: the first boundary (rule, band, or a fill with an empty label column) with text or a band above it
+    # and half the lines below, in the top 45%; stacked boundaries (banner, spanner band, header fill, rule) chain
+    lh = statistics.median(h for _, h in lines)
+    lab_x = x0 + int(0.2 * (x1 - x0))
+    no_label = lambda r: not any(any(p.ink[y][x0:lab_x]) for y in range(r["y0"], r["y1"]))
+    ok = lambda r: r["kind"] in ("rule", "band") or (r["kind"] == "fill" and no_label(r))
+    chain = []
+    for r in runs:
+        if not chain:
+            if ok(r) and r["y0"] <= y0 + 0.45 * (y1 - y0) and sum(t >= r["y1"] for t, _ in lines) >= 0.5 * len(lines) \
+                    and (r["kind"] != "rule" or any(t < r["y0"] for t, _ in lines)):
+                chain.append(r)
+        elif ok(r) and r["y0"] - chain[-1]["y1"] <= 0.6 * lh + 2 \
+                and not any(chain[-1]["y1"] <= t and t + h <= r["y0"] for t, h in lines):
+            chain.append(r)
+        else:
+            break
+    head_end = chain[-1]["y1"] if chain else lines[0][0] + lines[0][1]
+    head_run = chain[-1] if chain else None
+    fills = [r for r in chain if r["kind"] in ("band", "fill") and r["y1"] >= head_end - 1.2 * lh]
+    hf = fills[-1] if fills else None   # the fill the column-header row sits on
+    band = hf if hf and hf["kind"] == "band" else None
+    lfill = hf if hf and hf["kind"] == "fill" else None
+    out["header_fill"] = "dark" if band else "light" if lfill else "none"
+    out["header_fill_color"] = (band or lfill or {}).get("color")
+    hr = head_run if head_run and head_run["kind"] == "rule" else None
+    if band and not hr:  # a rule right under a dark band
+        hr = next((r for r in runs if r["kind"] == "rule" and band["y1"] <= r["y0"] <= band["y1"] + 3), None)
+    out["header_rule"] = "none" if not hr else "thick" if hr["eff"] >= TAB_THICK else "thin"
+    out["header_rule_color"], out["header_rule_eff"] = (hr or {}).get("color"), (hr or {}).get("eff")
+    body = [ln for ln in lines if ln[0] >= head_end]
+    out["body_lines"] = len(body)
+    brules = [r for r in runs if r["kind"] == "rule" and r["y0"] >= head_end and r["y1"] < y1 - 2]
+    bfills = [r for r in runs if r["kind"] == "fill" and r["y1"] > head_end]
+    fill_lines = [ln for ln in body if any(f["y0"] <= ln[0] + 1 and f["y1"] >= ln[0] + ln[1] - 1 for f in bfills)]
+    alt = len(bfills) >= 3 and 0.3 <= len(fill_lines) / max(len(body), 1) <= 0.7 and \
+        len({f["color"] for f in bfills}) <= 2 and all(
+            sum(1 for ln in body if a["y1"] <= ln[0] < b["y0"]) == 1 for a, b in zip(bfills, bfills[1:]))
+    out["rows"] = "banded" if alt else "rules" if len(brules) >= 0.5 * max(len(body) - 1, 1) and len(brules) >= 3 else "none"
+    out["row_rule_color"] = _aggc([r["color"] for r in brules], len(brules), 0.2)[0] if brules else None
+    out["body_fill"] = bool(fill_lines) or any(f["y0"] >= head_end for f in bfills)  # post hoc: merged text lines hide fills
+    out["body_fill_color"] = _aggc([f["color"] for f in bfills], len(bfills), 0.05)[0] if bfills else None
+    # label column: the first ink block of each line, up to the first gutter of 1.5% of the width
+    gut = max(3, int(0.015 * W))
+    strokes, labels = [], []
+    for t, hgt in body:
+        cols = [any(p.ink[y][x] for y in range(t, t + hgt)) for x in range(x0, x1)]
+        xs = [i for i, v in enumerate(cols) if v]
+        if not xs:
+            continue
+        a, e = xs[0], xs[0]
+        for i in xs[1:]:
+            if i - e > gut:
+                break
+            e = i
+        labels.append((t, hgt, x0 + a, x0 + e + 1))
+        strokes.append(_stroke(p, t, t + hgt, x0, x1))
+    ok = [s for s in strokes if s]
+    med = statistics.median(ok) if ok else None
+    bold = [s and med and s >= TAB_BOLD * med for s in strokes]
+    out["bold_rows"] = sum(bool(b) for b in bold) >= 1 and sum(not b for b in bold) >= 2
+    slants = [_slant(p, t, t + hgt, a, min(b, a + int(0.25 * W))) for t, hgt, a, b in labels]
+    out["italic_rows"] = sum(s >= TAB_ITALIC for s in slants) >= 1 and sum(s < TAB_ITALIC for s in slants) >= 1
+    out["slants"] = [round(s, 3) for s in slants]
+    out["strokes"] = [round(s / med, 2) if s and med else None for s in strokes]
+    lx = sorted(a for _, _, a, _ in labels)
+    base = statistics.median_low(lx[:max(1, len(lx) // 3)]) if lx else 0
+    near = [a for a in lx if abs(a - base) <= 0.002 * W + 1]
+    ind = [a for a in lx if 0.004 * W < a - base <= 0.06 * W]
+    out["indent"] = len(ind) >= 1 and len(near) >= 2
+    out["indent_w"] = round(statistics.median(a - base for a in ind) / W, 4) if ind else None
+    return out
+
+
+def measure_table(path, page=None) -> dict:
+    """Table micro-style of one page from pixels: per table box the header fill (none / light / dark) and colour,
+    the header rule (none / thin / thick), body-row separation (none / rules / banded), tinted body rows, bold and
+    italic rows, indented labels; and the main table (most body lines) with its width against the content width."""
+    p = path if isinstance(path, Page) else Page(path)
+    lay = measure_layout(p, page)
+    m = lay["page"]
+    tabs = []
+    for b in lay["boxes"]:
+        if b["kind"] != "table":
+            continue
+        x0, y0 = int(b["x"] * p.w), int(b["y"] * p.h)
+        t = _measure_box(p, x0, y0, x0 + int(b["w"] * p.w), y0 + int(b["h"] * p.h))
+        if t:
+            t["columns"] = len(b["columns"])
+            t["ink_cols"] = sum(c1 - c0 for c0, c1 in b["columns"])
+            tabs.append(t)
+    if not tabs:
+        return {"tables": 0}
+    main = max(tabs, key=lambda t: t["body_lines"])
+    margin = m.get("margin") or 0.05
+    content = max(1 - 2 * margin, 0.5)
+    return {"tables": len(tabs), "main": main, "all": tabs,
+            "header_fill": main["header_fill"], "header_rule": main["header_rule"], "rows": main["rows"],
+            "body_fill": any(t["body_fill"] for t in tabs), "bold_rows": any(t["bold_rows"] for t in tabs),
+            "italic_rows": any(t["italic_rows"] for t in tabs), "indent": any(t["indent"] for t in tabs),
+            "full_width": main["w"] / content >= 0.9, "width": round(main["w"] / content, 3)}
+
+
+_NEG_PAREN = re.compile(r"\(\$?\d[\d,]*\.?\d*%?x?\)")
+_NEG_MINUS = re.compile(r"(?:^|(?<=\s))[-−–]\$?\d[\d,]*\.?\d*%?x?(?=\s|$)")
+_AMOUNT = re.compile(r"(?:^|(?<=[\s(]))(\$?)\d{1,3}(?:,\d{3})+(?:\.\d+)?(?=[\s)]|$)|(?:^|(?<=[\s(]))(\$?)\d+\.\d{1,2}(?=[\s)]|$)")
+
+
+def number_format(texts) -> dict:
+    """Number conventions from stored page text: negatives in parentheses or with a minus; the dollar sign on every
+    amount, on first and total rows only, or never (share of plain amounts that carry `$`)."""
+    t = "\n".join(texts)
+    paren, minus = len(_NEG_PAREN.findall(t)), len(_NEG_MINUS.findall(t))
+    amts = _AMOUNT.findall(t)
+    dol = sum(1 for a, b in amts if a or b)
+    share = dol / len(amts) if amts else 0
+    return {"negative": "parens" if paren > minus else "minus" if minus else "none",
+            "dollar": "none" if share < 0.03 else "all" if share >= 0.7 else "first_total",
+            "counts": {"paren": paren, "minus": minus, "amounts": len(amts), "dollar": dol}}
+
+
+def _vote(vals):
+    vals = [v for v in vals if v is not None]
+    if not vals:
+        return None, 0.0
+    best = max(set(vals), key=lambda v: (vals.count(v), str(v)))
+    return best, round(vals.count(best) / len(vals), 2)
+
+
+def extract_table(pages, texts=()) -> dict:
+    """Per-filing table profile from table pages (paths or `measure_table` results) and their stored text: a
+    `table` and `numbers` section for `render_pptx` (opt-in fields), `labels` (the voted attribute per id of
+    protocol Z) and `confidence` (share of pages agreeing)."""
+    ms = [m if isinstance(m, dict) else measure_table(m) for m in pages]
+    ms = [m for m in ms if m.get("tables")]
+    lab, conf = {}, {}
+    for k in ("header_fill", "header_rule", "rows", "body_fill", "bold_rows", "italic_rows", "indent", "full_width"):
+        lab[k], conf[k] = _vote([m[k] for m in ms])
+    nf = number_format(texts) if texts else None
+    if nf:
+        lab["negative"], lab["dollar"] = nf["negative"], nf["dollar"]
+    table, numbers = {}, {}
+    mains = [m["main"] for m in ms]
+    if lab.get("header_fill") in ("dark", "light"):
+        cs = [t["header_fill_color"] for t in mains if t["header_fill"] == lab["header_fill"] and t["header_fill_color"]]
+        if cs:
+            table["header_fill"] = _aggc(cs, len(cs))[0]
+            if lab["header_fill"] == "dark":
+                table["header_color"] = "FFFFFF"
+    if lab.get("header_rule") == "none":
+        table["header_rule"] = None
+    elif lab.get("header_rule"):
+        cs = [t["header_rule_color"] for t in mains if t["header_rule"] == lab["header_rule"]]
+        table["header_rule"] = [_aggc(cs, len(cs))[0] if cs else "000000", 1.5 if lab["header_rule"] == "thick" else 0.75]
+    if lab.get("rows") == "rules":
+        cs = [t["row_rule_color"] for t in mains if t["row_rule_color"]]
+        table["row_rule"] = [_aggc(cs, len(cs))[0] if cs else "BFBFBF", 0.5]
+    elif lab.get("rows") in ("none", "banded"):
+        table["row_rule"] = None
+    if lab.get("rows") == "banded":
+        cs = [t["body_fill_color"] for t in mains if t["rows"] == "banded" and t["body_fill_color"]]
+        if cs:
+            table["band_fill"] = _aggc(cs, len(cs))[0]
+    if lab.get("body_fill"):
+        cs = [t["body_fill_color"] for m in ms for t in m["all"] if t["body_fill"] and t["rows"] != "banded" and t["body_fill_color"]]
+        if cs:
+            table["subtotal_fill"] = _aggc(cs, len(cs))[0]
+    if lab.get("bold_rows") is False:
+        table["subtotal_bold"] = False
+    if lab.get("italic_rows") is not None:
+        table["ratio_italic"] = lab["italic_rows"]
+    if lab.get("indent") is False:
+        table["indent"] = 0
+    else:
+        ws = [t["indent_w"] for m in ms for t in m["all"] if t.get("indent_w")]
+        if ws:
+            table["indent"] = round(statistics.median(ws), 4)
+    if lab.get("full_width") is False:
+        ws = [m["width"] for m in ms]
+        table["max_width"] = round(statistics.median(ws), 3)
+    if nf:
+        numbers["negative"] = nf["negative"] if nf["negative"] != "none" else None
+        numbers["dollar"] = nf["dollar"] if nf["dollar"] != "none" else None
+        numbers = {k: v for k, v in numbers.items() if v}
+    return {"table": table, "numbers": numbers, "labels": lab, "confidence": conf, "pages": len(ms)}

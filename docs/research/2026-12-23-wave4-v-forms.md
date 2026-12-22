@@ -146,3 +146,26 @@ Defects that remain:
 - The sweep ran on the merged renderer. The earlier first pass ran before the merge.
 - The pre-registered 4-deck comparison could not run (see deviation).
 - R's re-assembly of decks from the new sweep (choosing which contents form a deck) was not done.
+
+## Amendment V2 results: re-run with `tables=True` (after merging wave 4 Y)
+
+At the controller's request, Run 1 and Run 2 (view (b)) were re-run after merging `research/benchmark-validity`,
+which includes wave 4 Y. The limits were `STRICT + tables=True`, so notes drawn over a table count as collisions.
+Aggregates: `docs/research/wave4-v/sweep-stats-tables.json` and `decks-trim-tables.json`. The output is in
+`firm-memory-wave4-v/sweep-tables/`.
+
+- **Every number is identical to the tables=False run**: zero frames 239 (K-today 281), ≥2 variants 136, choice of
+  form 99, every rejection count, and every deck metric (amended DP same-form 0.500 old and new; decision still not
+  shown in view (b)).
+  - I checked that the flag reached the worker processes.
+  - This agrees with Y's own note that the switch costs no sweep candidate.
+  - So the table-overlap check, though now on, removes nothing here.
+- **Why frames are empty.** Like Y's count, I counted the zero frames where every candidate failed fit. Sweep rows
+  record each candidate's first failing rule, and fit is checked first, so "only fit" means fit fails everywhere.
+  - K-today: 73 of 281 zero frames are fit-only. This matches Y's 73.
+  - wave4-V: 69 of 239 are fit-only.
+  - So **170 of V's 239 empty frames have some candidate that fits the page** but is blocked by a layout rule:
+    orphan, stretched, ragged, band or type.
+  - This corrects the reading above: "these pages are too dense for the frame" holds only for the 69 fit-only frames.
+  - For the others, the layout rules (or their thresholds; see Y's `STRICT_Y1`) are what block them, not density.
+  - V's sweep was not re-run under `STRICT_Y1`; that is not checked.

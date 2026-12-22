@@ -1,0 +1,37 @@
+# Five 2026 public books from three independent advisers
+
+Exploratory source inspection, 22 December 2026. **Use the share-count bridge, the financing sensitivity grid and the four-view market breakdown as distinct exhibit candidates.** These examples extend the seven-firm training pool with three other approved firms. They are issuer presentations and public analyses. They provide no evidence of confidential CIM practices. No new pages entered the blind benchmark or approved firm memory.
+
+## Which page answers which question?
+
+Page numbers count PDF pages from one. Dimensions and typography below are native points. Original source files and local full text are in the ignored directory `corpus/research/coverage-independent`.
+
+| Publisher, issue and source | What the page demonstrates | What to check before reuse |
+|---|---|---|
+| [Perella Weinberg Partners, October 2026, p. 12](https://investors.pwpartners.com/static-files/d4d1a9aa-6432-4473-9dda-d662f104c14b#page=12) | Six balances split by security class with two floating movements between each pair. The same horizontal sequence shows both the capital structure and the changes explaining it. | Keep each exchange separate from net issuance. Place the next floating segment at the previous endpoint. Class composition can change materially even when the total barely moves. The smallest movement labels have weak contrast. |
+| [Same book, p. 15](https://investors.pwpartners.com/static-files/d4d1a9aa-6432-4473-9dda-d662f104c14b#page=15) | A wide account stub plus six numeric columns in three pairs. Quarter, nine-month and annual periods have shared heading groups. Narrow gray subtotal strips and indentation distinguish adjustments from totals. | Preserve reporting window and year on every column. The simpler p. 9 separates period results from point-in-time liquidity below. PDF text on both pages includes an obscured 30 pt title. The visible title is Calibri 35.1 at x49.5 y39 on 1,088.04 × 612. |
+| [Lazard, July 2026, p. 11](https://www.lazard.com/media/kcfconhf/lazards-lcoeplus_vf.pdf#page=11) | Eight series show financing sensitivity. A three-row strip under the x-axis aligns WACC, equity cost and borrowing cost at each of six positions. A dashed vertical outline draws attention to the reference case. | Keep the three assumptions coupled at each x position. Use labels beside lines if endpoints permit. Here the stacked key at right separates close endpoints. 9 pt Aptos assumption cells, 22 pt EB Garamond Regular title at x38.3 y89.6 on 842.04 × 595.32. |
+| [Same book, p. 8](https://www.lazard.com/media/kcfconhf/lazards-lcoeplus_vf.pdf#page=8) | Cost intervals by technology pair a base bar with a subsidized range. Hatching distinguishes the incremental effect. Scenario diamonds and endpoints share one dollar-per-MWh axis. | The hatched segment belongs to a specific subsidized case. Keep methodology, eligibility notes and marker keys. |
+| [Evercore Private Capital Advisory, February 2026, p. 8](https://www.evercore.com/wp-content/uploads/2026/02/Evercore-PCA-2025-Secondary-Market-Report.pdf#page=8) | PDF p. 8, printed 7, combines stacked strategy volumes, paired seller-type bars, a proportional geography map and vintage ring. A common two-column grid supports different analytical questions. | Unit captions sit at x37.3 and x409.2, y138.3 and approximately y382 on 792 × 612. Preserve the distinction between dollar volumes and percentage breakdowns. 9 pt Verdana Bold panel heads with 6 pt Bold Italic unit labels require a legibility check. |
+| [Same book, p. 12](https://www.evercore.com/wp-content/uploads/2026/02/Evercore-PCA-2025-Secondary-Market-Report.pdf#page=12) | Two single rings compare distinct categorical splits. Nested rings handle the two-year third-party leverage comparison. | The first and third panels survey respondents while the center uses transaction volume. Do not merge the denominators. |
+| [Evercore investor presentation, Q3 2026, p. 14](https://investors.evercore.com/static-files/6431ac55-a0ec-46aa-bb96-9e243b6cb77b#page=14) | Historical broad sectors face narrower present-day specializations in a second column. Colors link parent groups to individual verticals. Totals below give the headcount. | Block sizes enumerate categories. They do not encode staff counts. Calibri Bold 18 at x16.6 y18.7 on 720 × 540. This template differs from the same firm's advisory publication. |
+
+## Cross-checks and rejected transfers
+
+The [January highlights, p. 4](https://www.evercore.com/wp-content/uploads/2026/01/Evercore-2025-Secondary-Market-Survey_Highlights.pdf#page=4) and [February report, p. 4](https://www.evercore.com/wp-content/uploads/2026/02/Evercore-PCA-2025-Secondary-Market-Report.pdf#page=4) share a 21 pt Verdana Bold heading at x43.2 y44.3 and a 13 pt subtitle at x43.2 y81. The panel captions change from 13 to 11 pt. The earlier chart spans 2013–25. The later one begins in 2016 and adds dry powder beside each stacked flow. The CAGR windows differ. Group them as one evidence family, never as independent votes. Avoid inheriting the mountain texture, navigator or decorative icons by default.
+
+All five PWP bridges reconcile in millions at displayed precision. Starting at 92.8, apply sequential movement pairs (−5.6, −0.9), (−3.0, +2.9), (−14.1, +14.5), (−5.3, +7.6), (−4.1, +12.7). Closing balances are 86.3, 86.2, 86.6, 88.9 and 97.5. The exchange and issuance pair in the middle masks large changes in both classes. The third close displays 86.6 while the two printed classes sum to 86.7. Preserve the source's rounding qualification.
+
+PWP pp. 5 and 7 rely on a large central circle flanked by text or cards. Exclude them from the dense analytical set. The Evercore IR divider on p. 15 and Lazard explanatory prose on p. 6 serve different roles. Evercore February p. 6 compares two fundraising amounts and a survey proportion in separate panels. Keep the survey population explicit.
+
+## Reproduction and scope
+
+Searched publisher sites for 2026 investor presentations, secondary market reviews, shareholder activism, M&A outlook and energy costs. The first two Evercore advisory PDFs downloaded directly. Several public links returned HTTP 403 locally. The original-file option in Firecrawl retrieved the Lazard reports, Evercore IR and PWP releases. Excluded a PWP April announcement and [Lazard's 15 December 2026 portrait report](https://www.lazard.com/media/mdugfccb/lazard-2026-ma-review-and-2027-outlook.pdf) from landscape slide analysis. PJT and Guggenheim searches did not produce eligible presentation PDFs in this pass. The five retained PDFs contain 126 pages. I reviewed 15 rendered pages across those books, including the controls. Extract text with `pdftotext -layout`, inspect PNGs with `pdftoppm -f N -l N -singlefile -scale-to 1320 -png` and measure PyMuPDF spans via `page.get_text("dict", flags=0)` against the visible title. Check coordinates before any normalized comparison.
+
+| Local file | Pages | SHA-256 |
+|---|---:|---|
+| ec-highlights.pdf | 8 | baf13280af1781aae23512e38023bfa93f3c851e6279227e19a79b926a021f65 |
+| ec-pca.pdf | 19 | 3ff5d6b5b415bfafee938f4872fb01523c8a42bd6ae1e3aeb42be4691355b8ab |
+| ec-investor.pdf | 39 | 30998370f75198a39e3c5967614e6b653a84e3620c3e7c70d7ef4b9ee9499a7e |
+| laz-lcoe.pdf | 44 | a541d1ecd2e837fb779a6370c76336d899216fc4439e2a8b7b93cb1d046f25b5 |
+| pwp-oct.pdf | 16 | 4846eaea8231ac3de9368ee462ac69e143314772faa9430f61aebf99cf498d1f |
