@@ -89,12 +89,22 @@
   ],
   "header_fill": null,
   "key_color": "2D50A8",
-  "key_fill": null
+  "key_fill": null,
+  "corner": {
+   "italic": true,
+   "color": "2D50A8"
+  },
+  "spanner": {
+   "color": "2D50A8",
+   "rule_color": "7F90BC",
+   "dash": "sysDot"
+  }
  },
  "panel_title": {
   "size": 0.017,
   "bold": true,
-  "color": "081030"
+  "color": "081030",
+  "align": "center"
  },
  "notes": {
   "size": 0.012,

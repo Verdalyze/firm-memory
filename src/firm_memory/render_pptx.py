@@ -147,8 +147,8 @@ def _ln(color=None, pt=0.75, dash=None):
     return f'<a:ln w="{round(pt * PT)}">{_fill(color)}{d}</a:ln>'
 
 
-def _run(text, pt, color=None, bold=False, italic=False):
-    attrs = f' sz="{round(pt * 100)}" b="{int(bold)}" i="{int(italic)}"'
+def _run(text, pt, color=None, bold=False, italic=False, underline=False):
+    attrs = f' sz="{round(pt * 100)}" b="{int(bold)}" i="{int(italic)}"' + (' u="sng"' if underline else "")
     f = THEME["font"]
     return (f'<a:r><a:rPr lang="en-US"{attrs} dirty="0">{_fill(color or THEME["text"])}'
             f'<a:latin typeface="{f}"/><a:cs typeface="{f}"/></a:rPr><a:t>{esc(text) or "\u00a0"}</a:t></a:r>')  # empty: renderers fall back to 18pt
@@ -1017,7 +1017,9 @@ def _table_layout(cols, rows, w, h, my=None):
             if w - rest < 0.9 * EMU_IN:
                 continue
             nat[0] = w - rest
-        widths = [n + (w - sum(nat)) / len(nat) for n in nat]
+        cap = ((STYLE or {}).get("table") or {}).get("max_stretch")  # a narrow table keeps near its natural width
+        tw = min(w, cap * sum(nat)) if cap else w
+        widths = [n + (tw - sum(nat)) / len(nat) for n in nat]
         heads = [_wrap(c, pt, cw - 2 * CELL_MX, True) for c, cw in zip(cols, widths)]
         body = [[_wrap(c, pt, cw - 2 * CELL_MX - (IND if j == 0 and r.get("_ratio") else 0),
                        r.get("style") in ("subtotal", "highlight")) for j, (c, cw) in enumerate(zip(r["cells"], widths))]
@@ -1065,21 +1067,30 @@ def _table_panel(s, p, x, y, w, h, v2=False):
         raise ValueError(f"table {p.get('title')!r} does not fit its panel ({len(rows)} rows, {len(cols)} columns)")
     pt, widths, heads, body, head_h, row_hs = lay
     tb = (STYLE or {}).get("table") or {}
+    right = x + w
+    if tb.get("align") == "center":
+        x += (w - sum(widths)) / 2
     if STYLE:
         my = round(max(min(row_hs) - pt * LINE * PT, 0) / 2)
+    sst = tb.get("spanner") or {}  # profile: label colour and weight, rule colour, weight and dash (Citi dotted)
+    s_c, s_b = sst.get("color", t["primary"]), sst.get("bold", True)
     for sp in spanners:  # spec v2: a bold label over a group of columns with a rule under it (Premium Paid, ...)
         left = x + sum(widths[:sp["from"]])
         sw = sum(widths[sp["from"]:sp["to"] + 1])
         lh = pt * LINE * PT
-        spt, _ = fit(sp["label"], sw - 2 * CELL_MX, lh, pt, 5, bold=True)  # one line: a wrap would cross its rule
-        text(s, f"Spanner: {sp['label']}", left, y, sw, lh, [sp["label"]], spt, t["primary"], bold=True, algn="ctr")
+        spt, _ = fit(sp["label"], sw - 2 * CELL_MX, lh, pt, 5, bold=s_b)  # one line: a wrap would cross its rule
+        text(s, f"Spanner: {sp['label']}", left, y, sw, lh, [sp["label"]], spt, s_c, bold=s_b, algn="ctr")
         line(s, f"Spanner rule: {sp['label']}", left + CELL_MX, y + lh + 0.03 * EMU_IN, left + sw - CELL_MX,
-             y + lh + 0.03 * EMU_IN, t["primary"], 0.75)
+             y + lh + 0.03 * EMU_IN, sst.get("rule_color", s_c), sst.get("rule_pt", 0.75), sst.get("dash"))
     y += span_h
     al = lambda a: {"left": "l", "right": "r", "center": "ctr"}[a]
     dark = tuple(tb.get("header_rule") or (t["primary"], 1))
+    corner, hb = tb.get("corner") or {}, tb.get("header_bold", True)  # corner: the "$ in millions" cell (Goldman)
+    hrun = lambda ln, j: (_run(ln, pt, corner.get("color") or tb.get("header_color") or t["primary"], hb,
+                               corner.get("italic", False), corner.get("underline", False)) if j == 0 and corner
+                          else _run(ln, pt, tb.get("header_color") or t["primary"], hb))
     trs = [{"h": head_h, "cells": [
-        {"paras": [_p([_run(ln, pt, tb.get("header_color") or t["primary"], True)], al(align[j]), pt) for ln in heads[j]],
+        {"paras": [_p([hrun(ln, j)], al(align[j]), pt) for ln in heads[j]],
          "bottom": dark, **({"fill": tb["header_fill"]} if tb.get("header_fill") else {})} for j in range(len(cols))]}]
     rule = lambda k, d: tuple(tb[k]) if tb.get(k) else (None, 0) if k in tb else d  # null in a profile: no rule
     row_rule, last_rule = rule("row_rule", (t["grey_light"], 0.5)), rule("last_rule", (t["grey"], 0.75))
@@ -1103,7 +1114,7 @@ def _table_panel(s, p, x, y, w, h, v2=False):
     table(s, f"Table: {p.get('title', '')}", x, y, widths, trs)
     bottom = y + head_h + sum(row_hs)
     if v2 and (p.get("marks") or p.get("mark_note")):
-        return _marks(s, p, x, y + head_h, widths, row_hs, rows, align, pt, bottom, x + w)
+        return _marks(s, p, x, y + head_h, widths, row_hs, rows, align, pt, bottom, right)
     return bottom
 
 
@@ -1158,13 +1169,29 @@ def _labelled_panel(s, p, x, y, w, h):
 def _panel_title(s, p, x, y, w):
     if not p.get("title"):
         return y
-    size, color, bold = 10, THEME["accent"], True
+    size, color, bold, pst = 10, THEME["accent"], True, {}
     if STYLE and STYLE.get("panel_title"):
-        pt_ = STYLE["panel_title"]
-        size, color, bold = round(pt_["size"] * s.h / PT * 2) / 2, pt_["color"], pt_.get("bold", True)
-    tpt, tl = fit(p["title"], w, 2 * size * LINE * PT, size, size - 2, bold=bold)
+        pst = STYLE["panel_title"]
+        size, color, bold = round(pst["size"] * s.h / PT * 2) / 2, pst["color"], pst.get("bold", True)
+    title, units = p["title"], None
+    m = re.fullmatch(r"(.*?)\s*\((.*[A-Za-z]{2}.*)\)\s*", title) if pst.get("sub") else None
+    if m and m.group(1):  # Morgan Stanley: the units in brackets become a regular second line
+        title, units = m.groups()
+    algn = "ctr" if pst.get("align") == "center" else "l"
+    tpt, tl = fit(title, w, 2 * size * LINE * PT, size, size - 2, bold=bold)
     th = len(tl) * tpt * LINE * PT
-    text(s, f"Panel title: {p['title']}", x, y, w, th, tl, tpt, color, bold=bold)
+    text(s, f"Panel title: {title}", x, y, w, th, tl, tpt, color, bold=bold, algn=algn)
+    if units:
+        sub = pst["sub"]
+        spt = round(sub["size"] * s.h / PT * 2) / 2
+        upt, ul = fit(units, w, 2 * spt * LINE * PT, spt, spt - 1.5, bold=sub.get("bold", False))
+        uh = len(ul) * upt * LINE * PT
+        text(s, f"Panel units: {title}", x, y + th, w, uh, ul, upt, sub.get("color", THEME["text"]),
+             bold=sub.get("bold", False), algn=algn)
+        th += uh
+    if pst.get("rule"):  # Goldman: a rule under the panel title, across the panel
+        line(s, f"Panel rule: {title}", x, y + th + 0.03 * EMU_IN, x + w, y + th + 0.03 * EMU_IN, *pst["rule"])
+        th += 0.06 * EMU_IN
     return y + th + 0.08 * EMU_IN
 
 
@@ -1193,6 +1220,9 @@ def _grid_panel(s, p, x, y, w, h):
     stretch = STYLE["body"].get("justify", 0) * pt * PT if STYLE else 0
     rh = min(rh + 0.04 * EMU_IN + stretch, h / (len(rows) + 2))  # a little air when there is room
     cw = min((tw - lw) / len(cols), 1.6 * cw)                      # compact: banks never stretch a 3x3 grid
+    if (((STYLE or {}).get("table") or {}).get("align")) == "center":  # Goldman centres a grid in its slot
+        off = (tw - lw - cw * len(cols)) / 2
+        x, tx = x + off, tx + off
     tw = lw + cw * len(cols)
     shape(s, f"Grid header: {p.get('col_header', '')}", tx + lw, y, cw * len(cols), rh, fill=t["primary"],
           anchor="ctr", paras=[_p([_run(p.get("col_header", ""), pt, t["white"], True)], "ctr", pt)])

@@ -74,7 +74,7 @@
   "justify": 3.0
  },
  "table": {
-  "header_color": "000000",
+  "header_color": "3A8DB8",
   "header_rule": [
    "000000",
    0.75
@@ -87,12 +87,22 @@
    "000000",
    0.75
   ],
-  "header_fill": null
+  "header_fill": null,
+  "header_bold": false,
+  "spanner": {
+   "color": "3A8DB8",
+   "rule_color": "49879C"
+  }
  },
  "panel_title": {
   "size": 0.017,
   "bold": true,
-  "color": "3A8DB8"
+  "color": "3A8DB8",
+  "sub": {
+   "size": 0.0129,
+   "bold": false,
+   "color": "000000"
+  }
  },
  "notes": {
   "size": 0.0098,

@@ -323,3 +323,59 @@ def test_a_header_that_cannot_shrink_enough_moves_the_rule_down(tmp_path):
     xml, _, (_, sy, _, sh), (_, ry, _, _) = _gs_header(tmp_path, LONG_TITLE, style)
     assert sy + sh < ry and ry > 0.15 * 9_427_000
     assert _frame(xml, "Table: Build")[1] > ry
+
+
+def test_a_narrow_table_keeps_its_natural_width_and_aligns_per_style(tmp_path):
+    from firm_memory.render_pptx import W, _natural
+    narrow = {"title": "", "kind": "table", "columns": ["", "Low", "High"],
+              "rows": [{"cells": ["EBITDA", "169", "206"]}, {"cells": ["Equity Value", "845", "1,433"]}]}
+    style = copy.deepcopy(STYLE)
+    out = tmp_path / "w.pptx"
+    render(_tables(narrow), out, style=style)
+    full = _frame(_slide(out, 1), "Table: ")
+    assert sum(full[2]) > 0.9 * W * (1 - 2 * style["margin"])            # default: stretched to the slot
+    for align in ("left", "center"):
+        style["table"] = dict(STYLE["table"], max_stretch=1.2, align=align)
+        render(_tables(narrow), out, style=style)
+        x, _, cols, _ = _frame(_slide(out, 1), "Table: ")
+        assert sum(cols) < 0.5 * sum(full[2])
+        slot_mid = full[0] + sum(full[2]) / 2
+        assert (x == full[0]) if align == "left" else abs(x + sum(cols) / 2 - slot_mid) < 2000
+
+
+def test_spanner_corner_and_header_styling_come_from_the_profile(tmp_path):
+    panel = dict(BUILD, spanners=[{"label": "Management Projections", "from": 1, "to": 2}])
+    style = copy.deepcopy(STYLE)
+    style["table"] = dict(STYLE["table"], header_bold=False, corner={"italic": True, "underline": True},
+                          spanner={"color": "2D50A8", "bold": False, "rule_color": "7F90BC", "dash": "sysDot"})
+    out = tmp_path / "s.pptx"
+    render(_tables(panel), out, style=style)
+    xml = _slide(out, 1)
+    sp = re.search(r'name="Spanner: Management Projections".*?</p:sp>', xml, re.S).group(0)
+    assert 'b="0"' in sp and 'val="2D50A8"' in sp
+    rule = re.search(r'name="Spanner rule: Management Projections".*?</p:cxnSp>', xml, re.S).group(0)
+    assert 'val="7F90BC"' in rule and 'prstDash val="sysDot"' in rule
+    assert re.search(r'i="1" u="sng"[^>]*>(?:(?!</a:r>).)*>\$ in millions<', _cell(xml, "$ in millions"), re.S)
+    assert 'b="0"' in _cell(xml, "2026E")
+    plain = tmp_path / "p.pptx"
+    render(_tables(panel), plain, style=STYLE)                  # no fields: as before
+    assert ' u="sng"' not in _slide(plain, 1) and 'b="1"' in _cell(_slide(plain, 1), "2026E")
+
+
+def test_panel_title_can_centre_over_a_rule_and_split_off_its_units(tmp_path):
+    grid = {"title": "Implied Equity Value per Share ($ per share)", "kind": "grid", "row": 2, "row_header": "WACC",
+            "col_header": "Perpetuity Growth Rate", "columns": ["1.5%", "2.0%"],
+            "rows": [{"label": "10.0%", "cells": ["$22.60", "$23.88"]}, {"label": "11.0%", "cells": ["$18.42", "$19.36"]}]}
+    style = copy.deepcopy(STYLE)
+    style["panel_title"] = dict(STYLE["panel_title"], align="center", rule=["384359", 0.75],
+                                sub={"size": 0.012, "bold": False, "color": "000000"})
+    out = tmp_path / "t.pptx"
+    render(_tables(BUILD, grid), out, style=style)
+    xml = _slide(out, 1)
+    assert ">Implied Equity Value per Share<" in xml and ">$ per share<" in xml
+    title = re.search(r'name="Panel title: Implied Equity Value per Share".*?</p:sp>', xml, re.S).group(0)
+    assert 'algn="ctr"' in title
+    tx, ty, tw, th = _shape(xml, "Panel title: Implied Equity Value per Share")
+    rx, ry, rw, _ = _shape(xml, "Panel rule: Implied Equity Value per Share")
+    assert ry >= ty + th and abs(rx - tx) < 2 and abs(rw - tw) < 2
+    assert _shape(xml, "Grid header: Perpetuity Growth Rate")[1] > ry

@@ -103,7 +103,11 @@
    "A8B0B0",
    0.75
   ],
-  "header_fill": null
+  "header_fill": null,
+  "spanner": {
+   "color": "000000",
+   "rule_color": "35363B"
+  }
  },
  "panel_title": {
   "size": 0.0125,

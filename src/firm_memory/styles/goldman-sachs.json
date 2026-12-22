@@ -101,12 +101,28 @@
   "highlight_rule": [
    "000000",
    0.75
-  ]
+  ],
+  "corner": {
+   "italic": true,
+   "underline": true,
+   "color": "1C2E44"
+  },
+  "spanner": {
+   "color": "1C386A",
+   "rule_color": "193042"
+  },
+  "max_stretch": 1.5,
+  "align": "center"
  },
  "panel_title": {
   "size": 0.015,
   "bold": true,
-  "color": "1C386A"
+  "color": "1C386A",
+  "align": "center",
+  "rule": [
+   "384359",
+   0.75
+  ]
  },
  "notes": {
   "size": 0.011,
