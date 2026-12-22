@@ -208,6 +208,26 @@ EXAMPLES = [
             "check": "Reconcile changes to reported totals and check the component sums separately. Flag rounding differences. Keep interim dates explicit.",
         },
     ),
+    (
+        "Barclays",
+        "segment_mix",
+        "letter_landscape",
+        {
+            "id": "R15",
+            "layout": "Arrange metrics in rows and periods in columns. Distinguish a pro forma period by shading. Keep a single segment order for mix, growth and margins. Label small slices outside the ring.",
+            "check": "Verify the denominator for every share independently of the center total. Reconcile allocations and flag differences between the schedule and chart. Never count a pro forma alternative as another year.",
+        },
+    ),
+    (
+        "Citi",
+        "valuation_updates",
+        "wide",
+        {
+            "id": "R16",
+            "layout": "Align earlier and later valuation ranges by method on the same scale. Label each date’s price and offer on vertical rules. Keep crossings visible through bars. Explain changed assumptions beside each row.",
+            "check": "Separate committee dates from market observation dates. Verify endpoints, medians and benchmark positions by method and date. Distinguish unchanged reference ranges from updated valuation methods.",
+        },
+    ),
 ]
 
 SCHEMA = {
