@@ -17,8 +17,9 @@ Can Firm Memory learn a firm's house style from its own decks, and then produce 
    - Fix for prose pages (Kroll body read at 2x): commit "style_extract: read evenly spaced paragraph lines as line height".
 3. **Generation is exact.** Zero invented numbers across waves C, L and T: every drawn number is checked against the source.
    - [swarm C](2026-12-23-swarm-c-generation.md), [wave 3 L](2026-12-23-wave3-l-fit.md), [wave 4 V](2026-12-23-wave4-v-forms.md)
-4. **Fit is the bottleneck, and our renderer was the main cause.** The banks' OWN content did not fit our renderer at their type size on 11 of 20 pages; fixes brought it to 5.
-   - [wave 4 Q](2026-12-23-wave4-q-teardown.md); calibration continues in wave 4 W.
+4. **Two bottlenecks: fit, and over-strict layout rules.**
+   - **Fit:** the banks' OWN content did not fit our renderer at their type size on 11 of 20 pages; fixes brought it to 5. [wave 4 Q](2026-12-23-wave4-q-teardown.md); calibration continues in wave 4 W.
+   - **Layout rules:** of the 239 frames still without a usable page, only 69 fail fit on every candidate. The other 170 have a fitting layout blocked by a layout rule, and those rules also fire on 24% of real bank pages. [wave 4 V](2026-12-23-wave4-v-forms.md) (appended section), [wave 4 Y](2026-12-23-wave4-y-validator.md); band position is being tested in wave 5 AA.
 5. **Variety now exists.** Charts, cards, bridges, ranges tables and continuation pages can be drawn from the same numbers, and frames with ≥2 usable layouts doubled (68 → 136).
    - A deck-level selector avoids repeating skeletons.
    - [wave 3 K](2026-12-23-wave3-k-distinct.md), [wave 4 V](2026-12-23-wave4-v-forms.md), [wave 4 R](2026-12-23-wave4-r-rhythm.md)
