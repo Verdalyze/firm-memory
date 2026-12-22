@@ -33,3 +33,7 @@ for y, pages in enumerate([(18,9),(16,7),(19,15),(19,9),(18,13)],2022):
    if .18<=t<.85: body[s,b]+=len(text)
   print(y,p,W,H,title[:5],body.most_common(2),sum(v for (s,b),v in body.items() if b)/body.total(),[(s,t[:10]) for top,s,x,f,b,t in spans if .85<=top<.922 and x<.1][:3])
 ```
+
+## Pinning down the design change
+
+I checked the intervening calls after measuring the Q3 series. In [Q1 2024, April 26](https://investor-relations.db.com/files/documents/quarterly-results/2024/Deutsche-Bank-Q1-2024-Fixed-Income-Call.pdf), pages 16 and 8 still use DeutscheBankDisplay Regular 24/405. [Q2 2024, July 25](https://investor-relations.db.com/files/documents/quarterly-results/2024/Q2-2024-Fixed-Income-Call.pdf), pages 16 and 8, changes to DeutscheBankText Regular 20/405 or 4.94%. This was the last regular heading in these calls. The [October 24 Q3 deck](https://investor-relations.db.com/files/documents/quarterly-results/2024/Q3-2024-Fixed-Income-Call-presentation.pdf), pages 19 and 15, is the first observed use of the 22/540 bold treatment in that sequence. To replay, substitute the respective PDFs as 2024.pdf in turn and change the 2024 page pair to (16,8) for Q1 and Q2. A calendar-year filter alone mixes three title treatments here.
