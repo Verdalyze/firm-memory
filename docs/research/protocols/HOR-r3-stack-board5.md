@@ -87,3 +87,51 @@ Hypothesis supported if 1–5 all hold.
 - ≤ 30 items: the 17 base pages (fewer if dropped) + 4 side-swapped repeats + up to 3 attention items, sides random.
 - Key only at `firm-memory-human-pairs/board-5-key.json` (mode 600). Board-4 keys and answers are not opened.
 - `manifest.json` `[{page, ours_png, real_png}]` of the hor-stack pages for the bank_made scorer.
+
+## Results (appended after the after render; nothing above was changed)
+
+**Hypothesis not supported.** Criteria 1, 2 and 3 fail; 4 and 5 hold.
+
+1. **4 of 17 pages lose a tell with no new one (bar: 6). Fail.** Read on before | after | real for every changed page.
+
+   | page | after vs before | counts |
+   |---|---|---|
+   | MS-FF | stray "1M Unaffected VWAP: $4.92" label gone; notes still two columns | yes |
+   | CV-PREC | echoed panel title gone; headers on 2 lines like the bank ("Offer Value ($bn)" was 3) | yes |
+   | EV-PREM | type down to the bank's size; "1 Day Prior" headers on one line like the bank | yes |
+   | MO-PREM | the panel title is no longer repeated as the first header cell on the 4 panels | yes |
+   | MS-DCF | "1H'29⁽⁷⁾" on one line, raised; "3Q-4Q 2025F⁽⁴⁾" 2 lines (was 3); **new: "% of Implied Aggregate Value" wraps** (the label cells' type rose 0.74 → 0.79); notes still two columns | no |
+   | MS-PREC | **new: the "Precedent Transactions Analysis" panel title is dropped** (equal to the slide title, but the bank prints it); notes still two columns | no |
+   | CV-COMPS | headers down to 2 lines (bank: up to 3); **new: "Mkt. Cap" wraps (bank: one line), type share 0.81 → 0.77** | no |
+   | JPM-COMPS | **new: "Net leverage²" wraps (bank and before: one line)** | no |
+   | JPM-DCF | the "$mm" header cell is blanked, the "$mm" line above stays (the listed tell); the bank has it only in the cell | no |
+   | KR-COMPS | re-measured row pitch: type larger (least 0.85 → 0.95), the listed tell "type larger" gets worse | no |
+   | MO-DCF | type 0.0148 → 0.0131 of the page; no listed tell reached, none added | no |
+
+   Unchanged PNGs: GS-FF, GS-DCF, GS-PREC, CITI-PREM, CITI-FF, CV-DCF, JPM-FF, EV-DCF ("2H '25" still wraps).
+   CITI-DCF draws in neither arm. `notes.single` never fired on the MS pages (no one-column setting fitted at ≥ 0.8).
+   JPM-DCF is the one judgement call: the duplicate is gone but the listed tell is not; counting it gives 5, still < 6.
+2. **New defects: 2. Fail.** MS-DCF wrapped cells 2 → 3; CV-COMPS share and least 0.808 → 0.769. No collisions,
+   table collisions or overflow changed; no page stopped drawing. EV-PREM share and least unchanged against its new
+   house size (1.0); MO-DCF least 0.82 → 0.89; KR-COMPS 0.85 → 0.95.
+3. **K's 478 frames: 214 zero-valid (=), 164 with ≥ 2 picks (r2: 166), 130 with a choice of form (r2: 131). Fail**
+   (slightly worse). 0 frames lost (a frame with picks that now has none); 2 frames have fewer picks (one 2 → 1, one
+   3 → 1). Continuation pairs 0, as registered (not run).
+4. **0 foreign number tokens** on all 19 drawn pages and on K's 589 pick pages (`wave5_ag.exact`). Pass. MS-FF draws
+   one number fewer (123 → 122): the echoed $4.92 label.
+5. **Suite green:** 1363 passed, 8 skipped, golden test included, after merging `research/benchmark-validity` and
+   `hor-r3-base` again (both already in; no-op).
+
+**Exploratory, unregistered (labelled; changes no verdict).** The arm "x-noht" (hor-stack without
+`fit.head_target`) on CV-COMPS, JPM-COMPS, MS-DCF, CV-PREC: CV-COMPS and JPM-COMPS come back byte-identical to
+before (share 0.808 restored, "Net leverage²" one line), CV-PREC keeps the echo fix but its header goes back to 3
+lines, MS-DCF is byte-identical to after (its new wrap is not from `head_target`). So `head_target` is the cause of
+two of the regressions and of one of the four wins; the MS-DCF wrap comes from the other keys (type grows into the
+label cells).
+
+**Board-5 kit: built, not shown.** 19 items: 12 base + 4 side-swapped repeats + 3 attention items (board 4's),
+seed 20261223. Dropped (cue inside the content): GS-PREC, JPM-COMPS, JPM-FF, MS-DCF, MS-PREC. Every grey box is on
+both sides; real-only marks are filled in their ground colour; the CV-PREC stamp is filled. Every masked pair was
+looked at. Deviations: MS's fill moved below the notes rule (it cut the rule); fills take the ground's median colour,
+not white (JPM's mark sits on a grey band). The pages on the board are the registered hor-stack pages, including the
+regressions above.
