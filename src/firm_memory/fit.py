@@ -173,7 +173,7 @@ def explain(slide, b, err):
 
 def trial(slide, profile, size, b, k=3):
     """(compose result, problems): compose the slide in the house; when nothing survives, the measured reasons."""
-    picked = cp.compose(slide, style=profile, size=size, k=k)
+    picked = cp.compose(slide, style=profile, size=size, k=k, min_diff=cp.DISTINCT)
     if picked["picked"]:
         return picked, []
     m = cp.measure(slide, profile, size)

@@ -21,6 +21,7 @@ import tempfile
 import zipfile
 from pathlib import Path
 
+from . import collide
 from . import render_pptx as rp
 
 # Within-deck measurements, coded by eye page by page (docs/research/2026-12-23-swarm-b-variability.md):
@@ -230,6 +231,9 @@ def score(m, bank=None, min_pt=7.0, slide=None, max_hole=0.10, max_stretch=2.2, 
     of the content area, and side-by-side blocks ending within max_ragged of each other."""
     if "error" in m:
         return None, "does not fit: " + m["error"][:80]
+    hits = collide.collisions(m["xml"])
+    if hits:  # text struck by a line, text on text, dark text on a foreign fill (collide.py)
+        return None, f"collision: {hits[0][0]} {hits[0][1]!r} / {hits[0][2]!r}"
     W, H, body = m["W"], m["H"], m["body"]
     if slide is not None:
         panels = slide.get("panels", []) + [p for k in ("side", "below") for p in (slide.get(k) or {}).get("panels", [])]
@@ -465,9 +469,11 @@ STRICT = {"max_hole": 0.10, "max_band": 0.15, "max_ragged": 0.15, "max_stretch":
 RELAXED = {"max_hole": 0.20, "max_band": 0.30, "max_ragged": 0.30, "max_stretch": 3.5}
 
 
-def compose(slide, style=None, size=(1056, 816), k=4, bank=None, min_pt=7.0, slack=0.15, min_dist=0.12, limits=STRICT):
+def compose(slide, style=None, size=(1056, 816), k=4, bank=None, min_pt=7.0, slack=0.15, min_dist=0.12, limits=STRICT,
+            min_diff=None):
     """Up to k diverse, valid layouts for `slide`, best first: [{"slide", "family", "score", "terms", "desc",
-    "opts" (render options it needs)}]
+    "opts" (render options it needs)}]. With `min_diff` (e.g. DISTINCT), a pick must also be at least that far,
+    by `difference`, from every other pick: no near-duplicates a reader would call one layout.
     plus, under key "rejected", the count of candidates each hard constraint removed."""
     bank = bank if bank is not None else (style if isinstance(style, str) else None)
     splits = BANKS.get(bank, BANKS[None])["splits"]
@@ -485,14 +491,15 @@ def compose(slide, style=None, size=(1056, 816), k=4, bank=None, min_pt=7.0, sla
             rejected[reason] = rejected.get(reason, 0) + 1
             continue
         pool.append({"slide": cand, "family": fam, "score": round(total, 4), "terms": terms,
-                     "desc": descriptor(fam, m), "opts": m["opts"]})
+                     "desc": descriptor(fam, m), "opts": m["opts"], **({"sig": signature(m)} if min_diff else {})})
     pool.sort(key=lambda c: -c["score"])
     picked = pool[:1]
     while pool and len(picked) < k:
         best = pool[0]["score"]
         cands = [(min(distance(c["desc"], p["desc"]) for p in picked), c) for c in pool
                  if c not in picked and c["score"] >= best - slack]
-        cands = [x for x in cands if x[0] >= min_dist]
+        cands = [x for x in cands if x[0] >= min_dist and (not min_diff or min(
+            difference(x[1]["sig"], p["sig"])[0] for p in picked) >= min_diff)]
         if not cands:
             break
         picked.append(max(cands, key=lambda x: (x[0], x[1]["score"]))[1])

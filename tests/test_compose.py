@@ -228,3 +228,18 @@ def test_distinct_picks_are_strict_valid_and_clearly_different():
         assert total is not None, why
         assert set(_nums(cp._all_panels(p["slide"]))) - {"0"} == set(_nums(sl["panels"]))  # the same numbers
     assert {p["form"] for p in picked} - {"as written"}  # a redrawn form of the same numbers is among them
+
+
+def test_a_text_collision_is_a_hard_rule(monkeypatch):
+    m = cp.measure(cp.candidates(MS19_LIKE)[0][1], style="morgan-stanley")
+    assert cp.score(m, "morgan-stanley", **cp.RELAXED)[0] is not None
+    monkeypatch.setattr(cp.collide, "collisions", lambda xml: [("line", "Value: 12", "Axis")])
+    total, why = cp.score(m, "morgan-stanley", **cp.RELAXED)
+    assert total is None and why.startswith("collision")
+
+
+def test_compose_with_min_diff_returns_no_near_duplicates():
+    picked = cp.compose(MS19_LIKE, style="morgan-stanley", k=4, limits=cp.RELAXED, min_diff=cp.DISTINCT)["picked"]
+    for i, a in enumerate(picked):
+        for b in picked[i + 1:]:
+            assert cp.difference(a["sig"], b["sig"])[0] >= cp.DISTINCT
