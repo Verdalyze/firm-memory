@@ -482,10 +482,10 @@ PROMPT_TELLS = (
 # Crop (top, bottom) as fractions of the page, the same on our before / after page and the real page: under the
 # lowest title or subtitle line of any version, down to the page bottom (or above a footer row that holds only marks).
 CROPS = {
-    "CITI-PREM": (0.145, 1.0), "CV-COMPS": (0.215, 1.0), "CV-DCF": (0.175, 1.0), "CV-PREC": (0.135, 1.0),
+    "CITI-PREM": (0.155, 1.0), "CV-COMPS": (0.225, 1.0), "CV-DCF": (0.175, 1.0), "CV-PREC": (0.135, 1.0),
     "EV-PREM": (0.13, 0.915), "GS-DCF": (0.20, 1.0), "GS-FF": (0.205, 1.0), "GS-PREC": (0.20, 1.0),
-    "JPM-COMPS": (0.125, 1.0), "JPM-DCF": (0.14, 1.0), "JPM-FF": (0.125, 1.0), "KR-COMPS": (0.175, 1.0),
-    "MO-DCF": (0.10, 1.0), "MO-PREM": (0.108, 1.0), "MS-DCF": (0.17, 0.935), "MS-FF": (0.19, 0.935),
+    "JPM-COMPS": (0.155, 1.0), "JPM-DCF": (0.197, 1.0), "JPM-FF": (0.165, 1.0), "KR-COMPS": (0.188, 1.0),
+    "MO-DCF": (0.108, 1.0), "MO-PREM": (0.108, 1.0), "MS-DCF": (0.17, 0.935), "MS-FF": (0.197, 0.935),
     "MS-PREC": (0.20, 0.935),
 }
 DEFAULT_CROP = (0.15, 1.0)  # pages with no registered crop
