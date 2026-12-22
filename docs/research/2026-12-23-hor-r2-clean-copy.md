@@ -22,9 +22,9 @@ The copy pass removes the tells: **708 primary tells on 275 pages fall to 5 (−
 | 3a. Clean policy no worse than r1 policy (169 / 192 / 135) | **175 / 189 / 135**: 8 frames lost, 2 gained | **FAIL** |
 | 3b. cbest no worse than AG best (214 / 164 / 129) | **219 / 158 / 129**: 9 frames lost, 4 gained | **FAIL** |
 | 4. Eye check on 20 seeded pages: ≤ 3 with a visible gap from a removal | 1 gap (2 if a borderline page is counted); 3 pages read emptier | **PASS** |
-| 5. Golden test and full suite | green; see the last section | PASS |
+| 5. Golden test and full suite | golden test green; full suite 1335 passed, 7 skipped, after merging `research/benchmark-validity` (cbdd99d) | PASS |
 
-**Overall: not supported as registered.** The text fix works and is safe, but it loses 6 to 7 net frames. One likely cause is that the firm's full name is longer than the placeholder it replaces. An exploratory follow-up is in the appended section.
+**Overall: not supported as registered.** The text fix works and is safe, but it loses 6 net frames under the policy. An exploratory re-sweep (section 3) shows that most of the loss is structural, not the longer firm name.
 
 ## 1. Tells before
 
@@ -86,8 +86,17 @@ Both come from compose transforms, which the copy pass does not see.
 **Gained:** MS-FF-v2-s4@7 and SOHO1.3@1.
 
 **Why.**
-- For three of the losing contents (CITI14.a, EV-PREC-v2, GS-FF-v2-s2), the base slide changed only by the firm's name. "Kestrel Lane Advisory" is 21 characters and "the Advisor" is 11, so text that fitted before now wraps and is rejected for fit, orphans or ragged rows. CITI14.a and EV-PREC-v2's lost frames also use the fill, which `clean_fill` changed, so the name is not their only change.
-- The others changed structurally: rows dropped (KR-COMPS-v1, SOHO1.1) or a field dropped (MQ-DCF-v1).
+- **The guess was the firm's name.** For three of the losing contents (CITI14.a, EV-PREC-v2, GS-FF-v2-s2), the base slide changed only by the name, and "Kestrel Lane Advisory" is 21 characters against 11 for "the Advisor".
+- **Exploratory, not registered (`explore-targeted.json`).** I re-swept the 13 lost frames with the short name "Kestrel Lane" (12 characters). **Only 3 came back:** GS-FF-v2-s2@6, SOHO1.1@6 and SOHO1.1@7.
+- **So the name is a minor cause.** The rest are structural:
+  - KR-COMPS-v1 (4 frames), MQ-DCF-v1@2, MO-DCF-v1@1 and SOHO2.1@3 lost their only valid page after something was dropped:
+    - KR-COMPS-v1: rows;
+    - MQ-DCF-v1: an n.a. row and a note;
+    - MO-DCF-v1: one boilerplate footnote;
+    - SOHO2.1: a card field.
+  - The changed shapes then fail fit, orphan or ragged rules. Even dropping one note changes where the notes block ends.
+  - EV-PREC-v2@1, @7 and CITI14.a@6 are fill frames. After `clean_fill` removed boilerplate commentary, the augmented slide no longer composes validly.
+- **Next fix.** The shorter firm name is a cheap partial fix. The larger one is to re-plan the layout after a removal, through the composer's `probe` or a re-compose with the removal as a candidate, rather than only dropping.
 
 **One frame unfinished.** MS19@4 did not finish in the clean-fill sweep, as in r1. It counts as best, which is conservative; it is zero-valid under both.
 
