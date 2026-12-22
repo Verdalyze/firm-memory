@@ -1,0 +1,57 @@
+# Research map: slide design and template replication (20–23 December 2026)
+
+This is a reading guide. It points to the write-ups in order and says in one line what each found.
+- Every number here comes from the linked write-up, which holds the full table and its limits.
+- Protocols in docs/research/protocols/ were committed before their data.
+- Human labels are private and kept outside the repository; only aggregates appear here.
+
+## The question
+Can Firm Memory learn a firm's house style from its own decks, and then produce new pages that look like they came from that book, with real visual variety and no invented numbers?
+
+## What holds (start here)
+1. **Style is consistent within a deck, not within a bank.** A page can be matched to its own filing (AUC 0.91), far less to the bank's other deals (0.69).
+   - Learn per deck or engagement, not per firm logo.
+   - [swarm E](2026-12-23-swarm-e-fidelity.md)
+2. **The firm's grid can be extracted automatically from page images.** Title position comes out within 0.005 of the page on 13/16 held-out pages, along with colours and rules.
+   - [swarm A](2026-12-23-swarm-a-style-extract.md)
+   - Fix for prose pages (Kroll body read at 2x): commit "style_extract: read evenly spaced paragraph lines as line height".
+3. **Generation is exact.** Zero invented numbers across waves C, L and T: every drawn number is checked against the source.
+   - [swarm C](2026-12-23-swarm-c-generation.md), [wave 3 L](2026-12-23-wave3-l-fit.md), [wave 4 V](2026-12-23-wave4-v-forms.md)
+4. **Two bottlenecks: fit, and over-strict layout rules.**
+   - **Fit:** the banks' OWN content did not fit our renderer at their type size on 11 of 20 pages; fixes brought it to 5. [wave 4 Q](2026-12-23-wave4-q-teardown.md); calibration continues in wave 4 W.
+   - **Layout rules:** of the 239 frames still without a usable page, only 69 fail fit on every candidate. The other 170 have a fitting layout blocked by a layout rule, and those rules also fire on 24% of real bank pages. [wave 4 V](2026-12-23-wave4-v-forms.md) (appended section), [wave 4 Y](2026-12-23-wave4-y-validator.md); band position was tested in [wave 5 AA](2026-12-23-wave5-aa-gap-position.md) and failed on held-out real pages (8.9% vs ≤5%). Real banks leave space below short content, so the fix being tested is to spread the content (wave 5 AD), not reject the page. AA also added advisory convention checks (palette and source line usable; number formats and alignment too noisy).
+5. **Variety now exists.** Charts, cards, bridges, ranges tables and continuation pages can be drawn from the same numbers, and frames with ≥2 usable layouts doubled (68 → 136).
+   - A deck-level selector avoids repeating skeletons.
+   - [wave 3 K](2026-12-23-wave3-k-distinct.md), [wave 4 V](2026-12-23-wave4-v-forms.md), [wave 4 R](2026-12-23-wave4-r-rhythm.md)
+
+## What did not work (as important)
+- **A bigger model** (Fable) as writer or as design critic did not raise quality and cost ~4–10× more. [wave 4 T](2026-12-23-wave4-t-generator.md)
+- **Reading table style from page pixels** scored below a majority-class guess (0.61 vs 0.74). A firm's native .pptx is the right source; a round-trip test is running (wave 5 AC). [wave 4 Z](2026-12-23-wave4-z-table.md)
+- **Copying the nearest real page's grid** copied the wrong page; the gap is inside the panels. [wave 4 P](2026-12-23-wave4-p-exemplar.md)
+- **Model judges do not stand in for the owner.**
+  - Opus and GPT agree with each other on ~82–86% of pairs, but with the owner at chance (Opus 17/32; GPT 16/33 and 18/31 after replication).
+  - [wave 2 J](2026-12-23-wave2-j-ranking.md), [board 2](2026-12-23-board2-results.md)
+- **A learned ranker on owner labels** did not beat hand weights. [wave 2 J](2026-12-23-wave2-j-ranking.md), [wave 3 O](2026-12-23-wave3-o-predictors.md)
+
+## What the owner's ratings show (aggregates)
+- **Three boards:** pairs (board 1), clearly different pairs (board 2), single pages with seeded flaws (board 3).
+- **Repeat consistency:** 1/2, 1/6, 3/6. Between clean, house-styled pages the owner is close to indifferent, so small layout choices are not where taste shows.
+- **Recurring hint 1:** fewer type sizes per page (15/20 on board 2; also board 1).
+- **Recurring hint 2:** unfilled space is rejected (empty band and too-sparse got "No" at both severities on board 3).
+- These are hypotheses for the next test, not findings. [board 2](2026-12-23-board2-results.md), [board 3](2026-12-23-board3-results.md)
+
+## Measurement tools and their known defects
+- **Style % v1** (fidelity.py) rewards shrunken pages and moves with typeface. [wave 4 Q](2026-12-23-wave4-q-teardown.md), [wave 4 X](2026-12-23-wave4-x-fidelity-v2.md)
+- **Style % v2** (opt-in) fixes shrink, empty-band and density, but over-rates some generated pages; its typeface control is being re-run after the font fix. [wave 4 X](2026-12-23-wave4-x-fidelity-v2.md)
+- **Strict validator:** fires on 24% of real bank pages and misses 16 of 20 seeded flaws. [wave 4 Y](2026-12-23-wave4-y-validator.md); band position is being tested in wave 5 AA.
+- **Font rendering:** until 22 December, LibreOffice drew any non-Arial face as a serif. This is fixed; corrections are in docs/research/2026-12-23-fontfix-corrections.md once written.
+
+## Order to read, if new
+1. This map.
+2. [wave 4 Q](2026-12-23-wave4-q-teardown.md): why our pages look worse.
+3. [board 3](2026-12-23-board3-results.md): what the owner rejects.
+4. [wave 4 V](2026-12-23-wave4-v-forms.md) and [wave 4 R](2026-12-23-wave4-r-rhythm.md): variety.
+5. [swarm E](2026-12-23-swarm-e-fidelity.md) and [wave 4 X](2026-12-23-wave4-x-fidelity-v2.md): how quality is measured.
+6. [literature](literature/judges-preferences-and-ib-conventions.md): judges, preferences and bank conventions.
+
+The earlier work (20–22 December: H25 native vs HTML, atlas, type and the house-style studies) is listed in docs/research/ by date; [house styles](2026-12-22-house-styles.md) and [renderer ceiling](2026-12-22-renderer-ceiling.md) are the most useful entry points there.

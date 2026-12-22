@@ -120,7 +120,9 @@ Draft the standard locally, review it, then approve an export. Optional external
 ## Step 6: serve the standard to your AI tools
 Run a local MCP server (stdio only, no network listener) that serves the latest approved export, never drafts or the raw store:
 
-    uv run firm-memory library build --root corpus --pack corpus/packs/NAME.md --out library.json   # optional visual library
+New public visual libraries and cross-bank packs use the [30 selected M&A advisers](docs/research/reference-firms.md). The roster applies only to public design references. Your approved house standard and deal evidence stay separate. Add `--pack corpus/packs/NAME.md` to include recipes from a pack built with the current roster.
+
+    uv run firm-memory library build --root corpus --out library.json   # optional visual library
     claude mcp add firm-memory -- uv --directory /path/to/firm-memory run firm-memory serve --firm NAME --library /path/to/library.json
 
 Claude Desktop (`claude_desktop_config.json`; `"command"` may need the full path to uv, the output of `which uv`):
@@ -128,7 +130,8 @@ Claude Desktop (`claude_desktop_config.json`; `"command"` may need the full path
     {"mcpServers": {"firm-memory": {"command": "uv", "args": ["--directory", "/path/to/firm-memory", "run", "firm-memory", "serve", "--firm", "NAME", "--library", "/path/to/library.json"]}}}
 
 - For an original exhibit, call `work_brief` with `{"topic":"pricing","stage":"design","mode":"independent"}`. Repeat for evidence, analysis and review. Design and review return verified house rules when available. The agent chooses the visual from the current evidence. This call does not fetch example pages or exemplars.
-- Tools: `work_brief`, `house_standard`, `rules`, `exemplars`, `visual_types`, `visual_type`. A new approval is served on the next call, with no restart. `--library` is optional; without it the visual tools say none is configured.
+- For optional public geometry, call `layout_examples` with e.g. `{"role":"peer_table","canvas":"wide"}`. The [source ledger](docs/research/layout-examples.md) explains the available roles. This works offline without a library. Empty filters return all examples.
+- Tools: `layout_examples`, `work_brief`, `house_standard`, `rules`, `exemplars`, `visual_types`, `visual_type`. A new approval is served on the next call, with no restart. `--library` is optional; without it `visual_types` and `visual_type` report no library.
 
 ## Step 7: sync from SharePoint (optional)
 Mirror every saved version of the PowerPoint, Word and Excel files in a SharePoint folder, then learn from them. The connector is read-only, and tokens live in memory only.

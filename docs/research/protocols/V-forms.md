@@ -130,3 +130,10 @@ Run 1 is re-run in full with these fixes, after merging `research/benchmark-vali
 opt-in fit options plus per-row cell padding in house styles). Both passes are reported; the decks use the re-run.
 Wave 3 K's distinct (wide off) is also re-run on the same renderer, so the effect of the new forms is separated
 from renderer drift since wave 3 K. Nothing else changes.
+
+## Amendment V2 (after the V results were written; before any run with it)
+
+Wave 4 Y added `score(tables=True)`, collide's check for notes drawn over a table. At the controller's request, Run 1
+(wave 4 V and K-today) and Run 2 (view (b), the 4 decks with the same pages removed) are re-run with
+`limits = STRICT + tables=True`. The V1 results stay as they are. The V2 results are appended next to them, and
+the decision rule is unchanged. No other change.

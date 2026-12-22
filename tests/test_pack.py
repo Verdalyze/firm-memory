@@ -57,6 +57,24 @@ def test_excluded_ciks_from_tasks(tmp_path):
     assert len(slides) == 6 and all(row["cik"] != "1" for _, row in slides)
 
 
+@pytest.mark.parametrize("reverse", [False, True])
+def test_shared_accessions_exclude_connected_issuers_only(tmp_path, reverse):
+    make_corpus(tmp_path, decks())
+    manifest = tmp_path / "edgar/manifest.jsonl"
+    rows = list(map(json.loads, manifest.read_text().splitlines()))
+    # A1 connects issuers 1 and 2. A2 also connects 2 to 4, leaving 3 independent.
+    rows.extend([dict(rows[0], cik="2"), dict(rows[1], cik="4"), dict(rows[1], cik="4")])
+    if reverse:
+        rows.reverse()
+    manifest.write_text("\n".join(map(json.dumps, rows)))
+    tasks = tmp_path / "bench/tasks"
+    tasks.mkdir(parents=True)
+    (tasks / "t1.json").write_text(json.dumps({"id": "t1", "accession": "A1"}))
+    excluded = pack.excluded_ciks(tmp_path)
+    assert excluded == {"1", "2", "4"}
+    assert {row["accession"] for _, row in pack.train_slides(tmp_path, excluded)} == {"A3"}
+
+
 def test_sample_round_robin_banks(tmp_path):
     make_corpus(tmp_path, decks())
     texts, images = pack.sample(pack.train_slides(tmp_path, set()), per_type=3, images=3)
@@ -82,7 +100,7 @@ def test_build_pack_rejects_split_bank_name(tmp_path):
     make_corpus(tmp_path, decks())
     ask, _ = fake_ask([f"rule {i}" for i in range(44)] + ["led by Morgan", "Stanley again"])
     with pytest.raises(ValueError, match="bank"):
-        pack.build_pack(tmp_path, "p3", ask=ask)
+        pack.build_pack(tmp_path, "p3", ask=ask, curated=False)
     assert not (tmp_path / "packs/p3.md").exists()
 
 
@@ -115,7 +133,7 @@ def fake_ask(lines):
 def test_build_pack_writes_and_scrubs(tmp_path):
     make_corpus(tmp_path, decks())
     ask, seen = fake_ask([f"rule {i}" for i in range(44)] + ["Morgan Stanley uses navy"])
-    md = pack.build_pack(tmp_path, "p1", ask=ask)
+    md = pack.build_pack(tmp_path, "p1", ask=ask, curated=False)
     assert md == tmp_path / "packs/p1.md" and "Morgan Stanley" not in md.read_text() and "```" not in md.read_text()
     meta = json.loads((tmp_path / "packs/p1.json").read_text())
     assert meta["removed_lines"] == ["Morgan Stanley uses navy"] and meta["name"] == "p1" and meta["banks_count"] == 3
@@ -127,7 +145,7 @@ def test_build_pack_rejects_short(tmp_path):
     make_corpus(tmp_path, decks())
     ask, _ = fake_ask(["a", "b"])
     with pytest.raises(ValueError):
-        pack.build_pack(tmp_path, "p2", ask=ask)
+        pack.build_pack(tmp_path, "p2", ask=ask, curated=False)
     assert not (tmp_path / "packs/p2.md").exists()
 
 

@@ -3,7 +3,7 @@ import json
 import re
 from pathlib import Path
 
-from . import brief, export
+from . import brief, export, layout_examples
 from .firm_store import check_firm
 
 NONE = "No approved house standard exists yet."
@@ -110,6 +110,8 @@ def tools_for(store: Path, library: Path | None, *, firm: str | None = None) -> 
         T("house_standard", "The full approved house standard, with export number and approval date.", _SCHEMA(), house),
         T("rules", "Numbered house rules; with a query, only rules containing every word.", _SCHEMA(query="words to match"), rules),
         T("exemplars", "Approved before/after exemplars, optionally filtered by pattern substring.", _SCHEMA(pattern="pattern substring"), exemplars),
+        T("layout_examples", "Optional public exhibit measurements and checks by role and page format. No deal evidence or house rules.",
+          layout_examples.SCHEMA, layout_examples.lookup),
         T("visual_types", "Slide types from the visual library; optional query.", _SCHEMA(query="words to match"), vtypes),
         T("visual_type", "One full visual library entry by id.", {**_SCHEMA(id="entry id"), "required": ["id"]}, vtype),
     ]

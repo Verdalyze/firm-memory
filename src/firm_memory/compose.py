@@ -227,10 +227,11 @@ def rule_values(m, slide=None, bank=None, tables=False):
     """Every hard-rule measure of a measured candidate, none of them stopping at the first failure (wave 4 Y):
     "error" (fit), "hits" (collide.collisions; `tables` adds text inside a table frame), "stretch" [(frame width,
     natural width, title)] per table panel in panel order, "min_pt", "overlaps" [(frame, block)], "hole", "band",
-    "ragged" (fractions as `score` reads them), plus the soft terms' inputs under "soft". Geometry is None when the
+    "ragged" (fractions as `score` reads them), "bands" [(position, top, height)] (`_bands`), plus the soft terms'
+    inputs under "soft". Geometry is None when the
     slide does not render or has no body."""
     v = {"error": m.get("error"), "hits": [], "stretch": [], "min_pt": None, "overlaps": [], "hole": None, "band": None,
-         "ragged": None, "soft": None}
+         "ragged": None, "soft": None, "bands": []}
     if v["error"] is not None:
         return v
     v["hits"] = collide.collisions(m["xml"], tables=True) if tables else collide.collisions(m["xml"])
@@ -277,6 +278,7 @@ def rule_values(m, slide=None, bank=None, tables=False):
     for row in occ:
         run = 0 if any(row) else run + 1
         band = max(band, run)
+    v["bands"] = _bands(occ)
     # ragged: blocks whose tops line up (same row) should end together
     blocks = frames + _chart_block(body, x0, y0) + _bullet_blocks(body)
     rag = 0.0
@@ -289,6 +291,22 @@ def rule_values(m, slide=None, bank=None, tables=False):
     v.update(hole=_hole(blocks, x0, x1), band=band / ny, ragged=rag,
              soft={"occ": occ, "blocks": blocks, "frames": frames, "x0": x0, "x1": x1})
     return v
+
+
+def _bands(occ, least=0.10):
+    """Empty horizontal bands of an occupancy grid taller than `least` of it: [(position, top, height)] as fractions,
+    position "tail" if the band reaches the bottom (space above the notes), "lead" if it starts at the top, else
+    "mid" (a gap with a block below it; wave 5 AA)."""
+    ny, out, start = len(occ), [], None
+    for j, row in enumerate(occ + [[True]]):
+        if not any(row) and start is None:
+            start = j
+        elif any(row) and start is not None:
+            if (j - start) / ny > least:
+                pos = "tail" if j == ny else "lead" if start == 0 else "mid"
+                out.append((pos, start / ny, (j - start) / ny))
+            start = None
+    return out
 
 
 def _hole(blocks, x0, x1):
@@ -305,13 +323,15 @@ def _hole(blocks, x0, x1):
 
 
 def score(m, bank=None, min_pt=7.0, slide=None, max_hole=0.10, max_stretch=2.2, max_band=0.15, max_ragged=0.15,
-          min_type=None, tables=False):
+          min_type=None, tables=False, max_mid=None, max_tail=None):
     """(total, terms) for a measured candidate, or (None, reason) if a hard constraint fails. Hard constraints:
     fit, type at or above min_pt, no table frame overlapping another block, no row of blocks leaving more than
     max_hole of the content width empty (orphan whitespace), and no table drawn wider than max_stretch times
     its natural width (a stretched table reads as empty columns), no empty horizontal band taller than max_band
     of the content area, and side-by-side blocks ending within max_ragged of each other. `min_type` (a calibration's
-    type floor) overrides min_pt; `tables` also counts text printed inside a table frame as a collision (wave 4 Y)."""
+    type floor) overrides min_pt; `tables` also counts text printed inside a table frame as a collision (wave 4 Y).
+    `max_mid` (with `max_tail`) replaces max_band by a position-aware limit: a gap with a block below it may not
+    exceed max_mid, space above the notes may not exceed max_tail (wave 5 AA, calibration GAP)."""
     v = rule_values(m, slide, bank, tables)
     if v["error"] is not None:
         return None, "does not fit: " + v["error"][:80]
@@ -329,7 +349,11 @@ def score(m, bank=None, min_pt=7.0, slide=None, max_hole=0.10, max_stretch=2.2, 
     hole, band, rag = v["hole"], v["band"], v["ragged"]
     if hole > max_hole:
         return None, f"orphan whitespace: {hole:.0%} of a row empty"
-    if band > max_band:
+    if max_mid is not None:
+        for pos, _, h in v["bands"]:
+            if h > (max_mid if pos == "mid" else max_tail if pos == "tail" else max_band):
+                return None, f"orphan band ({pos}): {h:.0%} of the content height empty"
+    elif band > max_band:
         return None, f"orphan band: {band:.0%} of the content height empty"
     if rag > max_ragged:
         return None, f"ragged bottoms: {rag:.0%} of the content height"
@@ -505,15 +529,26 @@ RELAXED = {"max_hole": 0.20, "max_band": 0.30, "max_ragged": 0.30, "max_stretch"
 # Opt-in. Not recommended as a whole (band false rejects 15% on held-out filings; 3/12 newly admitted pages fine by eye);
 # its `tables` switch (notes printed over a table) cost no sweep candidate and catches the known miss.
 STRICT_Y1 = {"max_hole": 0.12, "max_band": 0.30, "max_ragged": 0.15, "max_stretch": 2.2, "min_type": 7.0, "tables": True}
-CALIBRATIONS = {"strict": STRICT, "y1": STRICT_Y1}
+# Wave 5 AA (docs/research/protocols/AA-gap-position.md): STRICT with the band rule made position-aware. Opt-in.
+GAP = dict(STRICT, max_mid=0.10, max_tail=0.39)  # shape limits: pixel fit on real calibration pages (0.13, 0.42) - 0.03
+CALIBRATIONS = {"strict": STRICT, "y1": STRICT_Y1, "gap": GAP}
+
+
+def _advise(res, style, size):
+    """Adds each pick's advisory convention findings (conventions.check on its spec and drawn XML) under "advice"."""
+    from . import conventions
+    for p in res["picked"]:
+        p["advice"] = conventions.check(slide=p["slide"], xml=measure(p["slide"], style, size).get("xml"), style=style)
+    return res
 
 
 def compose(slide, style=None, size=(1056, 816), k=4, bank=None, min_pt=7.0, slack=0.15, min_dist=0.12, limits=STRICT,
-            min_diff=None):
+            min_diff=None, conventions=False):
     """Up to k diverse, valid layouts for `slide`, best first: [{"slide", "family", "score", "terms", "desc",
     "opts" (render options it needs)}]. With `min_diff` (e.g. DISTINCT), a pick must also be at least that far,
     by `difference`, from every other pick: no near-duplicates a reader would call one layout.
-    plus, under key "rejected", the count of candidates each hard constraint removed."""
+    plus, under key "rejected", the count of candidates each hard constraint removed. `conventions` (opt-in, wave 5
+    AA) adds each pick's advisory convention findings under "advice"; they never reject a candidate."""
     bank = bank if bank is not None else (style if isinstance(style, str) else None)
     splits = BANKS.get(bank, BANKS[None])["splits"]
     pool, rejected = [], {}
@@ -542,7 +577,8 @@ def compose(slide, style=None, size=(1056, 816), k=4, bank=None, min_pt=7.0, sla
         if not cands:
             break
         picked.append(max(cands, key=lambda x: (x[0], x[1]["score"]))[1])
-    return {"picked": picked, "pool": len(pool), "rejected": rejected}
+    res = {"picked": picked, "pool": len(pool), "rejected": rejected}
+    return _advise(res, style, size) if conventions else res
 
 
 # --- clearly different variants (opt-in; wave 3 K) ------------------------------------------------------------
@@ -732,7 +768,7 @@ def archetypes(sig, slide):
 
 
 def distinct(slide, style=None, size=(1056, 816), k=4, bank=None, min_pt=7.0, slack=0.25, min_diff=None,
-             limits=STRICT, wide=False):
+             limits=STRICT, wide=False, conventions=False):
     """Up to k strict-valid layouts of `slide` that a reader sees as different (`difference` >= min_diff, default
     DISTINCT, to every other pick), best first. Candidates are compose's arrangements of the slide as written and
     of each other visual form of its numbers (`redrawn`). After the best, each pick is the one that adds the most
@@ -771,7 +807,8 @@ def distinct(slide, style=None, size=(1056, 816), k=4, bank=None, min_pt=7.0, sl
         if c:
             picked[1] = dict(picked[1], **{x: c[x] for x in ("slide", "score", "terms", "desc", "opts", "sig")},
                              archetypes=picked[1]["archetypes"] | {"key row"})
-    return {"picked": picked, "pool": len(pool), "rejected": rejected}
+    res = {"picked": picked, "pool": len(pool), "rejected": rejected}
+    return _advise(res, style, size) if conventions else res
 
 
 def _try(cand, style, size, bank, min_pt, limits, rejected):

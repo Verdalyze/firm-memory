@@ -7,7 +7,8 @@ from datetime import date
 from pathlib import Path
 
 from .harvest import atomic_write
-from .pack import BANKS, _banks, _load, _rx, _split_banks, excluded_ciks, train_slides
+from .pack import BANKS, _banks, _load, _rx, _split_banks, design_slides, excluded_ciks, train_slides
+from .reference_firms import FIRMS, identify
 
 MIN_SLIDES, MIN_BANKS = 5, 2
 
@@ -43,6 +44,15 @@ def _scrub(text: str, names: list[str]) -> str:
     return "\n".join(l for i, l in enumerate(lines) if i not in drop)
 
 
+def _layout(raw, names):
+    clean = _scrub(raw, names).strip()
+    if clean:
+        return clean
+    # A whole public page can be described on one line ending with a logo credit.
+    text = _rx(sorted(names, key=len, reverse=True)).sub("adviser", raw).strip()
+    return text if len(text.split()) >= 6 else ""
+
+
 def _strings(v):
     if isinstance(v, str):
         yield v
@@ -54,7 +64,17 @@ def _strings(v):
             yield from _strings(x)
 
 
-def _recent_layouts(group, names, as_of):
+# Earliest confirmed edition within a specific series and exhibit family.
+# Evidence and applicability limits in docs/research/design-editions.md.
+DESIGN_STARTS = {
+    "hl-cyber-dashboard": "2025-Q1",
+    "lincoln-chemicals-valuation": "2024-Q4",
+    "db-fixed-income-ratings-liquidity": "2024-Q3",
+    "bip-investor-day-interior": "2025-Q3",
+}
+
+
+def _recent_layouts(group, names, as_of, design_starts, *, curated=True):
     """Filing date is a proxy for design vintage. Prefer a different issuer per slot."""
     dated = []
     for row, d in group:
@@ -62,11 +82,18 @@ def _recent_layouts(group, names, as_of):
             filed = date.fromisoformat(row.get("date"))
         except (ValueError, TypeError):
             continue
+        start = design_starts.get(d.get("design_series"))
+        if start is not None:
+            issue = d.get("design_issue") or ""
+            if not re.fullmatch(r"[0-9]{4}-Q[1-4]", issue) or issue < start:
+                continue
+            if issue > f"{as_of.year:04}-Q{(as_of.month - 1) // 3 + 1}":
+                continue
         if filed <= as_of:
             dated.append((filed, row["cik"], d["layout"]))
     first, rest, seen = [], [], set()
     for _, cik, raw in sorted(dated, key=lambda item: item[0], reverse=True):
-        clean = _scrub(raw, names).strip()
+        clean = _layout(raw, names) if curated else _scrub(raw, names).strip()
         if not clean or clean in first or clean in rest:
             continue
         (rest if cik in seen else first).append(clean)
@@ -77,22 +104,30 @@ def _recent_layouts(group, names, as_of):
 
 
 def build_library(root: Path, pack_md: Path | None, out: Path, *,
-                  recent_layouts: bool = True, as_of: date | None = None) -> dict:
+                  curated: bool = True, recent_layouts: bool = True, as_of: date | None = None,
+                  design_starts: dict[str, str] | None = None) -> dict:
+    if design_starts is None:
+        design_starts = DESIGN_STARTS
     root = Path(root)
-    slides = list(_load(train_slides(root, excluded_ciks(root))))
+    slides = list(_load((design_slides if curated else train_slides)(root, excluded_ciks(root))))
+    if curated and pack_md and (metadata := Path(pack_md).with_suffix(".json")).is_file():
+        info = json.loads(metadata.read_text())
+        if "train_accessions" in info and info.get("reference_firms") != sorted(FIRMS):
+            raise ValueError("Rebuild the pack with the current reference firms or omit --pack")
     pack_text = Path(pack_md).read_text() if pack_md else ""
-    names = [*BANKS, *{b for _, _, d in slides for b in _split_banks(d.get("bank"))}]
+    names = [*BANKS, *FIRMS, *{b for _, _, d in slides for b in _split_banks(d.get("bank"))}]
     by = defaultdict(list)
     for _, row, d in slides:
         by[d["slide_type"]].append((row, d))
     entries = []
     for typ in sorted(by):
         ds = [d for _, d in by[typ]]
-        banks = set().union(*map(_banks, ds))
+        banks = set().union(*(identify(d.get("bank")) if curated else _banks(d) for d in ds))
         if len(ds) < MIN_SLIDES or len(banks) < MIN_BANKS:
             continue
-        layouts = _recent_layouts(by[typ], names, as_of or date.today()) if recent_layouts else []
-        for lay, _ in Counter(d["layout"] for d in ds).most_common():
+        layouts = _recent_layouts(by[typ], names, as_of or date.today(), design_starts, curated=curated) if recent_layouts else []
+        fallback = [] if recent_layouts else Counter(d["layout"] for d in ds).most_common()
+        for lay, _ in fallback:
             if len(layouts) >= 3:
                 break
             clean = _scrub(lay, names).strip()
