@@ -84,13 +84,14 @@ DEFECTS = {
     "formats": "inconsistent number formats",
 }
 
-# Real bank pages (public SEC exhibits) as a ceiling. Boxes (fractions of the image) cover the bank's name or mark; the
-# fictional firm's name is written in the first box.
+# Real bank pages (public SEC exhibits) as a ceiling. The box (x, y, w, h as fractions of the image) covers the bank's
+# name or mark, and the fictional firm's name is written in it. Checked by eye: no other bank name is on these pages.
 REAL = {
-    "R1": (ROOT / "firm-memory-wave2-g/LE-DCF/real.jpg", [(0.81, 0.915, 0.19, 0.075)]),
-    "R2": (ROOT / "firm-memory-wave3-l/MO-COMPS/real.jpg", [(0.03, 0.935, 0.135, 0.05)]),
-    "R3": (ROOT / "firm-memory-wave2-g/CV-FF/real.jpg", [(0.745, 0.945, 0.175, 0.028)]),
-    "R4": (ROOT / "firm-memory-wave2-g/MQ-FF/real.jpg", [(0.05, 0.928, 0.27, 0.022)]),
+    "R1": (ROOT / "firm-memory-wave2-g/LE-DCF/real.jpg", (0.818, 0.915, 0.18, 0.075), "KESTREL LANE ADVISORY"),
+    "R2": (ROOT / "firm-memory-wave3-l/MO-COMPS/real.jpg", (0.035, 0.925, 0.125, 0.06), "KESTREL LANE ADVISORY"),
+    "R3": (ROOT / "firm-memory-wave2-g/CV-FF/real.jpg", (0.752, 0.936, 0.165, 0.042), "KESTREL LANE ADVISORY"),
+    "R4": (ROOT / "firm-memory-wave2-g/MQ-FF/real.jpg", (0.05, 0.944, 0.27, 0.028),
+           "Strictly confidential | Kestrel Lane Advisory"),
 }
 
 
@@ -431,21 +432,18 @@ def real():
     out.mkdir(parents=True, exist_ok=True)
     man = WORK / "manifest.json"
     done = json.loads(man.read_text()) if man.exists() else {}
-    for rid, (src, boxes) in REAL.items():
+    for rid, (src, (x, y, bw, bh), text) in REAL.items():
         im = Image.open(src).convert("RGB")
         w, h = im.size
         d = ImageDraw.Draw(im)
-        for k, (x, y, bw, bh) in enumerate(boxes):
-            box = (round(x * w), round(y * h), round((x + bw) * w), round((y + bh) * h))
-            d.rectangle(box, fill="white")
-            if k == 0:
-                size = max(8, round((box[3] - box[1]) * 0.55))
-                font = ImageFont.truetype(font_path, size)
-                text = "KESTREL LANE ADVISORY"
-                while d.textlength(text, font=font) > box[2] - box[0] - 4 and size > 6:
-                    size -= 1
-                    font = ImageFont.truetype(font_path, size)
-                d.text((box[0] + 2, (box[1] + box[3]) / 2), text, fill=(40, 40, 40), font=font, anchor="lm")
+        box = (round(x * w), round(y * h), round((x + bw) * w), round((y + bh) * h))
+        d.rectangle(box, fill="white")
+        size = max(8, round((box[3] - box[1]) * 0.6))
+        font = ImageFont.truetype(font_path, size)
+        while d.textlength(text, font=font) > box[2] - box[0] - 4 and size > 6:
+            size -= 1
+            font = ImageFont.truetype(font_path, size)
+        d.text((box[0] + 2, (box[1] + box[3]) / 2), text, fill=(40, 40, 40), font=font, anchor="lm")
         dest = out / f"{rid}.png"
         im.save(dest)
         done[rid] = str(dest)
@@ -460,25 +458,31 @@ REASONS = ["Empty or unbalanced space", "Type sizes / fonts", "Alignment", "Titl
            "Content or numbers look wrong", "Other"]
 
 
-def order(items, repeats, rng, min_gap=8, max_gap=14):
-    """Shuffle so no base shows twice within 3 places, then re-show `repeats` items from the first half 8 to 14 places
-    later. items: dicts with 'pid' and 'base'. Returns the list with repeat entries carrying 'repeat_of' (0-based)."""
-    for _ in range(10000):
-        rng.shuffle(items)
-        if all(items[i]["base"] != items[j]["base"] for i in range(len(items)) for j in range(i + 1, min(i + 4, len(items)))):
-            break
-    else:
-        raise RuntimeError("no order keeps bases apart")
-    seq = [dict(x, repeat_of=None) for x in items]
-    return seq, repeats
+# 6 hidden repeats from the first half: 2 clean, 2 mild, 2 strong, so consistency covers pages where accept, fix and
+# reject are all plausible answers
+REPEATS = [("clean", None)] * 2 + [("seeded", "mild")] * 2 + [("seeded", "strong")] * 2
 
 
-def place_repeats(seq, picks, rng, min_gap=8, max_gap=14):
-    """Insert a copy of each picked position at least min_gap and at most max_gap places after the original."""
-    for src in sorted(picks, reverse=True):
-        at = src + rng.randint(min_gap, max_gap)
-        seq.insert(min(at, len(seq)), dict(seq[src], repeat_of=seq[src]["pid"]))
-    return seq
+def sequence(items, rng, repeats=REPEATS, gap=(8, 14), apart=3):
+    """Board order: shuffled so that no two pages of one base (or one real page and its repeat) sit within `apart`
+    places, with one repeat per entry of `repeats` (kind, severity) taken from the first half and shown again `gap`
+    places later. Repeat entries carry repeat_of = the page id."""
+    for _ in range(20000):
+        seq = [dict(x, repeat_of=None) for x in rng.sample(items, len(items))]
+        half = len(seq) // 2
+        picks = []
+        for kind, sev in repeats:
+            pool = [i for i in range(half) if seq[i]["kind"] == kind and seq[i]["severity"] == sev and i not in picks]
+            if not pool:
+                break
+            picks.append(rng.choice(pool))
+        if len(picks) < len(repeats):
+            continue
+        for src in sorted(picks, reverse=True):
+            seq.insert(src + rng.randint(*gap), dict(seq[src], repeat_of=seq[src]["pid"]))
+        if all(seq[i]["base"] != seq[j]["base"] for i in range(len(seq)) for j in range(i + 1, min(i + 1 + apart, len(seq)))):
+            return seq
+    raise RuntimeError("no order keeps bases apart")
 
 
 def board():
@@ -490,16 +494,7 @@ def board():
     missing = [x["pid"] for x in items if not man.get(x["pid"])]
     if missing:
         raise SystemExit(f"not rendered: {missing}")
-    seq, _ = order(items, 6, rng)
-    first = list(range(len(seq) // 2))
-    # 6 repeats from the first half: 2 clean, 2 mild, 2 strong (consistency where accept, borderline and reject are
-    # all plausible answers)
-    want = [("clean", None)] * 2 + [("seeded", "mild")] * 2 + [("seeded", "strong")] * 2
-    picks = []
-    for kind, sev in want:
-        pool = [i for i in first if seq[i]["kind"] == kind and seq[i]["severity"] == sev and i not in picks]
-        picks.append(rng.choice(pool))
-    seq = place_repeats(seq, picks, rng)
+    seq = sequence(items, rng)
     dest = HUMAN / "board-3"
     if dest.exists():
         shutil.rmtree(dest)
@@ -515,11 +510,11 @@ def board():
             pos[x["pid"]] = i
         key.append({"q": i, "page": x["pid"], "kind": x["kind"], "base": x["base"], "defect": x["defect"],
                     "severity": x["severity"], "repeat_of_q": pos[x["pid"]] if x["repeat_of"] else None,
-                    "source": BASES.get(x["base"]) or str(REAL[x["base"]][0]) if x["kind"] != "seeded" else BASES[x["base"]]})
+                    "source": BASES[x["base"]] if x["base"] in BASES else str(REAL[x["base"]][0])})
     page = Path(__file__).with_name("wave4_s_board3.html").read_text()
     (dest / "index.html").write_text(page.replace("__Q__", json.dumps(q)).replace("__R__", json.dumps(REASONS)))
     (HUMAN / "board-3-key.json").write_text(json.dumps({"seed": SEED, "defects": DEFECTS, "key": key}, indent=1))
-    print(len(q), "questions,", len(items), "pages,", len(picks), "hidden repeats ->", dest)
+    print(len(q), "questions,", len(items), "pages,", len(seq) - len(items), "hidden repeats ->", dest)
 
 
 if __name__ == "__main__":
