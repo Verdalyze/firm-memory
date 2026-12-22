@@ -242,7 +242,29 @@ def _attr(value):
     return esc(value, {'"': '&quot;'})
 
 
+_MARK = re.compile(r"(?:(?<=[^\W_)%])|(?<=[)%])|(?<=[^\W_)%] )|(?<=[)%] ))(?:\(\d{1,2}\))+|(?<=[a-z)])\d$")
+
+
+def _markers(text):
+    """[(piece, is_marker)]: footnote markers ("(1)", "(2)(3)" after a word, or one digit glued to a word's end:
+    "Price1") split from the text; the pieces join back to `text`. A lone "(7)" is a number, never a marker."""
+    out, i = [], 0
+    for m in _MARK.finditer(text):
+        out += [(text[i:m.start()], False), (m.group(0), True)]
+        i = m.end()
+    out.append((text[i:], False))
+    return [p for p in out if p[0]] or [(text, False)]
+
+
 def _run(text, pt, color=None, bold=False, italic=False, underline=False, title=False):
+    if ((STYLE or {}).get("notes") or {}).get("superscript") and len(parts := _markers(text)) > 1:
+        # opt-in (HOR-r2): footnote markers set as superscripts, as the banks print them
+        return "".join(_run_one(t, pt, color, bold, italic, underline, title).replace(' dirty="0"', ' baseline="30000" dirty="0"', 1)
+                       if sup else _run_one(t, pt, color, bold, italic, underline, title) for t, sup in parts)
+    return _run_one(text, pt, color, bold, italic, underline, title)
+
+
+def _run_one(text, pt, color=None, bold=False, italic=False, underline=False, title=False):
     attrs = f' sz="{round(pt * 100)}" b="{int(bold)}" i="{int(italic)}"' + (' u="sng"' if underline else "")
     f = _attr(THEME.get("font_title", THEME["font"]) if title else THEME["font"])
     pf = f' pitchFamily="{THEME["font_pitch"]}" charset="0"' if THEME.get("font_pitch") else ""  # Office's fallback
@@ -979,6 +1001,23 @@ def _bars(s, sl, top, bottom):
         line(s, f"Bars rule: {r['label']}", MX, y, MX + CW, y, t["grey_light"], 0.75)
 
 
+def _merge_lines(lines, X, near=0.05 * EMU_IN):
+    """Opt-in (HOR-r2): sorted reference lines, with each pair drawn closer than `near` (they read as one stroke)
+    folded into one line at the lower value that carries the other in `_also`. Groups of 3 or more stay as they are;
+    no value is changed."""
+    close = [abs(X(b["value"]) - X(a["value"])) < near for a, b in zip(lines, lines[1:])]
+    out, i = [], 0
+    while i < len(lines):
+        if i < len(close) and close[i] and not (i and close[i - 1]) and not (i + 1 < len(close) and close[i + 1]):
+            a, b = lines[i], lines[i + 1]
+            out.append(dict(a, _also=b, emphasis=a.get("emphasis") or b.get("emphasis")))
+            i += 2
+        else:
+            out.append(lines[i])
+            i += 1
+    return out
+
+
 def _football_field(s, sl, top, bottom, horizontal_bands=False, strip=None, v2=False):
     t = THEME
     ax = sl["axis"]
@@ -1005,10 +1044,14 @@ def _football_field(s, sl, top, bottom, horizontal_bands=False, strip=None, v2=F
     lpt = 7.5
     tier_h = 2 * lpt * LINE * PT
     lines = sorted((ln for ln in sl.get("lines") or [] if _known(ln["value"])), key=lambda ln: _num(ln["value"]))
+    if ((STYLE or {}).get("lines") or {}).get("merge"):
+        lines = _merge_lines(lines, X)
     gap = 0.05 * EMU_IN
     clamp = lambda bx, w: min(max(bx, x0 - pad), x1 + pad - w)
 
     def _two(ln):  # label over value; the label alone when it already shows the value (opt-in dedupe)
+        if ln.get("_also"):  # opt-in merged pair: one item per line, each as it would print alone
+            return [_label(o["label"], f(o["value"])) for o in (ln, ln["_also"])]
         return [ln["label"]] if _dedupe() and _shows(ln["label"], f(ln["value"])) else [ln["label"], f(ln["value"])]
 
     def options(ln):
@@ -1814,13 +1857,15 @@ _USED = []  # body sizes the panels drawn since the last clear settled on (spec 
 def _type_cap(pt, exact=False):
     """Body type no larger than `pt` while drawing (panels that share a page with a football field); `exact`: only
     `pt` (panels that share one size)."""
-    global BODY_PT, BODY_FLOOR
-    saved = BODY_PT, BODY_FLOOR
+    global BODY_PT, BODY_FLOOR, CELL_MX
+    saved = BODY_PT, BODY_FLOOR, CELL_MX
+    if pt < BODY_PT and ((STYLE or {}).get("fit") or {}).get("pad_scale"):
+        CELL_MX = round(CELL_MX * pt / BODY_PT)  # opt-in (HOR-r2): cell padding shrinks with the type it pads
     BODY_PT, BODY_FLOOR = min(BODY_PT, pt), pt if exact else min(BODY_FLOOR, pt)
     try:
         yield
     finally:
-        BODY_PT, BODY_FLOOR = saved
+        BODY_PT, BODY_FLOOR, CELL_MX = saved
 
 
 @contextlib.contextmanager
