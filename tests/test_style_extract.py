@@ -186,3 +186,52 @@ def test_one_off_header_text_is_not_taken_as_a_tag(tmp_path):
     assert prof["tag"]["text"] == st["tag"]["text"]
     st = dict(st, tag=None)
     assert "tag" not in se.extract_pptx(_deck(tmp_path, st))
+
+
+def test_round_trip_reads_the_fields_wave5_ac_overfit(tmp_path):
+    """Wave 5 AF: a regular-weight panel title, a ratio indent of 0, bold subtotals in a key colour, $ kept on the
+    first and key rows next to minus negatives, and a row pitch read apart from justify."""
+    st = rp.load_style("jp-morgan")
+    st = dict(st, panel_title={"size": 0.0185, "bold": False, "color": "4A6FA5", "align": "center"},
+              table={**st["table"], "subtotal_bold": True, "key_color": "A52347", "key_fill": None, "indent": 0,
+                     "ratio_italic": True},
+              numbers={"negative": "minus", "dollar": "first_total"},
+              body={**st["body"], "row_pitch": 1.45, "justify": 0.4})
+    prof = se.extract_pptx(_deck(tmp_path, st))
+    assert prof["panel_title"]["bold"] is False and prof["panel_title"]["color"] == "4A6FA5"
+    assert prof["panel_title"]["align"] == "center"
+    tb = prof["table"]
+    assert tb["indent"] == 0 and tb["ratio_italic"] is True and tb["subtotal_bold"] is True
+    assert prof["numbers"]["dollar"] == "first_total"
+    assert abs(prof["body"]["row_pitch"] - 1.45) <= 0.05 * 1.45
+    assert abs(prof["body"]["justify"] - 0.4) <= 0.05 * 0.4
+
+
+def test_master_furniture_gives_rules_logo_and_tag(tmp_path):
+    """Wave 5 AF: a rule drawn as a line shape, a picture and a confidentiality mark on the slide master are on every
+    slide: they give a header rule, a logo block (place only; it carries the fictional firm name) and the tag."""
+    import zipfile
+    st = dict(rp.load_style("jp-morgan"), logo=None, tag=None)
+    src, out = _deck(tmp_path, st, n=4), tmp_path / "master.pptx"
+    furniture = (
+        '<p:sp><p:nvSpPr><p:cNvPr id="90" name="Line"/><p:cNvSpPr/><p:nvPr/></p:nvSpPr><p:spPr><a:xfrm>'
+        '<a:off x="0" y="823000"/><a:ext cx="12192000" cy="0"/></a:xfrm><a:prstGeom prst="line"><a:avLst/></a:prstGeom>'
+        '<a:ln w="38100"><a:solidFill><a:srgbClr val="6B2876"/></a:solidFill></a:ln></p:spPr></p:sp>'
+        '<p:pic><p:nvPicPr><p:cNvPr id="91" name="Logo"/><p:cNvPicPr/><p:nvPr/></p:nvPicPr><p:blipFill/><p:spPr>'
+        '<a:xfrm><a:off x="600000" y="6300000"/><a:ext cx="1400000" cy="400000"/></a:xfrm>'
+        '<a:prstGeom prst="rect"><a:avLst/></a:prstGeom></p:spPr></p:pic>'
+        '<p:sp><p:nvSpPr><p:cNvPr id="92" name="Mark"/><p:cNvSpPr/><p:nvPr/></p:nvSpPr><p:spPr><a:xfrm>'
+        '<a:off x="9000000" y="6400000"/><a:ext cx="2500000" cy="200000"/></a:xfrm><a:prstGeom prst="rect"><a:avLst/>'
+        '</a:prstGeom></p:spPr><p:txBody><a:bodyPr/><a:lstStyle/><a:p><a:r><a:rPr sz="800"/><a:t>Strictly Confidential'
+        '</a:t></a:r></a:p></p:txBody></p:sp>')
+    with zipfile.ZipFile(src) as a, zipfile.ZipFile(out, "w") as b:
+        for n in a.namelist():
+            data = a.read(n)
+            if n == "ppt/slideMasters/slideMaster1.xml":
+                data = data.replace(b"<p:grpSpPr/></p:spTree>", b"<p:grpSpPr/>" + furniture.encode() + b"</p:spTree>")
+            b.writestr(n, data)
+    plain, prof = se.extract_pptx(src), se.extract_pptx(out)
+    assert "logo" not in plain and "tag" not in plain
+    assert any(abs(r["y"] - 0.12) < 0.002 and r["color"] == "6B2876" and r["pt"] == 3.0 for r in prof["rules"])
+    assert prof["tag"]["text"] == "Strictly Confidential"
+    assert prof["logo"]["text"] == "firm" and abs(prof["logo"]["y"] - 6300000 / 6858000) < 0.001
