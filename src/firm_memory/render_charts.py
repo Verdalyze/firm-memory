@@ -350,9 +350,17 @@ def _line(s, p, x, y, w, h, pt):
     if lo < 0 < hi:
         rp.line(s, "Line zero", px0, Y(0), px1, Y(0), t["grey_dark"], 0.75)
     tw = max(rp.text_w(str(c), pt) for c in xs) + 0.12 * IN
-    every = max(1, math.ceil(tw / ((px1 - px0) / (len(xs) - 1))))
-    for i in range(0, len(xs), every):
-        cx = min(max(X(i), x + tw / 2), x + w - tw / 2)
+    # Clamping an endpoint into the panel can move it onto its nearest tick.
+    # Reserve both endpoint labels before fitting the intermediate dates.
+    first, last = max(px0, x + tw / 2), min(px1, x + w - tw / 2)
+    if last - first < tw:
+        raise ValueError("line endpoint labels do not fit")
+    previous = first
+    for i in range(len(xs)):
+        cx = min(max(X(i), first), last)
+        if 0 < i < len(xs) - 1 and (cx - previous < tw or last - cx < tw):
+            continue
+        previous = cx
         rp.text(s, f"Line x: {xs[i]}", cx - tw / 2, py1 + 0.06 * IN, tw, lh, [str(xs[i])], pt, t["grey_dark"], algn="ctr")
     pts = [[(X(i), Y(v)) for i, v in enumerate(vs)] for vs in vals]
     for sr, c, ps in zip(series, colour, pts):
