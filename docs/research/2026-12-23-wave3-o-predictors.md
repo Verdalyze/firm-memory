@@ -79,3 +79,25 @@ The prompts ran on 19 pre-drawn pairs (seed 20261222), shown in the board's own 
   realistic.
 - Ask for ties on the board. Near-identical pairs are noise for every judge, and the one scorable repeat that
   disagreed points the same way.
+
+## 4. Exploratory, added after the controller note (not pre-registered)
+
+- **Rules file.** `docs/research/literature/ib-deck-rules.json` (24 rules) arrived after the Opus calls had run.
+  The banker arm therefore used the driver's fallback list. Re-running the arm with the new file was not possible:
+  39 of the 40-call budget had already been spent.
+- **Pair-discriminative rules.** Of the 24 rules, only 3 can differ between two arrangements of the same content:
+  - one type size per element type;
+  - shapes on a grid;
+  - consistent margins.
+
+  The rest are deck-level (page numbers, legends, storyline) or content-level (titles, units, sources), and they
+  are identical within a pair. "Same size for the same element type" is the literature version of `type_spread`,
+  the screen's top unadjusted feature.
+- **Checklist arm (model-free).** The variant that wins more of those 3 checks is predicted; equal wins abstain.
+  Result: **10/19 decisive (0.53, CI 0.29–0.76, p = 0.50), chance.** `type_spread` alone did better (16/22, see
+  section 1); adding the grid and margin checks dilutes it.
+- **Flip rate under order swaps.** Not measured: no budget remained. Wave 2 J's 10 swapped repeats remain the only
+  Opus flip-rate evidence on these variants.
+- **Same-element pairs.** The literature reports model judges are weakest on same-element, different-arrangement
+  pairs (kappa 0.11–0.20). Every pair here is of that kind, which is consistent with the near-chance Opus agreement
+  above.
