@@ -15,7 +15,8 @@ from pathlib import Path
 from statistics import median
 
 import wave4_q_teardown as q
-from firm_memory import house
+from firm_memory import collide, house
+from firm_memory import compose as cp
 from firm_memory import render_pptx as rp
 
 OUT = Path("<workspace>/firm-memory-wave4-w")
@@ -191,7 +192,7 @@ def real(keys=None):
 
 # --- our reserve, item by item ------------------------------------------------------------------------------------
 TMP = OUT / "tmp"
-ITEMS = ["widths", "pad", "air", "pitch", "continue", "mixed", "notes", "lines"]
+ITEMS = ["widths", "pad", "air", "pitch", "continue", "mixed", "lines"]
 # wave 3 N: the faces these banks set their pages in (auto profiles say Arial)
 HOUSE_FACE = {"CV": {"title": "Gill Sans MT", "body": "Gill Sans MT", "render_substitute": "Cabin", "width_scale": 1.03},
               "KR": {"title": "Nunito Sans", "body": "Nunito Sans"}}
@@ -229,8 +230,6 @@ def calibrated(key, items=ITEMS, base=None):
         cal["continue"] = True
     if "mixed" in items:
         cal["mixed"] = 0.7
-    if "notes" in items:
-        cal["notes_lines"] = 3
     if "pad" in items and real.get("gap_min"):
         default = 0.09 * 72 / pt  # 0.05 in margin + half the 0.08 in allowance, in em of the house type
         cal["pad"] = min(default, real["gap_min"] / 2)
@@ -406,13 +405,16 @@ def overflow(pptx):
         avail = int(ext.get("cy" if vert else "cx"))
         for txt, pt, bold, face, ind, _ in _paras(body, subs):
             w = units(txt, bold, face) * pt * rp.PT
-            if txt and w > (avail - ind) * TOL:
+            if len(txt) > 1 and w > (avail - ind) * TOL:  # a single glyph (a bullet mark) cannot wrap
                 bad.append(("box " + sp.find(f".//{_P}cNvPr").get("name")[:30], txt[:40], round(w / max(avail - ind, 1), 3)))
     for tbl in tree.iter(f"{_A}tbl"):
         cols = [int(c.get("w")) for c in tbl.findall(f"{_A}tblGrid/{_A}gridCol")]
         for tr in tbl.findall(f"{_A}tr"):
             need = 0
-            for cw, tc in zip(cols, tr.findall(f"{_A}tc")):
+            for j, tc in enumerate(tr.findall(f"{_A}tc")):
+                if tc.get("hMerge"):
+                    continue
+                cw = sum(cols[j:j + int(tc.get("gridSpan", 1))])
                 pr = tc.find(f"{_A}tcPr")
                 mx, my = int(pr.get("marL", 91440)) + int(pr.get("marR", 91440)), int(pr.get("marT", 45720)) + int(pr.get("marB", 45720))
                 ps = _paras(tc.find(f"{_A}txBody"), subs)
@@ -579,6 +581,92 @@ def widthcheck():
               f"{slack_old:.3f}x the drawn width ({slack_old_bold:.3f}x on bold numerals); calibrated x 1.02 headroom reserves {slack_new * 1.02:.3f}x")
 
 
+def holdout():
+    """Out of sample, no model call: wave 2 G's and wave 3 L's checked specs (generated content, the model's own
+    arrangement) in their auto profiles under Q's fixes and under W's pooled calibration (house.calibrate, nothing
+    measured on the page), against their real target pages."""
+    import shutil
+    rows = {}
+    for root in (q.g.OUT, Path(str(q.g.OUT).replace("wave2-g", "wave3-l"))):
+        for d in sorted(x for x in root.iterdir() if (x / "spec.json").exists() and (x / "profile.json").exists() and (x / "real.jpg").exists()):
+            spec, prof = json.loads((d / "spec.json").read_text()), json.loads((d / "profile.json").read_text())
+            if not spec.get("slides"):
+                continue
+            key = f"{root.name[-1]}-{d.name}"
+            out = OUT / "holdout" / key
+            out.mkdir(parents=True, exist_ok=True)
+            size = house.size_of(d / "real.jpg")
+            real = q.measures(shutil.copy(d / "real.jpg", out / "real.jpg"))
+            spec = {"spec": 2, "deck": {"firm": house.FIRM}, "slides": spec["slides"][:1], "receipts": []}
+            row = {}
+            for mode, st in (("qafter", house.teardown(prof)), ("w", house.calibrate(house.teardown(prof)))):
+                try:
+                    rp._USED.clear()
+                    rp.render(spec, out / f"{mode}.pptx", size, style=st)
+                    used = list(rp._USED)
+                except (ValueError, KeyError, TypeError) as e:
+                    row[mode] = {"error": str(e)[:120]}
+                    continue
+                rp.to_png(out / f"{mode}.pptx", out, width=size[0])[0].rename(out / f"{mode}.png")
+                r = q.residuals(real, q.measures(out / f"{mode}.png"))
+                hp = house_pt(st, size)
+                row[mode] = {**{k: r[k] for k in ("density", "gap_ours", "layout_distance")}, "defects": len(r["defects"]),
+                             "main": max(used or [hp]) / hp, "least": min(used or [hp]) / hp,
+                             "collisions": len(collide.collisions(cp.read(out / f"{mode}.pptx")["xml"])),
+                             "overflow": len(overflow(out / f"{mode}.pptx"))}
+            rows[key] = row
+            print(key, {m: (v.get("error") or (round(v["main"], 2), round(v["least"], 2), round(v["gap_ours"], 3), round(v["layout_distance"], 2),
+                                               v["defects"], v["collisions"], v["overflow"])) for m, v in row.items()}, flush=True)
+    (OUT / "holdout.json").write_text(json.dumps(rows, indent=1))
+    both = [r for r in rows.values() if "error" not in r["qafter"] and "error" not in r["w"]]
+    med = lambda m, f: round(median(r[m][f] for r in both), 3)
+    lay = [(r["w"]["layout_distance"] < r["qafter"]["layout_distance"]) - (r["w"]["layout_distance"] > r["qafter"]["layout_distance"]) for r in both]
+    ok = lambda r, m: "error" not in r[m] and r[m]["least"] >= 0.95 and not r[m]["collisions"] and not r[m]["overflow"] and r[m]["gap_ours"] <= house.MAX_GAP
+    print(f"specs {len(rows)}; draw qafter {sum('error' not in r['qafter'] for r in rows.values())}, w {sum('error' not in r['w'] for r in rows.values())}; "
+          f"at >= 95% of house type and clean: {sum(ok(r, 'qafter') for r in rows.values())} -> {sum(ok(r, 'w') for r in rows.values())} "
+          f"(lost: {[k for k, r in rows.items() if ok(r, 'qafter') and not ok(r, 'w')]}); both {len(both)}: main-table type {med('qafter', 'main')} -> {med('w', 'main')}, "
+          f"density {med('qafter', 'density')} -> {med('w', 'density')}, gap over {house.MAX_GAP}: {sum(r['qafter']['gap_ours'] > house.MAX_GAP for r in both)} -> "
+          f"{sum(r['w']['gap_ours'] > house.MAX_GAP for r in both)}, layout distance {med('qafter', 'layout_distance')} -> {med('w', 'layout_distance')} "
+          f"(wins {lay.count(1)}, losses {lay.count(-1)}, ties {lay.count(0)}), defects {sum(r['qafter']['defects'] for r in both)} -> {sum(r['w']['defects'] for r in both)}, "
+          f"collisions {sum(r['qafter']['collisions'] for r in both)} -> {sum(r['w']['collisions'] for r in both)}, overflow {sum(r['qafter']['overflow'] for r in both)} -> {sum(r['w']['overflow'] for r in both)}")
+
+
+def _frame(job):
+    sid, fi, style, size, slide = job
+    named = isinstance(style, str)
+    base = rp.load_style(style) if named else style
+    row = {"content": sid, "frame": fi, "style": style if named else "auto"}
+    for arm, prof in (("k", base), ("qafter", house.teardown(base, auto=not named)),
+                      ("w", house.calibrate(house.teardown(base, auto=not named)))):
+        try:
+            row[arm] = len(cp.compose(slide, style=prof, size=tuple(size), k=4, bank=style if named else None)["picked"])
+        except Exception as e:  # noqa: BLE001 - a frame that cannot be composed has no variant
+            row[arm], row[arm + "_error"] = 0, f"{type(e).__name__}: {e}"[:100]
+    return row
+
+
+def frames():
+    """Wave 3 K's frames that had no strict-valid variant (new_picks == 0 in its sweep): strict compose again in K's
+    profile, with Q's fixes, and with W's pooled calibration. Default-house frames (no profile) are not run."""
+    import multiprocessing
+    import wave3_k as wk
+    K = Path("<workspace>/firm-memory-wave3-k/sweep4/sweep.jsonl")
+    zero = {(r["content"], r["frame"]) for r in map(json.loads, K.read_text().splitlines()) if r["new_picks"] == 0}
+    jobs = [(sid, i, st, z, sl) for sid, fam, fr, sl in wk.contents() for i, (st, z) in enumerate(fr) if (sid, i) in zero]
+    skipped = [j for j in jobs if j[2] is None]
+    rows = []
+    with multiprocessing.Pool(10) as pool, open(OUT / "frames.jsonl", "w") as f:
+        for r in pool.imap_unordered(_frame, [j for j in jobs if j[2] is not None]):
+            f.write(json.dumps(r) + "\n")
+            f.flush()
+            rows.append(r)
+    print(f"K frames without a strict-valid variant: {len(zero)}; found again {len(jobs)}; default house (not run, counted as not reached) {len(skipped)}; run {len(rows)}")
+    for name in ("all", *sorted({r["style"] for r in rows})):
+        rs = [r for r in rows if name in ("all", r["style"])]
+        print(f"  {name:16} n {len(rs):3d}: with >= 1 strict-valid variant: K profile {sum(r['k'] > 0 for r in rs)}, Q-after {sum(r['qafter'] > 0 for r in rs)}, "
+              f"W {sum(r['w'] > 0 for r in rs)}; W gains over Q-after {sum(r['w'] > 0 and not r['qafter'] for r in rs)}, loses {sum(r['qafter'] > 0 and not r['w'] for r in rs)}")
+
+
 if __name__ == "__main__":
     cmd, args = sys.argv[1], sys.argv[2:]
     if cmd == "faces":
@@ -589,6 +677,10 @@ if __name__ == "__main__":
         waterfall(args or None)
     elif cmd == "budget":
         budget(args[1:] or None, args[0] if args else "after")
+    elif cmd == "holdout":
+        holdout()
+    elif cmd == "frames":
+        frames()
     elif cmd == "score":
         score()
     elif cmd == "sheet":

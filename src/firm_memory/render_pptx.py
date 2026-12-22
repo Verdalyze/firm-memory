@@ -168,7 +168,6 @@ _CELL_LINES = 3                         # lines a table body cell may wrap to
 _PANELS = 6                             # panels a spec v2 tables slide may hold
 _CONT = False                           # a table under a table with the same columns continues it (one header)
 _MIXED = None                           # least share of the main table's type the other panel rows may be set at
-_NOTES2 = None                          # notes go to two columns when one column needs more lines than this
 
 
 def text_w(text, pt, bold=False):
@@ -461,7 +460,7 @@ def _use_style(st, h):
     keys = ("STYLE", "THEME", "MX", "CW", "TITLE_PT", "TITLE_FLOOR", "SUB_PT", "SUB_FLOOR", "BODY_PT", "BODY_FLOOR",
             "NOTE_PT", "NOTE_FLOOR", "CELL_MY", "_AW", "_AWT", "_ASC", "_WSCALE", "_EXACT", "_SUBS",
             "CELL_MX", "COL_AIR", "_AWB", "_AWTB", "_HEAD", "_AIR", "_TIGHT", "_CELL_LINES", "_PANELS", "_CONT",
-            "_MIXED", "_NOTES2")
+            "_MIXED")
     saved = {k: globals()[k] for k in keys}
     face = _faces(st.get("font", "Arial"))
     pt = lambda frac: round(frac * h / PT * 2) / 2           # profile sizes are fractions of page height (em)
@@ -476,7 +475,7 @@ def _use_style(st, h):
         calib = dict(_AWB=awb if bold else None, _AWTB=awtb if bold else None, _HEAD=cal.get("headroom", 1.02),
                      _AIR=min(1.0, body / 9) if cal.get("air") == "type" else cal.get("air", 1.0),
                      _CELL_LINES=cal.get("cell_lines", 3), _PANELS=cal.get("panels", 6),
-                     _CONT=cal.get("continue", False), _MIXED=cal.get("mixed"), _NOTES2=cal.get("notes_lines"),
+                     _CONT=cal.get("continue", False), _MIXED=cal.get("mixed"),
                      _TIGHT=max(rp_, cal["tight"]) if "tight" in cal and rp_ < LINE else None)
         if "pad" in cal:  # cell side padding in em of the house body size; the column allowance is folded into it
             calib.update(CELL_MX=round(cal["pad"] * body * PT), COL_AIR=0)
@@ -610,15 +609,6 @@ def _styled_notes(s, sl):
             continue
         flat = [ln for w in wrapped for ln in w]
         per = -(-len(flat) // cols)
-        if _NOTES2 and cols == 1 and per > _NOTES2:  # opt-in: long notes are set in two columns, as the dense pages do
-            cols = 2
-            cw = (x1 - x0 - gap) / 2
-            wrapped = [_wrap(p, pt, cw) for p in paras]
-            if not all(wrapped):
-                cols, cw = 1, x1 - x0
-                continue
-            flat = [ln for w in wrapped for ln in w]
-            per = -(-len(flat) // cols)
         if per * pt * LINE * PT <= nt.get("max_h", 0.16) * s.h:
             break
     else:
@@ -1512,9 +1502,9 @@ def _panel_rows(s, panels, top, bottom):
     sizes = [BODY_PT - k * 0.5 for k in range(int((BODY_PT - BODY_FLOOR) * 2) + 1)]
     tabs = [p for p in panels if p["kind"] == "table"]
     if _MIXED and tabs and len({p.get("row", 1) for p in panels}) > 1:
-        # opt-in (fit.calib.mixed): the row of the longest table keeps the largest type the page allows; the other
+        # opt-in (fit.calib.mixed): the row of the largest table keeps the largest type the page allows; the other
         # rows share one size no larger, down to _MIXED of it (banks set sensitivity grids under the projections)
-        main = max(tabs, key=lambda p: len(p["rows"])).get("row", 1)
+        main = max(tabs, key=lambda p: len(p["rows"]) * len(p["columns"])).get("row", 1)
         for pt in sizes:
             for rest in [r for r in sizes if pt * _MIXED <= r <= pt]:
                 t = s.trial()
@@ -1752,6 +1742,9 @@ def _slide_xml(sl, deck, page, h, horizontal_bands=False, column_fallback=False,
     s.deck, s.v2 = deck, v2
     if _CONT and v2 and sl.get("layout") == "tables" and sl.get("panels"):
         sl = dict(sl, panels=_continued(sl["panels"]))
+    if _CONT and v2 and (sl.get("side") or {}).get("panels") and not any("row" in p for p in sl["side"]["panels"]):
+        # a side column's panels stack (no spec row: they would share one row of a quarter-width column)
+        sl = dict(sl, side=dict(sl["side"], panels=[dict(p, row=i) for i, p in enumerate(sl["side"]["panels"], 1)]))
     top = _header(s, sl)
     bottom = _notes(s, sl) - (0 if STYLE and STYLE["body"].get("justify") else 0.12 * EMU_IN * _AIR)  # justify: fill to the notes
     side, below = (sl.get("side"), sl.get("below")) if v2 else (None, None)

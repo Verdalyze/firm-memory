@@ -69,7 +69,7 @@ def teardown(profile, auto=True, subtotal_fill=None):
 
 
 # wave 4 W: the fit model at measured values (docs/research/2026-12-23-wave4-w-fit.md)
-CALIB = {"headroom": 1.02, "air": "type", "tight": 1.0, "continue": True, "mixed": 0.7, "notes_lines": 3}
+CALIB = {"headroom": 1.02, "air": "type", "tight": 1.0, "continue": True, "mixed": 0.7}
 
 
 def calibrate(profile, **measured):
@@ -77,8 +77,8 @@ def calibrate(profile, **measured):
     text widths from each face's own regular and bold advance tables with 2% headroom (not regular x 1.08 for bold
     and 5% on everything); the fixed allowances round panels scaled to the type (body pt / 9, at most 1); table
     lines set at the house row pitch when it is under 1.2 em, down to 1.0 em; a table under a table with the same
-    columns continues it under one header; the longest table keeps the largest type the page allows while the other
-    panel rows may be set down to 0.7 of it (measured on a Moelis DCF: 0.72); notes over 3 lines go to two columns.
+    columns continues it under one header, and a side column's panels stack; the longest table keeps the largest type the page allows while the other
+    panel rows may be set down to 0.7 of it (measured on a Moelis DCF: 0.72).
     `measured`: values read from a real page of the house, e.g. pad (cell side padding, em), cell_lines (1: no
     wrapped cell), panels (most panels on a page)."""
     p = json.loads(json.dumps(profile))
