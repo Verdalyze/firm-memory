@@ -232,3 +232,50 @@ def test_mixed_sizes_keep_the_long_table_larger_than_the_grids_under_it(tmp_path
     one, mixed = sizes(base, "a.pptx"), sizes(house.calibrate(base, **{"continue": False}), "b.pptx")
     assert one[0] == one[1] < 7  # one size for the page: the table shrinks with the grids
     assert mixed[0] > one[0] and mixed[0] > mixed[1] >= 0.7 * mixed[0]
+
+
+# --- wave 5 AE: notes at the house's measurements, type ladder (fit.calib.notes, fit.calib.ladder), opt-in --------
+
+def _notes_spec():
+    spec = _dense(6)
+    spec["slides"][0]["source"] = "Company filings, FactSet as of 1 December 2026"
+    spec["slides"][0]["footnotes"] = [f"({i}) A note long enough to wrap onto a second line when the block is narrow."
+                                      for i in range(1, 5)]
+    return spec
+
+
+def test_calibrated_notes_sit_at_the_house_anchor_with_its_leading_and_columns(tmp_path):
+    import re
+    base = house.calibrate(house.rp.load_style("jp-morgan"))
+    house.rp.render(_notes_spec(), tmp_path / "a.pptx", (1333, 749), style=base)
+    house.rp.render(_notes_spec(), tmp_path / "n.pptx", (1333, 749), style=house.calibrate(
+        house.rp.load_style("jp-morgan"), notes={"bottom": 0.99, "columns": 2, "pitch": 1.05, "x1": 0.8}))
+    top = lambda x: int(re.search(r'name="Notes"/>.*?<a:off x="\d+" y="(\d+)"', x, re.S).group(1))
+    a, n = _xml(tmp_path / "a.pptx")[0], _xml(tmp_path / "n.pptx")[0]
+    assert top(n) > top(a) and 'name="Notes 2"' in n and 'name="Notes 2"' not in a
+    pt = int(re.search(r'name="Notes"/>.*?sz="(\d+)"', n, re.S).group(1))
+    assert f'<a:spcPts val="{round(pt * 1.05)}"/>' in n
+
+
+def test_type_ladder_leaves_at_most_four_sizes_and_never_grows_a_run(tmp_path):
+    import re
+    spec, base = _notes_spec(), house.calibrate(house.rp.load_style("morgan-stanley"), **{"continue": False})
+    spec["slides"][0]["subtitle"] = "A subtitle"
+    grid = {"kind": "grid", "title": "Sensitivity", "row": 2, "col_header": "Growth", "row_header": "WACC",
+            "columns": ["1.0%"] * 4, "rows": [{"label": "9.0%", "cells": ["$1,234"] * 4} for _ in range(3)]}
+    spec["slides"][0]["panels"] = [dict(spec["slides"][0]["panels"][0], row=1, title="Main"), grid]
+    house.rp.render(spec, tmp_path / "a.pptx", (1333, 749), style=base)
+    house.rp.render(spec, tmp_path / "l.pptx", (1333, 749), style=house.calibrate(base, ladder=4))
+    runs = lambda x: [(int(v) / 100, t) for v, t in re.findall(r'<a:rPr[^>]* sz="(\d+)"(?:(?!</a:r>).)*?<a:t>([^<]*)</a:t>', x, re.S)]
+    a, la = runs(_xml(tmp_path / "a.pptx")[0]), runs(_xml(tmp_path / "l.pptx")[0])
+    assert [t for _, t in a] == [t for _, t in la]
+    assert all(y <= x for (x, _), (y, _) in zip(a, la))
+    assert len({z for z, t in a if len(t.strip()) > 1}) > 4 >= len({z for z, t in la if len(t.strip()) > 1})
+
+
+def test_calibrated_notes_wrap_short_of_the_page_number_instead_of_raising(tmp_path):
+    import re
+    st = house.calibrate(house.rp.load_style("jp-morgan"), notes={"bottom": 0.99, "pitch": 1.2, "x1": 0.97})
+    house.rp.render(_notes_spec(), tmp_path / "n.pptx", (1333, 749), style=st)
+    x, w = map(int, re.search(r'name="Notes"/>.*?<a:off x="(\d+)" y="\d+"/><a:ext cx="(\d+)"', _xml(tmp_path / "n.pptx")[0], re.S).groups())
+    assert x + w < 0.95 * house.rp.W
