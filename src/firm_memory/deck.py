@@ -192,44 +192,81 @@ def sig_boxes(sig) -> list:
     return [b[2] for b in sig.get("blocks", [])]
 
 
-def _step(pages, i, a, b):
-    """(same form, repeat penalised) for the transition into page i from candidate a to candidate b."""
-    ca, cb = pages[i - 1]["candidates"][a], pages[i]["candidates"][b]
-    rep = not pages[i].get("parallel") and layout_iou(ca["boxes"], cb["boxes"]) >= REPEAT
-    return ca["form"] == cb["form"], rep
+def _chain(c):
+    """The pages a candidate fills: itself, or its "chain" (a page and its continuation, wave 4 V)."""
+    return c.get("chain") or [c]
 
 
-def objective(pages, picks, target=TARGET_SAME, weights=WEIGHTS, cap=RUN_CAP) -> float:
+def _repeat(x, y, skeleton):
+    """Does page y repeat page x's arrangement? By box IoU >= REPEAT, or with `skeleton` (wave 4 V amendment) by
+    compose.difference of their signatures below DISTINCT: the same skeleton a reader would call one layout."""
+    if skeleton:
+        from .compose import DISTINCT, difference
+        return difference(x["sig"], y["sig"])[0] < DISTINCT
+    return layout_iou(x["boxes"], y["boxes"]) >= REPEAT
+
+
+def _walk(prev, c, run, parallel, weights, cap, exempt, skeleton, memo):
+    """Transitions into and through candidate c's pages: (same-form count, transitions, penalty, run length)."""
+    same = trans = 0
+    pen = 0.0
+    for n, e in enumerate(_chain(c)):
+        if prev is None:
+            run = 1
+        else:
+            s = prev["form"] == e["form"]
+            par = parallel if n == 0 else True  # a continued page is parallel to its first page
+            key = (id(prev), id(e))
+            if key not in memo:
+                memo[key] = _repeat(prev, e, skeleton)
+            rep = not (exempt and par) and memo[key]
+            run = min(run + 1, cap + 1) if s else 1
+            same, trans = same + s, trans + 1
+            pen += weights["repeat"] * rep + weights["run"] * (run > cap)
+        prev = e
+    return same, trans, pen, run
+
+
+def objective(pages, picks, target=TARGET_SAME, weights=WEIGHTS, cap=RUN_CAP, exempt_parallel=True,
+              skeleton=False) -> float:
     """Deck score of one pick per page: page scores, less the rhythm terms (same-form transitions away from
-    target x (n - 1), non-parallel layout repeats, pages beyond a run of `cap` of one form)."""
-    total, same, run = pages[0]["candidates"][picks[0]]["score"], 0, 1
-    for i in range(1, len(pages)):
-        s, rep = _step(pages, i, picks[i - 1], picks[i])
-        same, run = same + s, run + 1 if s else 1
-        total += pages[i]["candidates"][picks[i]]["score"] - weights["repeat"] * rep - weights["run"] * (run > cap)
+    target x transitions, layout repeats (non-parallel only while `exempt_parallel`), pages beyond a run of `cap`
+    of one form). A candidate with a "chain" fills several pages and counts its score once."""
+    total, same, trans, run, prev, memo = 0.0, 0, 0, 1, None, {}
+    for pg, k in zip(pages, picks):
+        c = pg["candidates"][k]
+        s, t, pen, run = _walk(prev, c, run, pg.get("parallel"), weights, cap, exempt_parallel, skeleton, memo)
+        total += c["score"] - pen
+        same, trans, prev = same + s, trans + t, _chain(c)[-1]
     if target is not None:
-        total -= weights["same"] * abs(same - target * (len(pages) - 1))
+        total -= weights["same"] * abs(same - target * trans)
     return total
 
 
-def choose(pages, target=TARGET_SAME, weights=WEIGHTS, cap=RUN_CAP) -> list[int]:
+def choose(pages, target=TARGET_SAME, weights=WEIGHTS, cap=RUN_CAP, exempt_parallel=True, skeleton=False) -> list[int]:
     """One candidate index per page maximising `objective`, by dynamic programming over pages with state
-    (candidate, same-form transitions so far, current run length). pages: [{"candidates": [{"score", "form",
-    "boxes"}], "parallel": bool (same content as the page before: no repeat penalty)}]."""
-    states = {(k, 0, 1): (c["score"], None) for k, c in enumerate(pages[0]["candidates"])}
+    (candidate, same-form transitions so far, current run length, transitions so far). pages: [{"candidates":
+    [{"score", "form", "boxes" (or "sig" with `skeleton`), "chain"?}], "parallel": bool (same content as the page
+    before: no repeat penalty while `exempt_parallel`)}]."""
+    memo, states = {}, {}
+    for k, c in enumerate(pages[0]["candidates"]):
+        s, t, pen, run = _walk(None, c, 1, False, weights, cap, exempt_parallel, skeleton, memo)
+        key, val = (k, s, run, t), c["score"] - pen
+        if key not in states or val > states[key][0]:
+            states[key] = (val, None)
     back = [states]
     for i in range(1, len(pages)):
         nxt = {}
-        for (a, same, run), (v, _) in states.items():
+        for (a, same, run, trans), (v, _) in states.items():
+            last = _chain(pages[i - 1]["candidates"][a])[-1]
             for b, cb in enumerate(pages[i]["candidates"]):
-                s, rep = _step(pages, i, a, b)
-                key = (b, same + s, min(run + 1, cap + 1) if s else 1)
-                val = v + cb["score"] - weights["repeat"] * rep - weights["run"] * (key[2] > cap)
+                s, t, pen, r = _walk(last, cb, run, pages[i].get("parallel"), weights, cap, exempt_parallel, skeleton, memo)
+                key, val = (b, same + s, r, trans + t), v + cb["score"] - pen
                 if key not in nxt or val > nxt[key][0]:
-                    nxt[key] = (val, (a, same, run))
+                    nxt[key] = (val, (a, same, run, trans))
         states = nxt
         back.append(states)
-    end = lambda k: states[k][0] - (weights["same"] * abs(k[1] - target * (len(pages) - 1)) if target is not None else 0)
+    end = lambda k: states[k][0] - (weights["same"] * abs(k[1] - target * k[3]) if target is not None else 0)
     key, picks = max(states, key=end), []
     for i in range(len(pages) - 1, -1, -1):
         picks.append(key[0])
