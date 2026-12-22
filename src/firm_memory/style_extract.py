@@ -233,6 +233,22 @@ def _slabs(page):
     return out
 
 
+PROSE_RATIO = 1.45  # prose rows sit at ~1.4x their run height; digit rows at >=1.8x their cap height
+PROSE_EVEN = 0.6    # share of line gaps within 12% of the tight pitch: paragraphs are evenly spaced, chart labels are not
+PROSE_CAP = 1.35    # a prose run spans ascender to descender, about 1.35 cap heights
+
+
+def _body_from_runs(heights, gaps=()) -> dict:
+    """Cap height from text-line run heights: digit rows measure the cap; prose rows measure the full line."""
+    h = statistics.mode(heights)
+    if len(gaps) >= 6:
+        tight = sorted(gaps)[len(gaps) // 4]   # paragraph gaps inflate the median
+        even = sum(abs(g - tight) <= 0.12 * tight for g in gaps) / len(gaps)
+        if tight / h < PROSE_RATIO and even >= PROSE_EVEN:
+            return {"cap": h / PROSE_CAP, "kind": "prose"}
+    return {"cap": h, "kind": "table"}
+
+
 def measure_page(path) -> dict:
     """Raw per-page measures, fractions of page height / width. Missing fields are None."""
     p = path if isinstance(path, Page) else Page(path)
@@ -354,7 +370,9 @@ def measure_page(path) -> dict:
     if len(best) >= 4:
         cap = statistics.mode(pool)                 # the commonest line height: digit rows (cap only)
         d = [b[0] - a[0] for a, b in zip(best, best[1:]) if cap < b[0] - a[0] <= 2.6 * cap]
-        body = {"cap": cap / H, "pitch": statistics.median(d) / H if d else None, "lines": len(best)}
+        pitch = statistics.median(d) if d else None
+        b = _body_from_runs(pool, d)  # tight pitch: paragraph gaps inflate the median
+        body = {"cap": b["cap"] / H, "pitch": pitch / H if pitch else None, "lines": len(best), "kind": b["kind"]}
     out["body"] = body
 
     # fills: light key-row fills inside the body; full-width bands that reach the bottom are footer bands
