@@ -222,9 +222,14 @@ def score():
         fc = house.span(ref_f, floor, scale)
         lay_ex = se.measure_layout(fr["exemplar"])
 
+        ex_f, real_f = fd.features(fr["exemplar"]), fd.features(g.CORPUS / t["slide"])
+
         def one(png):
             f = fd.features(png)
             return {"style_pct": round(fd.progress(fd.set_distance(f, ref_f, scale), fc["ceiling"], fc["floor"]), 1),
+                    # wave 4 Q's layout distance (added after the run, on the controller's note): lower is closer
+                    "layout_to_exemplar": round(fd.layout_distance(f, ex_f), 3),
+                    "layout_to_real": round(fd.layout_distance(f, real_f), 3),
                     "gap": round(f["gap"], 3), "dark": round(f["dark"], 4), "geometry": geometry(png, fr, lay_ex)}
 
         real = g.CORPUS / t["slide"]
@@ -282,6 +287,9 @@ def summary(rows=None):
                     ("title_top", "title_cap", "content_top", "margin", "notes_bottom")}
         geo[arm]["panel_iou"] = round(statistics.median(x["panel_iou"] for x in gs if x.get("panel_iou") is not None), 3) if gs else None
         geo[arm]["n"] = len(gs)
+        ps = [pick(r) for r in rows.values() if pick(r) and pick(r).get("layout_to_real") is not None]
+        geo[arm]["layout_to_exemplar"] = round(statistics.median(p["layout_to_exemplar"] for p in ps), 3) if ps else None
+        geo[arm]["layout_to_real"] = round(statistics.median(p["layout_to_real"] for p in ps), 3) if ps else None
     out["geometry_median_abs_diff_pct_of_page"] = geo
     out["L_dark_over_real_median"] = round(statistics.median(
         r["L"]["variants"][0]["dark"] / r["real"]["dark"] for r in rows.values() if r["L"]["variants"]), 2)
