@@ -57,6 +57,27 @@ def server(path, sheet, address, units, title, target, *, timing):
     ])
 
 
+def read_brief(stream, units, timing):
+    """Accept a proposed heading only when the local analyst agrees on semantics."""
+    def unique(pairs):
+        if len(dict(pairs)) != len(pairs):
+            raise ValueError("Duplicate key")
+        return dict(pairs)
+
+    raw = stream.read(4097)
+    if len(raw) > 4096:
+        raise ValueError("Oversized brief")
+    data = json.loads(raw, object_pairs_hook=unique)
+    if not isinstance(data, dict) or set(data) != {"title", "units", "timing"}:
+        raise ValueError("Expected title, units and timing")
+    title = data["title"]
+    if not isinstance(title, str) or not title.strip() or len(title) > 150 or not title.isprintable():
+        raise ValueError("Invalid heading")
+    if data["units"] != units or data["timing"] != timing:
+        raise ValueError("Inconsistent units or dates")
+    return title
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("path")
@@ -64,13 +85,26 @@ def main():
     parser.add_argument("--range", dest="address", required=True)
     parser.add_argument("--units", required=True, choices=("fraction", "usd_m", "number"))
     parser.add_argument("--timing", required=True, choices=("snapshot", "effective"))
-    parser.add_argument("--title", required=True)
+    mode = parser.add_mutually_exclusive_group(required=True)
+    mode.add_argument("--title", help="Serve this heading over local MCP")
+    mode.add_argument("--brief", type=Path, help="Export once from a reviewed JSON brief instead of starting MCP")
     parser.add_argument("--out", dest="target", required=True)
     args = parser.parse_args()
+    brief = vars(args).pop("brief")
     try:
+        if brief is not None:
+            with brief.open(encoding="utf-8") as stream:
+                args.title = read_brief(stream, args.units, args.timing)
         session = server(**vars(args))
+        if brief is not None:
+            state = json.loads(session.tools["chart_status"]["fn"]({}))
+            result = session.tools["export_chart"]["fn"]({"revision": state["revision"]})
+            if result != "exported":
+                parser.error("Selection changed during export.")
+            print(result)
+            return
     except Exception:
-        parser.error("Check the workbook, visible literal range and unused output path.")
+        parser.error("Check the brief, units, date role, visible workbook range and unused output path.")
     session.run(sys.stdin, sys.stdout)
 
 
