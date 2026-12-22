@@ -59,3 +59,67 @@ def test_layout_keys_are_inert_in_v1(tmp_path):
     spec["slides"][0]["below"] = {"height": 0.6, "panels": [dict(TABLE)]}
     render(spec, tmp_path / "b.pptx")
     assert _slide(tmp_path / "a.pptx", 1) == _slide(tmp_path / "b.pptx", 1)
+
+
+from firm_memory import compose as cp
+
+MS19_LIKE = {"layout": "tables", "title": "Precedent transactions", "footnotes": ["Note"], "source": "Filings",
+             "panels": [dict(BULLETS),
+                        {"title": "Premiums paid in precedent transactions", "kind": "table",
+                         "columns": ["Announcement date", "Target", "Acquiror", "Aggregate value ($m)",
+                                     "1-day prior premium", "Unaffected premium"],
+                         "rows": [{"cells": [f"1{i}-Mar-2{i}", f"Hospitality Target Holdings {i}",
+                                             f"Global Leisure Acquiror Partners {i}", f"{1000 + 37 * i:,}",
+                                             f"{30 + i}%", f"{40 + i}%"]} for i in range(16)]},
+                        {"title": "Take-privates", "kind": "table", "columns": ["", "1-day prior", "Unaffected"],
+                         "rows": [{"cells": [s, f"{20 + i}%", f"{30 + i}%"]}
+                                  for i, s in enumerate(["Bottom quartile", "Average", "Median", "Top quartile"])]},
+                        {"title": "Implied share price", "kind": "table",
+                         "columns": ["", "Share price", "Low premium", "High premium", "Low", "High"],
+                         "rows": [{"cells": ["Unaffected share price", "$4.91", "30%", "60%", "$6.38", "$7.86"]},
+                                  {"cells": ["Adjusted unaffected price", "$5.16", "30%", "60%", "$6.71", "$8.26"]}]}]}
+
+
+def _texts(sl):
+    return sorted(t for t in cp_strings(sl) if t)
+
+
+def cp_strings(node):
+    if isinstance(node, str):
+        yield node
+    elif isinstance(node, dict):
+        for k, v in node.items():
+            if k not in ("row", "width", "at", "height", "layout", "kind"):
+                yield from cp_strings(v)
+    elif isinstance(node, list):
+        for v in node:
+            yield from cp_strings(v)
+
+
+def test_candidates_keep_every_piece_of_content():
+    base = _texts(MS19_LIKE)
+    cands = cp.candidates(MS19_LIKE)
+    assert len(cands) > 5
+    for fam, c in cands:
+        assert _texts(c) == base, fam
+
+
+def test_compose_returns_diverse_valid_layouts_best_first():
+    assert len(cp.compose(MS19_LIKE, style="morgan-stanley", k=4)["picked"]) >= 1
+    res = cp.compose(MS19_LIKE, style="morgan-stanley", k=4, limits=cp.RELAXED)
+    picked = res["picked"]
+    assert 2 <= len(picked) <= 4
+    assert picked[0]["score"] == max(p["score"] for p in picked)
+    for i, a in enumerate(picked):
+        for b in picked[i + 1:]:
+            assert cp.distance(a["desc"], b["desc"]) >= 0.12
+    for p in picked:
+        assert set(cp.WEIGHTS) <= set(p["terms"])
+
+
+def test_hard_constraints_reject_type_below_the_floor():
+    m = cp.measure(cp.candidates(MS19_LIKE)[0][1], style="morgan-stanley")
+    total, why = cp.score(m, "morgan-stanley", min_pt=7.0, **cp.RELAXED)
+    assert total is not None, why
+    total, why = cp.score(m, "morgan-stanley", min_pt=40, **cp.RELAXED)
+    assert total is None and "below" in why
