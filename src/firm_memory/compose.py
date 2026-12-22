@@ -223,17 +223,17 @@ def read(pptx):
     return {"W": W, "H": H, "body": body, "xml": xml, "floor": min(floor) if floor else H}
 
 
-def score(m, bank=None, min_pt=7.0, slide=None, max_hole=0.10, max_stretch=2.2, max_band=0.15, max_ragged=0.15):
-    """(total, terms) for a measured candidate, or (None, reason) if a hard constraint fails. Hard constraints:
-    fit, type at or above min_pt, no table frame overlapping another block, no row of blocks leaving more than
-    max_hole of the content width empty (orphan whitespace), and no table drawn wider than max_stretch times
-    its natural width (a stretched table reads as empty columns), no empty horizontal band taller than max_band
-    of the content area, and side-by-side blocks ending within max_ragged of each other."""
-    if "error" in m:
-        return None, "does not fit: " + m["error"][:80]
-    hits = collide.collisions(m["xml"])
-    if hits:  # text struck by a line, text on text, dark text on a foreign fill (collide.py)
-        return None, f"collision: {hits[0][0]} {hits[0][1]!r} / {hits[0][2]!r}"
+def rule_values(m, slide=None, bank=None, tables=False):
+    """Every hard-rule measure of a measured candidate, none of them stopping at the first failure (wave 4 Y):
+    "error" (fit), "hits" (collide.collisions; `tables` adds text inside a table frame), "stretch" [(frame width,
+    natural width, title)] per table panel in panel order, "min_pt", "overlaps" [(frame, block)], "hole", "band",
+    "ragged" (fractions as `score` reads them), plus the soft terms' inputs under "soft". Geometry is None when the
+    slide does not render or has no body."""
+    v = {"error": m.get("error"), "hits": [], "stretch": [], "min_pt": None, "overlaps": [], "hole": None, "band": None,
+         "ragged": None, "soft": None}
+    if v["error"] is not None:
+        return v
+    v["hits"] = collide.collisions(m["xml"], tables=True) if tables else collide.collisions(m["xml"])
     W, H, body = m["W"], m["H"], m["body"]
     if slide is not None:
         panels = slide.get("panels", []) + [p for k in ("side", "below") for p in (slide.get(k) or {}).get("panels", [])]
@@ -242,12 +242,9 @@ def score(m, bank=None, min_pt=7.0, slide=None, max_hole=0.10, max_stretch=2.2, 
                 continue
             f = next((e for e in body if e[0] == "graphicFrame" and e[1] == f"Table: {p.get('title', '')}"), None)
             if f and f[6]:
-                nat = sum(rp._natural(p["columns"], p["rows"], min(f[6])))
-                if f[4] > max_stretch * nat:
-                    return None, f"stretched table {p.get('title')!r}: {f[4] / nat:.1f}x its natural width"
+                v["stretch"].append((f[4], sum(rp._natural(p["columns"], p["rows"], min(f[6]))), p.get("title")))
     sizes = [s for e in body for s in e[6]]
-    if sizes and min(sizes) < min_pt:
-        return None, f"type {min(sizes):g} pt below {min_pt:g}"
+    v["min_pt"] = min(sizes) if sizes else None
     frames = [e for e in body if e[0] == "graphicFrame"]
     boxes = [e for e in body if e[0] != "cxnSp"]
     for f in frames:
@@ -257,7 +254,9 @@ def score(m, bank=None, min_pt=7.0, slide=None, max_hole=0.10, max_stretch=2.2, 
             ox = min(f[2] + f[4], e[2] + e[4]) - max(f[2], e[2])
             oy = min(f[3] + f[5], e[3] + e[5]) - max(f[3], e[3])
             if ox > 0.01 * W and oy > 0.01 * H:
-                return None, f"{f[1]!r} overlaps {e[1]!r}"
+                v["overlaps"].append((f[1], e[1]))
+    if not body or not boxes:
+        return v
     x0 = min(e[2] for e in body)
     x1 = max(e[2] + e[4] for e in body)
     y0 = min(e[3] for e in body)
@@ -274,14 +273,10 @@ def score(m, bank=None, min_pt=7.0, slide=None, max_hole=0.10, max_stretch=2.2, 
         for j in range(max(c, 0), min(d, ny - 1) + 1):
             for i in range(max(a, 0), min(b, nx - 1) + 1):
                 occ[j][i] = True
-    filled = sum(map(sum, occ)) / (nx * ny)
     band = run = 0
     for row in occ:
         run = 0 if any(row) else run + 1
         band = max(band, run)
-    left = sum(sum(r[: nx // 2]) for r in occ)
-    right = sum(sum(r[nx // 2:]) for r in occ)
-    target = 1 - BANKS.get(bank, BANKS[None])["empty"]
     # ragged: blocks whose tops line up (same row) should end together
     blocks = frames + _chart_block(body, x0, y0) + _bullet_blocks(body)
     rag = 0.0
@@ -291,7 +286,13 @@ def score(m, bank=None, min_pt=7.0, slide=None, max_hole=0.10, max_stretch=2.2, 
                 continue  # a commentary column may end early; text columns are ragged by nature
             if _beside(a, b) and abs((a[3] + a[5]) - (b[3] + b[5])) > 0.02 * H:
                 rag = max(rag, abs((a[3] + a[5]) - (b[3] + b[5])) / (y1 - y0))
-    # orphan whitespace: in each row of blocks (blocks beside each other), the widest unused run of the width
+    v.update(hole=_hole(blocks, x0, x1), band=band / ny, ragged=rag,
+             soft={"occ": occ, "blocks": blocks, "frames": frames, "x0": x0, "x1": x1})
+    return v
+
+
+def _hole(blocks, x0, x1):
+    """Orphan whitespace: in each row of blocks (blocks beside each other), the widest unused run of the width."""
     hole = 0.0
     for a in blocks:
         mates = sorted((b for b in blocks if b is a or _beside(a, b)), key=lambda e: e[2])
@@ -300,12 +301,44 @@ def score(m, bank=None, min_pt=7.0, slide=None, max_hole=0.10, max_stretch=2.2, 
             hole = max(hole, (b[2] - edge) / (x1 - x0) - 0.04)  # a gutter of up to 4% is normal
             edge = max(edge, b[2] + b[4])
         hole = max(hole, (x1 - edge) / (x1 - x0))
+    return hole
+
+
+def score(m, bank=None, min_pt=7.0, slide=None, max_hole=0.10, max_stretch=2.2, max_band=0.15, max_ragged=0.15,
+          min_type=None, tables=False):
+    """(total, terms) for a measured candidate, or (None, reason) if a hard constraint fails. Hard constraints:
+    fit, type at or above min_pt, no table frame overlapping another block, no row of blocks leaving more than
+    max_hole of the content width empty (orphan whitespace), and no table drawn wider than max_stretch times
+    its natural width (a stretched table reads as empty columns), no empty horizontal band taller than max_band
+    of the content area, and side-by-side blocks ending within max_ragged of each other. `min_type` (a calibration's
+    type floor) overrides min_pt; `tables` also counts text printed inside a table frame as a collision (wave 4 Y)."""
+    v = rule_values(m, slide, bank, tables)
+    if v["error"] is not None:
+        return None, "does not fit: " + v["error"][:80]
+    hits = v["hits"]
+    if hits:  # text struck by a line, text on text, dark text on a foreign fill (collide.py)
+        return None, f"collision: {hits[0][0]} {hits[0][1]!r} / {hits[0][2]!r}"
+    for fw, nat, title in v["stretch"]:
+        if fw > max_stretch * nat:
+            return None, f"stretched table {title!r}: {fw / nat:.1f}x its natural width"
+    min_pt = min_pt if min_type is None else min_type
+    if v["min_pt"] is not None and v["min_pt"] < min_pt:
+        return None, f"type {v['min_pt']:g} pt below {min_pt:g}"
+    if v["overlaps"]:
+        return None, f"{v['overlaps'][0][0]!r} overlaps {v['overlaps'][0][1]!r}"
+    hole, band, rag = v["hole"], v["band"], v["ragged"]
     if hole > max_hole:
         return None, f"orphan whitespace: {hole:.0%} of a row empty"
-    if band / ny > max_band:
-        return None, f"orphan band: {band / ny:.0%} of the content height empty"
+    if band > max_band:
+        return None, f"orphan band: {band:.0%} of the content height empty"
     if rag > max_ragged:
         return None, f"ragged bottoms: {rag:.0%} of the content height"
+    occ, blocks, frames, x0, x1 = (v["soft"][k] for k in ("occ", "blocks", "frames", "x0", "x1"))
+    nx, ny = len(occ[0]), len(occ)
+    filled = sum(map(sum, occ)) / (nx * ny)
+    left = sum(sum(r[: nx // 2]) for r in occ)
+    right = sum(sum(r[nx // 2:]) for r in occ)
+    target = 1 - BANKS.get(bank, BANKS[None])["empty"]
     # edges off a 12-column grid of the house content width
     gx0, gw = x0, x1 - x0
     unit = gw / 12
@@ -314,10 +347,10 @@ def score(m, bank=None, min_pt=7.0, slide=None, max_hole=0.10, max_stretch=2.2, 
     splits = BANKS.get(bank, BANKS[None])["splits"]
     lefts = sorted({round((e[2] - x0) / gw, 2) for e in blocks if e[2] - x0 > 0.1 * gw})
     split_d = min((min(abs(l - s) for s in splits) for l in lefts), default=0.0) if lefts else 0.0
-    terms = {"hole": max(hole, 0.0), "fill": abs(filled - target), "band": band / ny, "ragged": rag, "grid": sum(off) / len(off),
+    terms = {"hole": max(hole, 0.0), "fill": abs(filled - target), "band": band, "ragged": rag, "grid": sum(off) / len(off),
              "balance": abs(left - right) / max(left + right, 1), "split": min(split_d * 4, 1.0)}
-    total = 1 - sum(WEIGHTS[k] * v for k, v in terms.items()) / sum(WEIGHTS.values())
-    return total, {**terms, "filled": filled, "min_pt": min(sizes) if sizes else None}
+    total = 1 - sum(WEIGHTS[k] * t for k, t in terms.items()) / sum(WEIGHTS.values())
+    return total, {**terms, "filled": filled, "min_pt": v["min_pt"]}
 
 
 def _beside(a, b):
@@ -380,7 +413,8 @@ def signature(m):
         if head in _CLASS and e[0] in ("graphicFrame", "sp"):
             blocks.append(["table", t or head.lower(), e[2:6]])
     for name, *xywh in _GRP.findall(m["xml"]):
-        blocks.append(["chart", name.partition(": ")[2] or name, tuple(map(int, xywh))])
+        blocks.append(["text" if name.startswith("Cards") else "chart", name.partition(": ")[2] or name,
+                       tuple(map(int, xywh))])
     bul = _bullet_blocks(body)
     if bul:
         blocks.append(["text", "commentary", bul[0][2:6]])
@@ -467,6 +501,11 @@ def difference(a, b):
 
 STRICT = {"max_hole": 0.10, "max_band": 0.15, "max_ragged": 0.15, "max_stretch": 2.2}
 RELAXED = {"max_hole": 0.20, "max_band": 0.30, "max_ragged": 0.30, "max_stretch": 3.5}
+# Wave 4 Y (docs/research/protocols/Y-validator.md): thresholds from real bank pages by the registered procedure.
+# Opt-in. Not recommended as a whole (band false rejects 15% on held-out filings; 3/12 newly admitted pages fine by eye);
+# its `tables` switch (notes printed over a table) cost no sweep candidate and catches the known miss.
+STRICT_Y1 = {"max_hole": 0.12, "max_band": 0.30, "max_ragged": 0.15, "max_stretch": 2.2, "min_type": 7.0, "tables": True}
+CALIBRATIONS = {"strict": STRICT, "y1": STRICT_Y1}
 
 
 def compose(slide, style=None, size=(1056, 816), k=4, bank=None, min_pt=7.0, slack=0.15, min_dist=0.12, limits=STRICT,
@@ -526,7 +565,7 @@ def _rest(p, keep):
     """`p` with only the rows at indices `keep` (and no title: the redrawn part carries it), or None."""
     if not keep:
         return None
-    return dict(copy.deepcopy(p), title="", rows=[copy.deepcopy(p["rows"][i]) for i in keep])
+    return dict(copy.deepcopy(p), title="", rows=[copy.deepcopy(p["rows"][i]) for i in keep], rest=True)
 
 
 def as_bridge(p):
@@ -593,14 +632,25 @@ def as_columns(p):
     return [ch] + ([rest] if rest else [])
 
 
-def redrawn(slide):
+def redrawn(slide, wide=False):
     """(tag, slide) for each other visual form of the same numbers: every bridge or columns redraw alone, then all
-    of them together. Football fields have none here."""
+    of them together. Football fields have none here. With `wide` (opt-in, wave 4 V), also: peer-multiple columns
+    beside a comps table (or with its statistics as a strip), precedents by date, premia columns, key terms as cards,
+    and a football field as a table of its ranges."""
+    if wide and slide.get("layout") == "football_field":
+        return [("ranges table", as_ranges_table(slide))]
     if slide.get("layout") != "tables":
         return []
     subs = []
+    fns = (("bridge", as_bridge), ("columns", as_columns))
+    if wide:
+        fns += (("peer columns", as_peer_columns), ("peer strip", lambda p: as_peer_columns(p, strip=True)),
+                ("date columns", lambda p: as_date_columns(p, slide["panels"])), ("premia columns", as_premia),
+                ("cards", as_cards))
     for i, p in enumerate(slide["panels"]):
-        for tag, f in (("bridge", as_bridge), ("columns", as_columns)):
+        for tag, f in fns:
+            if p.get("rest"):  # what an earlier redraw left as a table is not redrawn again (amendment V1)
+                continue
             got = f(p)
             if got:
                 subs.append((tag, i, got))
@@ -627,8 +677,9 @@ def redrawn(slide):
         sl["panels"] = panels
         return sl
     out = [(tag, apply([s])) for s in subs for tag in [s[0]]]
-    if len(subs) > 1:
-        out.append(("+".join(s[0] for s in subs), apply(subs)))
+    together = [s for n, s in enumerate(subs) if s[1] not in [t[1] for t in subs[:n]]]  # one redraw per panel
+    if len(together) > 1:
+        out.append(("+".join(s[0] for s in together), apply(together)))
     for tag, j, g in subs:  # a bridge as a full-height column beside the rest (Citi's DCF page)
         if tag != "bridge":
             continue
@@ -645,17 +696,19 @@ def _all_panels(slide):
     return slide.get("panels", []) + [q for k in ("side", "below") for q in (slide.get(k) or {}).get("panels", [])]
 
 
-def key_row(slide):
+def key_row(slide, median=False):
     """`slide` with its result row (implied value or price per share) tinted as a key row, when a table or labelled
-    panel has one and no row of that panel is tinted yet; else None."""
-    sl = copy.deepcopy(slide)
-    for p in _all_panels(sl):
-        if p["kind"] not in ("table", "labelled") or any(r.get("style") == "highlight" for r in p["rows"]):
-            continue
-        hits = [r for r in p["rows"] if _RESULT.search(str(r["cells"][0]))]
-        if hits:
-            hits[-1]["style"] = "highlight"
-            return sl
+    panel has one and no row of that panel is tinted yet; else None. With `median` (wave 4 V), a table's Median row
+    is the key row when no result row is."""
+    for pat in (_RESULT, _MEDIAN) if median else (_RESULT,):
+        sl = copy.deepcopy(slide)
+        for p in _all_panels(sl):
+            if p["kind"] not in ("table", "labelled") or any(r.get("style") == "highlight" for r in p["rows"]):
+                continue
+            hits = [r for r in p["rows"] if pat.search(str(r["cells"][0]))]
+            if hits:
+                hits[-1]["style"] = "highlight"
+                return sl
     return None
 
 
@@ -671,25 +724,28 @@ def archetypes(sig, slide):
             rows.setdefault(round(b[2][1], 1), []).append(b)
     if any(len(r) >= 2 for r in rows.values()):
         tags.add("split panels")
-    if any(r.get("style") == "highlight" and _RESULT.search(str((r.get("cells") or [r.get("label", "")])[0]))
+    if any(r.get("style") == "highlight" and (_RESULT.search(str((r.get("cells") or [r.get("label", "")])[0]))
+                                              or _MEDIAN.search(str((r.get("cells") or [r.get("label", "")])[0])))
            for p in _all_panels(slide) for r in p.get("rows", [])):
         tags.add("key row")
     return tags
 
 
 def distinct(slide, style=None, size=(1056, 816), k=4, bank=None, min_pt=7.0, slack=0.25, min_diff=None,
-             limits=STRICT):
+             limits=STRICT, wide=False):
     """Up to k strict-valid layouts of `slide` that a reader sees as different (`difference` >= min_diff, default
     DISTINCT, to every other pick), best first. Candidates are compose's arrangements of the slide as written and
     of each other visual form of its numbers (`redrawn`). After the best, each pick is the one that adds the most
     archetypes not yet shown, then the best score, among those within `slack` of the best score. If no pick shows a
     key row, the second pick gets one when the content has a result row and it stays valid.
-    Returns compose's dict; each pick also carries "sig", "form" ("as written" or the redraw) and "archetypes"."""
+    Returns compose's dict; each pick also carries "sig", "form" ("as written" or the redraw) and "archetypes".
+    With `wide` (opt-in, wave 4 V): the wider redraws of `redrawn(wide=True)`, a page form (table, chart, mixed, ...)
+    not yet picked ranks before new archetypes, and a Median row may be the key row."""
     min_diff = DISTINCT if min_diff is None else min_diff
     bank = bank if bank is not None else (style if isinstance(style, str) else None)
     splits = BANKS.get(bank, BANKS[None])["splits"]
     pool, rejected, seen = [], {}, set()
-    for form, base in [("as written", slide)] + redrawn(slide):
+    for form, base in [("as written", slide)] + redrawn(slide, wide):
         for fam, cand in candidates(base, tuple(splits)):
             key = repr(cand)
             if key in seen:
@@ -706,9 +762,11 @@ def distinct(slide, style=None, size=(1056, 816), k=4, bank=None, min_pt=7.0, sl
               and min(difference(c["sig"], p["sig"])[0] for p in picked) >= min_diff]
         if not ok:
             break
-        picked.append(max(ok, key=lambda c: (len(c["archetypes"] - have), c["score"])))
+        forms = {page_form(p["slide"]) for p in picked}
+        picked.append(max(ok, key=lambda c: (wide and page_form(c["slide"]) not in forms,
+                                             len(c["archetypes"] - have), c["score"])))
     if len(picked) >= 2 and not any("key row" in p["archetypes"] for p in picked):
-        kr = key_row(picked[1]["slide"])
+        kr = key_row(picked[1]["slide"], median=wide)
         c = kr and _try(kr, style, size, bank, min_pt, limits, {})
         if c:
             picked[1] = dict(picked[1], **{x: c[x] for x in ("slide", "score", "terms", "desc", "opts", "sig")},
@@ -726,3 +784,236 @@ def _try(cand, style, size, bank, min_pt, limits, rejected):
     sig = signature(m)
     return {"slide": cand, "score": round(total, 4), "terms": terms, "desc": descriptor("", m), "opts": m["opts"],
             "sig": sig, "archetypes": archetypes(sig, cand)}
+
+
+# --- wider redraws (opt-in, wave 4 V: docs/research/protocols/V-forms.md) --------------------------------------
+# Each redraw shows exactly the panel's own numbers, as written: charts carry the cells' strings ("verbatim") and
+# reference lines come only from rows the source already holds (a Median row). Nothing is computed.
+
+_STAT = re.compile(r"^\s*(mean|median|average|avg\.?|high|low|max(imum)?|min(imum)?|top quartile|bottom quartile|"
+                   r"(25th|75th) percentile|25th|75th)\b", re.I)
+_MEDIAN = re.compile(r"^\s*median\b", re.I)
+_LINE = re.compile(r"^\s*(median|mean|average)\b", re.I)
+_MON = r"(jan|feb|mar|apr|may|jun|jul|aug|sep|sept|oct|nov|dec)[a-z]*\.?"
+_DATE = re.compile(rf"^\s*({_MON}[\s\-']*\d{{2,4}}|\d{{1,2}}/(\d{{1,2}}/)?\d{{2,4}}|(19|20)\d\d|q[1-4]\s*'?\d{{2,4}}|"
+                   rf"\d{{1,2}}[\s\-]{_MON}[\s\-]\d{{2,4}})\s*$", re.I)
+_PREMIA = re.compile(r"premi|vwap|\bday|week|month|close|unaffected|undisturbed|\b52\b", re.I)
+
+
+def page_form(slide):
+    """Form class of a slide spec, as deck.form_of reads it (football_field, bridge, mixed, chart, table, text)."""
+    from .deck import form_of
+    return form_of(slide)
+
+
+def _na(c):
+    from . import render_charts as rc
+    return bool(rc._NA.match(str(c)))
+
+
+def _col(p, j):
+    return [r["cells"][j] if j < len(r["cells"]) else "" for r in p["rows"]]
+
+
+def _sub_table(p, cols, rows=None, title=""):
+    """`p` with only the columns at `cols` (alignment kept) and the rows at `rows` (all by default)."""
+    rows = range(len(p["rows"])) if rows is None else rows
+    q = dict(copy.deepcopy(p), title=title, columns=[p["columns"][j] for j in cols], rest=True,
+             rows=[dict(copy.deepcopy(p["rows"][n]), cells=[p["rows"][n]["cells"][j] for j in cols]) for n in rows])
+    if p.get("align"):
+        q["align"] = [p["align"][j] for j in cols]
+    cols = list(cols)
+    if q.get("spanners"):  # spanners over kept, adjacent columns only, re-indexed
+        q["spanners"] = [dict(sp, **{"from": cols.index(sp["from"]), "to": cols.index(sp["to"])})
+                         for sp in p["spanners"] if all(j in cols for j in range(sp["from"], sp["to"] + 1))
+                         and cols.index(sp["to"]) - cols.index(sp["from"]) == sp["to"] - sp["from"]]
+        if not q["spanners"]:
+            q.pop("spanners")
+    return q
+
+
+def _head(p, j):
+    """Column j's header with the spanner over it, if any ("Revenue – LTM")."""
+    span = next((sp["label"] for sp in p.get("spanners") or [] if sp["from"] <= j <= sp["to"]), "")
+    return " \u2013 ".join(x for x in (str(span).strip(), str(p["columns"][j]).strip()) if x)
+
+
+def _columns_panel(title, cats, series, lines=()):
+    """A verbatim columns chart, or None if render_charts.check refuses it."""
+    from . import render_charts as rc
+    ch = {"kind": "columns", "title": title, "categories": [str(c).strip() for c in cats], "series": series,
+          "verbatim": True}
+    if lines:
+        ch["lines"] = list(lines)
+    return None if rc.check(ch) else ch
+
+
+def _lines(p, j):
+    """Reference lines for column j: the panel's own Median / Mean / Average rows, as written."""
+    from . import render_charts as rc
+    out = []
+    for r in p["rows"]:
+        lab, v = str(r["cells"][0]).strip(), r["cells"][j] if j < len(r["cells"]) else ""
+        if _LINE.match(lab) and rc.value(v) is not None and rc.value(v) >= 0:
+            out.append({"label": lab, "value": str(v).strip()})
+    return out
+
+
+def as_peer_columns(p, strip=False):
+    """A comps table's last multiple column (cells like "9.6x") as columns, one per peer, with the table's own Median
+    and Mean rows as dashed lines. The table stays: [table, columns]. With `strip`, the table's statistics rows move to
+    a narrow transposed table (one row per metric) after the chart: [peers table, columns, statistics]. Or None."""
+    from . import render_charts as rc
+    if p["kind"] != "table" or len(p.get("columns", [])) < 3 or len(p["rows"]) < 5:
+        return None
+    stat = [n for n, r in enumerate(p["rows"]) if _STAT.match(str(r["cells"][0]))]
+    peer_rows = lambda j: [n for n, r in enumerate(p["rows"]) if n not in stat and r.get("style") not in
+                           ("highlight", "subtotal") and rc.value(r["cells"][j]) is not None]
+    for j in range(len(p["columns"]) - 1, 0, -1):
+        cells = [c for c in _col(p, j) if str(c).strip() and not _na(c)]
+        if not cells or sum(str(c).strip().lower().endswith("x") or str(c).strip().lower().endswith("x)")
+                            for c in cells) < 0.8 * len(cells):
+            continue
+        peers = peer_rows(j)
+        if not 4 <= len(peers) <= 16 or any(rc.value(p["rows"][n]["cells"][j]) < 0 for n in peers):
+            continue
+        ch = _columns_panel(_head(p, j), [p["rows"][n]["cells"][0] for n in peers],
+                            [{"name": _head(p, j) or "Multiple",
+                              "values": [str(p["rows"][n]["cells"][j]).strip() for n in peers]}], _lines(p, j))
+        if not ch:
+            continue
+        if not strip:
+            return [copy.deepcopy(p), ch]
+        if not stat:
+            return None
+        keep = [n for n in range(len(p["rows"])) if n not in stat]
+        metrics = [i for i in range(1, len(p["columns"])) if any(str(p["rows"][n]["cells"][i]).strip() for n in stat)]
+        st = {"title": "Summary statistics", "kind": "table",
+              "columns": [""] + [str(p["rows"][n]["cells"][0]).strip() for n in stat],
+              "align": ["left"] + ["right"] * len(stat),
+              "rows": [{"cells": [_head(p, i)] + [p["rows"][n]["cells"][i] for n in stat]} for i in metrics]}
+        return [_sub_table(p, range(len(p["columns"])), keep, p.get("title", "")), ch, st]
+    return None
+
+
+def as_date_columns(p, siblings=()):
+    """A precedents table (a date column, 5 to 20 deals) with its last non-negative multiple or premium column drawn
+    as columns by announcement date. The median line is the table's own Median row, else the single sibling summary
+    table column whose header names this column and that has a Median row. [table, columns] or None."""
+    from . import render_charts as rc
+    cols = p.get("columns", [])
+    if p["kind"] != "table" or len(cols) < 3:
+        return None
+    deals = [n for n, r in enumerate(p["rows"]) if not _STAT.match(str(r["cells"][0]))]
+    dcol = next((j for j in range(len(cols)) if re.search(r"date|announced", str(cols[j]), re.I)
+                 or sum(bool(_DATE.match(str(p["rows"][n]["cells"][j]))) for n in deals) >= 0.8 * len(deals)), None)
+    if dcol is None or not 5 <= len(deals) <= 20 or not all(_DATE.match(str(p["rows"][n]["cells"][dcol])) for n in deals):
+        return None
+    for j in range(len(cols) - 1, 0, -1):
+        cells = [str(p["rows"][n]["cells"][j]).strip() for n in deals]
+        vals = [rc.value(c) for c in cells]
+        if j == dcol or any(v is None and not _na(c) for v, c in zip(vals, cells)) or any(v is not None and v < 0 for v in vals):
+            continue
+        if not all(c.endswith(("%", "x", "x)", "%)")) or _na(c) for c in cells) or sum(v is not None for v in vals) < 5:
+            continue
+        lines = _lines(p, j)
+        if not lines:
+            name = str(cols[j]).strip().lower()
+            hits = [(q, i) for q in siblings if q is not p and q["kind"] == "table" and any(
+                _MEDIAN.match(str(r["cells"][0])) for r in q["rows"])
+                for i, c in enumerate(q.get("columns", [])) if i and re.search(rf"\b{re.escape(name)}\b", str(c).lower())]
+            counted = lambda h: re.findall(r"\((\d+)\)", str(h[0]["columns"][h[1]]))
+            hits = [h for h in hits if not counted(h) or str(len(deals)) in counted(h)]  # a count must be these deals
+            if len(hits) > 1:  # several summary columns name it: the one counting these deals
+                hits = [h for h in hits if f"({len(deals)})" in str(h[0]["columns"][h[1]])]
+            if len(hits) == 1:
+                q, i = hits[0]
+                lines = [l for l in _lines(q, i) if _MEDIAN.match(l["label"])]
+        ch = _columns_panel(f"{str(cols[j]).strip()} by announcement date", [p["rows"][n]["cells"][dcol] for n in deals],
+                            [{"name": str(cols[j]).strip(), "values": cells}], lines)
+        if ch:
+            return [copy.deepcopy(p), ch]
+    return None
+
+
+def as_premia(p):
+    """A premiums table (its percentage columns, at most 4 statistics rows or at most 10 period rows) as columns:
+    statistics rows become series over the periods, or period rows become categories. Other columns stay as a table
+    after the chart. [columns] or [columns, rest], or None."""
+    cols = p.get("columns", [])
+    if p["kind"] != "table" or len(cols) < 2 or len(p["rows"]) < 2:
+        return None
+    pct = [j for j in range(1, len(cols)) if all(str(c).strip().endswith(("%", "%)")) or _na(c) for c in _col(p, j))
+           and any(not _na(c) for c in _col(p, j))]
+    labels = [str(r["cells"][0]).strip() for r in p["rows"]]
+    if not pct or not (_PREMIA.search(p.get("title", "") + " " + " ".join(map(str, cols)))
+                       or sum(bool(_PREMIA.search(l)) for l in labels) >= 0.5 * len(labels)):
+        return None
+    other = [j for j in range(1, len(cols)) if j not in pct]
+    if not other and len(p["rows"]) <= 4 and len(pct) >= 2:
+        ch = _columns_panel(p.get("title", ""), [cols[j] for j in pct],
+                            [{"name": l, "values": [str(r["cells"][j]).strip() for j in pct]} for l, r in zip(labels, p["rows"])])
+    elif len(p["rows"]) <= 10 and len(pct) <= 3:
+        ch = _columns_panel(p.get("title", ""), labels,
+                            [{"name": str(cols[j]).strip(), "values": [str(c).strip() for c in _col(p, j)]} for j in pct])
+    else:
+        return None
+    if not ch:
+        return None
+    return [ch] + ([_sub_table(p, [0] + other)] if other else [])
+
+
+def as_cards(p):
+    """A labelled panel of 3 to 12 terms as a grid of cards (same labels, same values, highlight kept). [cards] or None."""
+    if p["kind"] != "labelled" or not 3 <= len(p["rows"]) <= 12:
+        return None
+    rows = [{"cells": list(r["cells"]), **({"style": r["style"]} if r.get("style") else {})} for r in p["rows"]]
+    if any(len(r["cells"]) != 2 or not all(str(c).strip() for c in r["cells"]) for r in rows):
+        return None
+    return [{"kind": "cards", "title": p.get("title", ""), "rows": rows}]
+
+
+def as_ranges_table(slide):
+    """A football field as a tables slide: one table of its ranges (group rows, each analysis with its basis and any
+    comments or callout, low and high; alternative cases and markers as their own rows), its reference lines as a
+    labelled panel (the emphasised one highlighted), and its strip as a table. Every number of the field, as written."""
+    marks = any(r.get("markers") for g in slide["groups"] for r in g["rows"])
+    cols = ["Analysis", "Basis", "Low", "High"] + (["Point"] if marks else [])
+    pad = [""] if marks else []
+    rows = []
+    for g in slide["groups"]:
+        rows.append({"cells": [g["name"], "", "", ""] + pad, "style": "subtotal"})
+        for r in g["rows"]:
+            basis = "; ".join([r.get("basis") or ""] + list(r.get("comments") or []) + [r.get("callout") or ""])
+            rows.append({"cells": [r["label"], basis.strip("; ").strip(), r["low"], r["high"]] + pad})
+            if r.get("alt"):
+                a = r["alt"]
+                rows.append({"cells": ["\u2013 " + a["label"], "", a["low"], a["high"]] + pad})
+            for m in r.get("markers") or []:
+                rows.append({"cells": ["\u2013 " + m["label"], "", "", "", m["value"]]})
+    panels = [{"title": "Implied ranges", "kind": "table", "columns": cols,
+               "align": ["left", "left", "right", "right"] + (["right"] if marks else []), "rows": rows}]
+    if slide.get("lines"):
+        panels.append({"title": "Reference prices", "kind": "cards" if len(slide["lines"]) >= 2 else "labelled", "rows": [
+            {"cells": [ln["label"], ln["value"]], **({"style": "highlight"} if ln.get("emphasis") else {})}
+            for ln in slide["lines"]]})
+    if slide.get("strip"):
+        panels.append(_strip_table(slide["strip"], False))
+    keep = {k: copy.deepcopy(v) for k, v in slide.items() if k in ("title", "subtitle", "footnotes", "source")}
+    return {"layout": "tables", **keep, "panels": panels}
+
+
+def continuation(slide):
+    """(tag, first page, continued page) for each way to split a tables slide's panels in reading order across two
+    pages (opt-in, wave 4 V): the second page's title gains "(cont'd)"; subtitle, notes and source go on both. Slides
+    with their own side column or band are not split."""
+    if slide.get("layout") != "tables" or slide.get("side") or slide.get("below") or len(slide["panels"]) < 2:
+        return []
+    out = []
+    for i in range(1, len(slide["panels"])):
+        a = dict(copy.deepcopy(slide), panels=[{k: v for k, v in q.items() if k not in ("row", "width")}
+                                               for q in copy.deepcopy(slide["panels"][:i])])
+        b = dict(copy.deepcopy(slide), title=slide.get("title", "") + " (cont'd)",
+                 panels=[{k: v for k, v in q.items() if k not in ("row", "width")} for q in copy.deepcopy(slide["panels"][i:])])
+        out.append((f"split{i}", a, b))
+    return out

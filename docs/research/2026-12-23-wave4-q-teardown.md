@@ -188,3 +188,5 @@ to 0.26, 0.56 to 0.18).
   lower type floor (compose's own 7 pt minimum still applies).
 - Whether 5–6 pt type is acceptable to a reader; the floor follows the real pages (J.P. Morgan comps measures
   about 6 pt on a 13.33 in page), not a legibility test.
+
+> Wave 4 X (fidelity v2) recomputes this document's style % numbers and reports which conclusions flip: `docs/research/2026-12-23-wave4-x-fidelity-v2.md`.

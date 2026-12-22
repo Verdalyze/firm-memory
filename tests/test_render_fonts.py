@@ -104,3 +104,27 @@ def test_to_png_draws_the_substitute_and_a_missing_one_degrades(tmp_path):
     render(EXAMPLE, out, style=_faced(body="Frutiger Imaginary", render_substitute="Also Missing Face"))
     assert to_png(out, tmp_path / "png", width=400)            # LibreOffice falls back; the render does not fail
 
+
+
+def _has_family(name):
+    fc = shutil.which("fc-list")
+    return bool(fc) and name.lower() in subprocess.run([fc, ":", "family"], capture_output=True, text=True).stdout.lower()
+
+
+@pytest.mark.skipif(not SOFFICE or not shutil.which("pdffonts") or not _has_family("Lato"),
+                    reason="LibreOffice, pdffonts and an installed Lato needed")
+def test_an_installed_substitute_outside_libreoffice_is_drawn(tmp_path):
+    # LibreOffice here sees only its bundled faces; the profile must carry the installed substitute's files
+    out = tmp_path / "f.pptx"
+    render(EXAMPLE, out, style=_faced(title="Frutiger Imaginary", body="Frutiger Imaginary", render_substitute="Lato"))
+    fonts = subprocess.run(["pdffonts", str(rp.to_pdf(out, tmp_path))], capture_output=True, text=True).stdout
+    assert "Lato" in fonts and "Libertine" not in fonts
+
+
+@pytest.mark.skipif(not SOFFICE or not shutil.which("pdffonts") or not _has_family("Lato"),
+                    reason="LibreOffice, pdffonts and an installed Lato needed")
+def test_an_installed_face_named_directly_is_drawn(tmp_path):
+    out = tmp_path / "f.pptx"
+    render(EXAMPLE, out, style=dict(STYLE, font="Lato"))
+    fonts = subprocess.run(["pdffonts", str(rp.to_pdf(out, tmp_path))], capture_output=True, text=True).stdout
+    assert "Lato" in fonts and "Libertine" not in fonts

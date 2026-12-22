@@ -35,12 +35,12 @@ def _median(xs):
     return xs[len(xs) // 2]
 
 
-def span(ref_feats, floor_feats, scale=fd.SCALE):
+def span(ref_feats, floor_feats, scale=fd.SCALE, version=1):
     """Ceiling: median distance of each reference to the others. Floor: median distance of other banks' pages to
-    the references."""
+    the references. version: fidelity style distance (2 = wave 4 X's v2)."""
     others = lambda i: ref_feats[:i] + ref_feats[i + 1:]
-    return {"ceiling": _median(fd.set_distance(r, others(i), scale) for i, r in enumerate(ref_feats)),
-            "floor": _median(fd.set_distance(f, ref_feats, scale) for f in floor_feats)}
+    return {"ceiling": _median(fd.set_distance(r, others(i), scale, version) for i, r in enumerate(ref_feats)),
+            "floor": _median(fd.set_distance(f, ref_feats, scale, version) for f in floor_feats)}
 
 
 TEARDOWN = {"body": 0.6, "notes": 0.5, "header_lines": 3}  # wave 4 Q: chosen on the 12 dev pages of the teardown
@@ -87,7 +87,7 @@ def calibrate(profile, **measured):
 
 
 def variants(task, refs, k, ask, *, out, pack=None, proxy_text=None, floor=None, scale=fd.SCALE, score_refs=None,
-             forbid=(), render_png=True, spec=None, fit=False, teardown_fixes=False, max_gap=None):
+             forbid=(), render_png=True, spec=None, fit=False, teardown_fixes=False, max_gap=None, fidelity_version=1):
     """k ranked variants of `task` in the house of `refs`. `ask(prompt) -> str` is the model. `floor`: feature
     dicts of other banks' real pages (style % is left out without it). `score_refs`: real pages of the same filing
     to score against (default `refs`). `forbid`: names that must not appear on the slide (real banks). `spec`: a
@@ -96,7 +96,8 @@ def variants(task, refs, k, ask, *, out, pack=None, proxy_text=None, floor=None,
     band, thin table, price role or date) back for up to two repairs; adds "attempts" (problems per attempt).
     `teardown_fixes` (opt-in, wave 4 Q): draw in `teardown(profile)`. `max_gap` (opt-in, e.g. MAX_GAP): drop a
     variant whose rendered page shows an empty band taller than that share of the page height (compose's band rule
-    reads shape boxes, so a tall box with little in it passes; this reads the pixels).
+    reads shape boxes, so a tall box with little in it passes; this reads the pixels). `fidelity_version` (opt-in, 2 =
+    wave 4 X): the style % that scores and ranks the variants.
     Returns {"profile", "spec", "problems", "pool", "rejected", "variants": [best first]}."""
     out = Path(out)
     out.mkdir(parents=True, exist_ok=True)
@@ -179,7 +180,7 @@ def variants(task, refs, k, ask, *, out, pack=None, proxy_text=None, floor=None,
     numbers = sum(len(sm.numbers_in(t)) for t in sm._strings([slide]))
     if render_png:
         ref_f = [fd.features(r) for r in (score_refs or refs)]
-        fc = span(ref_f, floor, scale) if floor else None
+        fc = span(ref_f, floor, scale, fidelity_version) if floor else None
     for i, p in enumerate(picked["picked"], 1):
         v = {"family": p["family"], "compose_score": p["score"], "slide": p["slide"], "numbers": numbers}
         pptx = out / f"variant{i}.pptx"
@@ -193,7 +194,7 @@ def variants(task, refs, k, ask, *, out, pack=None, proxy_text=None, floor=None,
                 if max_gap is not None and f["gap"] > max_gap:
                     res["rejected"]["empty-band"] = res["rejected"].get("empty-band", 0) + 1
                     continue
-                d = fd.set_distance(f, ref_f, scale)
+                d = fd.set_distance(f, ref_f, scale, fidelity_version)
                 v.update(png=png, gap=f["gap"], dark=f["dark"], distance=d,
                          style_pct=round(fd.progress(d, fc["ceiling"], fc["floor"]), 1) if fc else None)
         except (ValueError, RuntimeError, subprocess.SubprocessError) as e:  # a render error drops the variant

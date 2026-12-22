@@ -75,3 +75,41 @@ def test_rhythm_stats():
     st = deck.rhythm(["table", "table", "mixed", "table"], [True, True, False], [False, True, False])
     assert st["same_form_rate"] == 1 / 3 and st["runs"] == [2, 1, 1]
     assert st["repeat_nonparallel"] == [1, 2] and st["same_form_and_repeat"] == 1 / 3
+
+
+# --- wave 4 V amendment (docs/research/protocols/V-forms.md): skeleton repeats, no parallel exemption, chains ---
+
+def _sig(family, lead="table"):
+    blk = ("table", "t", (0, 0, 1, 1))
+    return {"blocks": [blk], "order": [blk], "lead": (lead, "t"), "family": family, "exhibits": family,
+            "share": {"table": 1.0, "chart": 0.0, "text": 0.0}}
+
+
+def s(score, form="table", family="1"):
+    return {"score": score, "form": form, "sig": _sig(family)}
+
+
+def test_skeleton_repeat_counts_parallel_pages_when_the_exemption_is_dropped():
+    first = {"candidates": [s(0.95)]}
+    second = {"parallel": True, "candidates": [s(0.95), s(0.94, family="1|1")]}
+    assert deck.choose([first, second], target=None, skeleton=True) == [0, 0]               # exempt: same skeleton ok
+    assert deck.choose([first, second], target=None, skeleton=True, exempt_parallel=False) == [0, 1]
+
+
+def test_dp_with_continuation_chains_matches_brute_force():
+    rnd = random.Random(11)
+    fam = ["1", "1|1", "2"]
+    def cand():
+        if rnd.random() < 0.3:
+            return {"score": round(rnd.uniform(0.85, 1), 3), "chain": [s(0, rnd.choice(["table", "mixed"]), rnd.choice(fam))
+                                                                  for _ in range(2)]}
+        return s(round(rnd.uniform(0.85, 1), 3), rnd.choice(["table", "mixed", "chart"]), rnd.choice(fam))
+    for _ in range(25):
+        pages = [{"parallel": rnd.random() < 0.3, "candidates": [cand() for _ in range(rnd.randint(1, 3))]}
+                 for _ in range(rnd.randint(2, 5))]
+        kw = {"target": rnd.random(), "weights": {"same": 0.03, "repeat": 0.04, "run": 0.05}, "cap": 2,
+              "skeleton": True, "exempt_parallel": False}
+        best = max(itertools.product(*[range(len(p["candidates"])) for p in pages]),
+                   key=lambda ks: deck.objective(pages, list(ks), **kw))
+        got = deck.choose(pages, **kw)
+        assert abs(deck.objective(pages, got, **kw) - deck.objective(pages, list(best), **kw)) < 1e-9

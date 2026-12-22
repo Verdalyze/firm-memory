@@ -129,3 +129,5 @@ H25 run-1 HTML candidates (`claude-sonnet-5-5-xbank-v3b-20261221235209/*.jpg`, t
 3. SlidesBench-style element matching against the nearest real page: element boxes, Max-IoU, CIEDE2000 colour. Alignment and overlap metrics would be reimplemented from the papers' formulas (the const_layout code is AGPL; not copied).
 4. A per-template binary checklist, as in PresentBench: logo block, title rule, footer rule, palette families, page-number position. It can be derived from the house-style profiles.
 5. A logo-masked judge run to separate style recognition from brand recognition.
+
+> Wave 4 X (fidelity v2) recomputes this document's style % numbers and reports which conclusions flip: `docs/research/2026-12-23-wave4-x-fidelity-v2.md`.

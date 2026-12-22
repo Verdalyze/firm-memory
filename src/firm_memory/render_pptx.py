@@ -1459,7 +1459,7 @@ def _draw_panel(s, p, x, y, w, h, v2=False):
         _grid_panel(s, p, x, y, w, h)
     elif v2 and p["kind"] == "bullets":
         _bullets_panel(s, p, x, y, w, h)
-    elif v2 and p["kind"] in ("bridge", "line", "columns", "ring", "timeline"):  # spec v2 charts: render_charts.py
+    elif v2 and p["kind"] in ("bridge", "line", "columns", "ring", "timeline", "cards"):  # spec v2: render_charts.py
         from . import render_charts
         render_charts.draw(s, p, x, y, w, h)
     else:
@@ -1755,6 +1755,50 @@ def _slide_xml(sl, deck, page, h, horizontal_bands=False, column_fallback=False,
     top = _header(s, sl)
     bottom = _notes(s, sl) - (0 if STYLE and STYLE["body"].get("justify") else 0.12 * EMU_IN * _AIR)  # justify: fill to the notes
     side, below = (sl.get("side"), sl.get("below")) if v2 else (None, None)
+    frame = sl.get("frame") if v2 else None
+    if frame:  # opt-in (wave 4 P): the body is drawn in boxes measured on a real page, not from the heading down
+        bx, by, bw, bh = frame["body"]
+        top, bottom = max(by * s.h, top), (by + bh) * s.h   # never above the heading as drawn
+        if frame.get("boxes") and sl["layout"] == "tables" and not side:
+            _framed(s, sl["panels"], frame["boxes"], top)
+            _footer(s, deck, page)
+            return slide_xml(s)
+        with _area(bx * W, bw * W):
+            return _slide_body(s, sl, deck, page, top, bottom, side, below, horizontal_bands, column_fallback, v2)
+    return _slide_body(s, sl, deck, page, top, bottom, side, below, horizontal_bands, column_fallback, v2)
+
+
+def _framed(s, panels, boxes, top=0):
+    """Spec v2 `frame.boxes` [{"x", "y", "w", "h" (page fractions), "panels": [indices]}]: each box's panels are
+    arranged inside that box as panel rows; the page shares the smallest body size any box needed. A box that
+    cannot hold its panels raises ValueError (the caller splits the content; nothing is shrunk below the floor)."""
+    if sorted(i for b in boxes for i in b["panels"]) != list(range(len(panels))):
+        raise ValueError("frame boxes must hold every panel exactly once")
+
+    def draw(t):
+        used = []
+        for b in boxes:
+            if not b["panels"]:
+                continue
+            with _area(b["x"] * W, b["w"] * W):
+                _panel_rows(t, [dict(panels[i]) for i in b["panels"]], max(b["y"] * t.h, top), (b["y"] + b["h"]) * t.h)
+            used += _USED
+        return used
+
+    t = s.trial()
+    used = draw(t)
+    if used and min(used) < BODY_PT and max(used) > min(used):
+        try:
+            with _type_cap(min(used)):
+                t2 = s.trial()
+                draw(t2)
+            t = t2
+        except ValueError:
+            pass
+    s.absorb(t)
+
+
+def _slide_body(s, sl, deck, page, top, bottom, side, below, horizontal_bands, column_fallback, v2):
     chart_type = _type_cap(8) if sl["layout"] == "football_field" else contextlib.nullcontext()
     if below and sl["layout"] == "football_field":  # v2: panels in a band under the chart
         cut = top + (bottom - top) * below["height"]
@@ -1989,12 +2033,36 @@ def _replacement_xcu(subs: dict) -> str:
             '<prop oor:name="Replacement" oor:op="fuse"><value>true</value></prop></item>' + pairs + '</oor:items>')
 
 
+# faces LibreOffice already draws in a bundled metric twin (Liberation, Carlito, Caladea): left alone so renders hold
+LO_METRIC_TWINS = {"Arial", "Helvetica", "Times New Roman", "Courier New", "Calibri", "Cambria"}
+
+
+def _font_files(families) -> list:
+    """Installed font files for these families (via fontconfig, if present): LibreOffice on macOS may see only its
+    bundled faces, so a profile carries copies of the rest."""
+    fc = shutil.which("fc-list")
+    if not fc or not families:
+        return []
+    want = {f.lower() for f in families}
+    out = subprocess.run([fc, "-f", "%{family}\t%{file}\n"], capture_output=True, text=True).stdout
+    return sorted({ln.split("\t")[1] for ln in out.splitlines() if "\t" in ln
+                   and want & {f.strip().lower() for f in ln.split("\t")[0].split(",")}})
+
+
 def _profile(td: Path, pptx: Path) -> str:
     """A private LibreOffice profile, with the deck's font substitutes; returns its -env:UserInstallation value."""
     subs = render_substitutes(pptx)
     if subs:
         (td / "profile" / "user").mkdir(parents=True, exist_ok=True)
         (td / "profile" / "user" / "registrymodifications.xcu").write_text(_replacement_xcu(subs))
+    with zipfile.ZipFile(pptx) as z:
+        named = {m for n in z.namelist() if n.startswith("ppt/") and n.endswith(".xml")
+                 for m in re.findall(r'typeface="([^"+][^"]*)"', z.read(n).decode("utf-8", "ignore"))}
+    files = _font_files((named | set(subs.values())) - LO_METRIC_TWINS)
+    if files:
+        (td / "profile" / "user" / "fonts").mkdir(parents=True, exist_ok=True)
+        for f in files:
+            shutil.copy(f, td / "profile" / "user" / "fonts")
     return f"-env:UserInstallation={(td / 'profile').as_uri()}"
 
 
