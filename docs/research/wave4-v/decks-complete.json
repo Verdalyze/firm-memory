@@ -1,0 +1,3121 @@
+{
+ "decks": {
+  "citi@1056": {
+   "old": {
+    "pages": 12,
+    "picks": [
+     1,
+     1,
+     1,
+     1,
+     0,
+     0,
+     0,
+     4,
+     3,
+     3,
+     3,
+     2
+    ],
+    "pages >=2 variants": 5,
+    "pages with a choice of form": 5,
+    "contents": [
+     "SOHO2.1",
+     "GS-FF-v1",
+     "GS-FF-v2",
+     "KR-COMPS-v1",
+     "KR-COMPS-v2",
+     "EV-PREC-v1",
+     "EV-PREC-v2",
+     "CV-DCF-v2",
+     "SOHO1.5",
+     "MO-DCF-v2",
+     "MQ-DCF-v2",
+     "SOHO2.5"
+    ],
+    "picks dropped (render fails today)": 4,
+    "pages with no candidate": 3
+   },
+   "today": {
+    "pages": 12,
+    "picks": [
+     1,
+     1,
+     1,
+     1,
+     0,
+     0,
+     0,
+     4,
+     4,
+     4,
+     2,
+     2
+    ],
+    "pages >=2 variants": 5,
+    "pages with a choice of form": 5,
+    "contents": [
+     "SOHO2.1",
+     "GS-FF-v1",
+     "GS-FF-v2",
+     "KR-COMPS-v1",
+     "KR-COMPS-v2",
+     "EV-PREC-v1",
+     "EV-PREC-v2",
+     "CV-DCF-v2",
+     "SOHO1.5",
+     "MO-DCF-v2",
+     "MQ-DCF-v2",
+     "SOHO2.5"
+    ],
+    "picks dropped (render fails today)": 0,
+    "pages with no candidate": 3
+   },
+   "new": {
+    "pages": 12,
+    "picks": [
+     3,
+     1,
+     2,
+     1,
+     0,
+     0,
+     0,
+     4,
+     4,
+     4,
+     4,
+     2
+    ],
+    "pages >=2 variants": 7,
+    "pages with a choice of form": 7,
+    "contents": [
+     "SOHO2.1",
+     "GS-FF-v1",
+     "GS-FF-v2",
+     "KR-COMPS-v1",
+     "KR-COMPS-v2",
+     "EV-PREC-v1",
+     "EV-PREC-v2",
+     "CV-DCF-v2",
+     "SOHO1.5",
+     "MO-DCF-v2",
+     "MQ-DCF-v2",
+     "SOHO2.5"
+    ],
+    "picks dropped (render fails today)": 0,
+    "pages with no candidate": 3
+   }
+  },
+  "morgan-stanley@1056": {
+   "old": {
+    "pages": 11,
+    "picks": [
+     1,
+     2,
+     1,
+     2,
+     1,
+     1,
+     4,
+     4,
+     4,
+     3,
+     3
+    ],
+    "pages >=2 variants": 7,
+    "pages with a choice of form": 5,
+    "contents": [
+     "SOHO3.1",
+     "MS9",
+     "GS-FF-v1",
+     "KR-COMPS-v2",
+     "KR-COMPS-v1",
+     "SOHO1.4",
+     "CV-DCF-v2",
+     "MO-DCF-v2",
+     "SOHO1.5",
+     "MQ-DCF-v2",
+     "SOHO2.5"
+    ],
+    "picks dropped (render fails today)": 0,
+    "pages with no candidate": 0,
+    "greedy": {
+     "picks": [
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0
+     ],
+     "forms": [
+      "table",
+      "football_field",
+      "football_field",
+      "table",
+      "table",
+      "table",
+      "table",
+      "table",
+      "mixed",
+      "mixed",
+      "table"
+     ],
+     "variants": [
+      "as written",
+      "as written",
+      "as written",
+      "as written",
+      "as written",
+      "as written",
+      "as written",
+      "as written",
+      "columns",
+      "columns",
+      "as written"
+     ],
+     "scores": [
+      0.9146,
+      0.9526,
+      0.8613,
+      0.9799,
+      0.9917,
+      0.9799,
+      0.9924,
+      0.9923,
+      0.9781,
+      0.9821,
+      0.9724
+     ],
+     "skeleton_repeats": [
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      true,
+      false,
+      true,
+      false
+     ],
+     "img_repeats": [
+      true,
+      true,
+      true,
+      true,
+      true,
+      true,
+      true,
+      true,
+      true,
+      true
+     ],
+     "parallel": [
+      false,
+      true,
+      false,
+      true,
+      false,
+      false,
+      true,
+      true,
+      true,
+      true
+     ],
+     "same_form_rate": 0.6,
+     "runs": [
+      1,
+      2,
+      5,
+      2,
+      1
+     ],
+     "repeat_nonparallel": [
+      4,
+      4
+     ],
+     "same_form_and_repeat": 0.6,
+     "skeleton_repeat_rate": 0.2
+    },
+    "dp_R": {
+     "picks": [
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      1,
+      1
+     ],
+     "forms": [
+      "table",
+      "football_field",
+      "football_field",
+      "table",
+      "table",
+      "table",
+      "table",
+      "table",
+      "mixed",
+      "table",
+      "mixed"
+     ],
+     "variants": [
+      "as written",
+      "as written",
+      "as written",
+      "as written",
+      "as written",
+      "as written",
+      "as written",
+      "as written",
+      "columns",
+      "as written",
+      "columns"
+     ],
+     "scores": [
+      0.9146,
+      0.9526,
+      0.8613,
+      0.9799,
+      0.9917,
+      0.9799,
+      0.9924,
+      0.9923,
+      0.9781,
+      0.9737,
+      0.967
+     ],
+     "skeleton_repeats": [
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      true,
+      false,
+      false,
+      false
+     ],
+     "img_repeats": [
+      true,
+      true,
+      true,
+      true,
+      true,
+      true,
+      true,
+      true,
+      false,
+      false
+     ],
+     "parallel": [
+      false,
+      true,
+      false,
+      true,
+      false,
+      false,
+      true,
+      true,
+      true,
+      true
+     ],
+     "same_form_rate": 0.5,
+     "runs": [
+      1,
+      2,
+      5,
+      1,
+      1,
+      1
+     ],
+     "repeat_nonparallel": [
+      4,
+      4
+     ],
+     "same_form_and_repeat": 0.5,
+     "skeleton_repeat_rate": 0.1
+    },
+    "dp_amended": {
+     "picks": [
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      1,
+      0,
+      1,
+      1
+     ],
+     "forms": [
+      "table",
+      "football_field",
+      "football_field",
+      "table",
+      "table",
+      "table",
+      "table",
+      "mixed",
+      "mixed",
+      "table",
+      "mixed"
+     ],
+     "variants": [
+      "as written",
+      "as written",
+      "as written",
+      "as written",
+      "as written",
+      "as written",
+      "as written",
+      "columns",
+      "columns",
+      "as written",
+      "columns"
+     ],
+     "scores": [
+      0.9146,
+      0.9526,
+      0.8613,
+      0.9799,
+      0.9917,
+      0.9799,
+      0.9924,
+      0.9797,
+      0.9781,
+      0.9737,
+      0.967
+     ],
+     "skeleton_repeats": [
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false
+     ],
+     "img_repeats": [
+      true,
+      true,
+      true,
+      true,
+      true,
+      true,
+      true,
+      true,
+      false,
+      false
+     ],
+     "parallel": [
+      false,
+      true,
+      false,
+      true,
+      false,
+      false,
+      true,
+      true,
+      true,
+      true
+     ],
+     "same_form_rate": 0.5,
+     "runs": [
+      1,
+      2,
+      4,
+      2,
+      1,
+      1
+     ],
+     "repeat_nonparallel": [
+      4,
+      4
+     ],
+     "same_form_and_repeat": 0.5,
+     "skeleton_repeat_rate": 0.0
+    },
+    "dp_amended_0.425": {
+     "picks": [
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      1,
+      1,
+      0,
+      0
+     ],
+     "forms": [
+      "table",
+      "football_field",
+      "football_field",
+      "table",
+      "table",
+      "table",
+      "table",
+      "mixed",
+      "table",
+      "mixed",
+      "table"
+     ],
+     "variants": [
+      "as written",
+      "as written",
+      "as written",
+      "as written",
+      "as written",
+      "as written",
+      "as written",
+      "columns",
+      "as written",
+      "columns",
+      "as written"
+     ],
+     "scores": [
+      0.9146,
+      0.9526,
+      0.8613,
+      0.9799,
+      0.9917,
+      0.9799,
+      0.9924,
+      0.9797,
+      0.9705,
+      0.9821,
+      0.9724
+     ],
+     "skeleton_repeats": [
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false
+     ],
+     "img_repeats": [
+      true,
+      true,
+      true,
+      true,
+      true,
+      true,
+      true,
+      false,
+      true,
+      true
+     ],
+     "parallel": [
+      false,
+      true,
+      false,
+      true,
+      false,
+      false,
+      true,
+      true,
+      true,
+      true
+     ],
+     "same_form_rate": 0.4,
+     "runs": [
+      1,
+      2,
+      4,
+      1,
+      1,
+      1,
+      1
+     ],
+     "repeat_nonparallel": [
+      4,
+      4
+     ],
+     "same_form_and_repeat": 0.4,
+     "skeleton_repeat_rate": 0.0
+    }
+   },
+   "today": {
+    "pages": 11,
+    "picks": [
+     1,
+     2,
+     1,
+     2,
+     1,
+     1,
+     4,
+     4,
+     4,
+     3,
+     3
+    ],
+    "pages >=2 variants": 7,
+    "pages with a choice of form": 5,
+    "contents": [
+     "SOHO3.1",
+     "MS9",
+     "GS-FF-v1",
+     "KR-COMPS-v2",
+     "KR-COMPS-v1",
+     "SOHO1.4",
+     "CV-DCF-v2",
+     "MO-DCF-v2",
+     "SOHO1.5",
+     "MQ-DCF-v2",
+     "SOHO2.5"
+    ],
+    "picks dropped (render fails today)": 0,
+    "pages with no candidate": 0,
+    "greedy": {
+     "picks": [
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0
+     ],
+     "forms": [
+      "table",
+      "football_field",
+      "football_field",
+      "table",
+      "table",
+      "table",
+      "table",
+      "table",
+      "mixed",
+      "mixed",
+      "table"
+     ],
+     "variants": [
+      "as written",
+      "as written",
+      "as written",
+      "as written",
+      "as written",
+      "as written",
+      "as written",
+      "as written",
+      "columns",
+      "columns",
+      "as written"
+     ],
+     "scores": [
+      0.9146,
+      0.9526,
+      0.8613,
+      0.9799,
+      0.9917,
+      0.9799,
+      0.9924,
+      0.9923,
+      0.9781,
+      0.9821,
+      0.9724
+     ],
+     "skeleton_repeats": [
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      true,
+      false,
+      true,
+      false
+     ],
+     "img_repeats": [
+      true,
+      true,
+      true,
+      true,
+      true,
+      true,
+      true,
+      true,
+      true,
+      true
+     ],
+     "parallel": [
+      false,
+      true,
+      false,
+      true,
+      false,
+      false,
+      true,
+      true,
+      true,
+      true
+     ],
+     "same_form_rate": 0.6,
+     "runs": [
+      1,
+      2,
+      5,
+      2,
+      1
+     ],
+     "repeat_nonparallel": [
+      4,
+      4
+     ],
+     "same_form_and_repeat": 0.6,
+     "skeleton_repeat_rate": 0.2
+    },
+    "dp_R": {
+     "picks": [
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      1,
+      1
+     ],
+     "forms": [
+      "table",
+      "football_field",
+      "football_field",
+      "table",
+      "table",
+      "table",
+      "table",
+      "table",
+      "mixed",
+      "table",
+      "mixed"
+     ],
+     "variants": [
+      "as written",
+      "as written",
+      "as written",
+      "as written",
+      "as written",
+      "as written",
+      "as written",
+      "as written",
+      "columns",
+      "as written",
+      "columns"
+     ],
+     "scores": [
+      0.9146,
+      0.9526,
+      0.8613,
+      0.9799,
+      0.9917,
+      0.9799,
+      0.9924,
+      0.9923,
+      0.9781,
+      0.9737,
+      0.967
+     ],
+     "skeleton_repeats": [
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      true,
+      false,
+      false,
+      false
+     ],
+     "img_repeats": [
+      true,
+      true,
+      true,
+      true,
+      true,
+      true,
+      true,
+      true,
+      false,
+      false
+     ],
+     "parallel": [
+      false,
+      true,
+      false,
+      true,
+      false,
+      false,
+      true,
+      true,
+      true,
+      true
+     ],
+     "same_form_rate": 0.5,
+     "runs": [
+      1,
+      2,
+      5,
+      1,
+      1,
+      1
+     ],
+     "repeat_nonparallel": [
+      4,
+      4
+     ],
+     "same_form_and_repeat": 0.5,
+     "skeleton_repeat_rate": 0.1
+    },
+    "dp_amended": {
+     "picks": [
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      1,
+      0,
+      1,
+      1
+     ],
+     "forms": [
+      "table",
+      "football_field",
+      "football_field",
+      "table",
+      "table",
+      "table",
+      "table",
+      "mixed",
+      "mixed",
+      "table",
+      "mixed"
+     ],
+     "variants": [
+      "as written",
+      "as written",
+      "as written",
+      "as written",
+      "as written",
+      "as written",
+      "as written",
+      "columns",
+      "columns",
+      "as written",
+      "columns"
+     ],
+     "scores": [
+      0.9146,
+      0.9526,
+      0.8613,
+      0.9799,
+      0.9917,
+      0.9799,
+      0.9924,
+      0.9797,
+      0.9781,
+      0.9737,
+      0.967
+     ],
+     "skeleton_repeats": [
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false
+     ],
+     "img_repeats": [
+      true,
+      true,
+      true,
+      true,
+      true,
+      true,
+      true,
+      true,
+      false,
+      false
+     ],
+     "parallel": [
+      false,
+      true,
+      false,
+      true,
+      false,
+      false,
+      true,
+      true,
+      true,
+      true
+     ],
+     "same_form_rate": 0.5,
+     "runs": [
+      1,
+      2,
+      4,
+      2,
+      1,
+      1
+     ],
+     "repeat_nonparallel": [
+      4,
+      4
+     ],
+     "same_form_and_repeat": 0.5,
+     "skeleton_repeat_rate": 0.0
+    },
+    "dp_amended_0.425": {
+     "picks": [
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      1,
+      1,
+      0,
+      0
+     ],
+     "forms": [
+      "table",
+      "football_field",
+      "football_field",
+      "table",
+      "table",
+      "table",
+      "table",
+      "mixed",
+      "table",
+      "mixed",
+      "table"
+     ],
+     "variants": [
+      "as written",
+      "as written",
+      "as written",
+      "as written",
+      "as written",
+      "as written",
+      "as written",
+      "columns",
+      "as written",
+      "columns",
+      "as written"
+     ],
+     "scores": [
+      0.9146,
+      0.9526,
+      0.8613,
+      0.9799,
+      0.9917,
+      0.9799,
+      0.9924,
+      0.9797,
+      0.9705,
+      0.9821,
+      0.9724
+     ],
+     "skeleton_repeats": [
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false
+     ],
+     "img_repeats": [
+      true,
+      true,
+      true,
+      true,
+      true,
+      true,
+      true,
+      false,
+      true,
+      true
+     ],
+     "parallel": [
+      false,
+      true,
+      false,
+      true,
+      false,
+      false,
+      true,
+      true,
+      true,
+      true
+     ],
+     "same_form_rate": 0.4,
+     "runs": [
+      1,
+      2,
+      4,
+      1,
+      1,
+      1,
+      1
+     ],
+     "repeat_nonparallel": [
+      4,
+      4
+     ],
+     "same_form_and_repeat": 0.4,
+     "skeleton_repeat_rate": 0.0
+    }
+   },
+   "new": {
+    "pages": 11,
+    "picks": [
+     2,
+     2,
+     2,
+     4,
+     1,
+     2,
+     4,
+     4,
+     4,
+     4,
+     4
+    ],
+    "pages >=2 variants": 10,
+    "pages with a choice of form": 9,
+    "contents": [
+     "SOHO3.1",
+     "MS9",
+     "GS-FF-v1",
+     "KR-COMPS-v2",
+     "KR-COMPS-v1",
+     "SOHO1.4",
+     "CV-DCF-v2",
+     "MO-DCF-v2",
+     "SOHO1.5",
+     "MQ-DCF-v2",
+     "SOHO2.5"
+    ],
+    "picks dropped (render fails today)": 0,
+    "pages with no candidate": 0,
+    "greedy": {
+     "picks": [
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0
+     ],
+     "forms": [
+      "chart",
+      "football_field",
+      "table",
+      "table",
+      "table",
+      "table",
+      "table",
+      "table",
+      "mixed",
+      "mixed",
+      "table"
+     ],
+     "variants": [
+      "cards+premia columns",
+      "as written",
+      "ranges table",
+      "cards",
+      "as written",
+      "as written",
+      "as written",
+      "cards",
+      "columns",
+      "columns+cards+cards",
+      "as written"
+     ],
+     "scores": [
+      0.9662,
+      0.9526,
+      0.9563,
+      0.9922,
+      0.9917,
+      0.9799,
+      0.9924,
+      0.9924,
+      0.9781,
+      0.9906,
+      0.9724
+     ],
+     "skeleton_repeats": [
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false
+     ],
+     "img_repeats": [
+      false,
+      false,
+      false,
+      true,
+      true,
+      true,
+      true,
+      true,
+      true,
+      true
+     ],
+     "parallel": [
+      false,
+      true,
+      false,
+      true,
+      false,
+      false,
+      true,
+      true,
+      true,
+      true
+     ],
+     "same_form_rate": 0.6,
+     "runs": [
+      1,
+      1,
+      6,
+      2,
+      1
+     ],
+     "repeat_nonparallel": [
+      2,
+      4
+     ],
+     "same_form_and_repeat": 0.5,
+     "skeleton_repeat_rate": 0.0
+    },
+    "dp_R": {
+     "picks": [
+      0,
+      1,
+      0,
+      0,
+      0,
+      0,
+      3,
+      0,
+      0,
+      0,
+      1
+     ],
+     "forms": [
+      "chart",
+      "football_field",
+      "table",
+      "table",
+      "table",
+      "table",
+      "mixed",
+      "table",
+      "mixed",
+      "mixed",
+      "mixed"
+     ],
+     "variants": [
+      "cards+premia columns",
+      "as written",
+      "ranges table",
+      "cards",
+      "as written",
+      "as written",
+      "columns+cards+cards",
+      "cards",
+      "columns",
+      "columns+cards+cards",
+      "columns"
+     ],
+     "scores": [
+      0.9662,
+      0.9338,
+      0.9563,
+      0.9922,
+      0.9917,
+      0.9799,
+      0.9848,
+      0.9924,
+      0.9781,
+      0.9906,
+      0.967
+     ],
+     "skeleton_repeats": [
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false
+     ],
+     "img_repeats": [
+      false,
+      false,
+      false,
+      true,
+      true,
+      true,
+      true,
+      true,
+      true,
+      true
+     ],
+     "parallel": [
+      false,
+      true,
+      false,
+      true,
+      false,
+      false,
+      true,
+      true,
+      true,
+      true
+     ],
+     "same_form_rate": 0.5,
+     "runs": [
+      1,
+      1,
+      4,
+      1,
+      1,
+      3
+     ],
+     "repeat_nonparallel": [
+      2,
+      4
+     ],
+     "same_form_and_repeat": 0.4,
+     "skeleton_repeat_rate": 0.0
+    },
+    "dp_amended": {
+     "picks": [
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      3,
+      0,
+      0,
+      0,
+      1
+     ],
+     "forms": [
+      "chart",
+      "football_field",
+      "table",
+      "table",
+      "table",
+      "table",
+      "mixed",
+      "table",
+      "mixed",
+      "mixed",
+      "mixed"
+     ],
+     "variants": [
+      "cards+premia columns",
+      "as written",
+      "ranges table",
+      "cards",
+      "as written",
+      "as written",
+      "columns+cards+cards",
+      "cards",
+      "columns",
+      "columns+cards+cards",
+      "columns"
+     ],
+     "scores": [
+      0.9662,
+      0.9526,
+      0.9563,
+      0.9922,
+      0.9917,
+      0.9799,
+      0.9848,
+      0.9924,
+      0.9781,
+      0.9906,
+      0.967
+     ],
+     "skeleton_repeats": [
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false
+     ],
+     "img_repeats": [
+      false,
+      false,
+      false,
+      true,
+      true,
+      true,
+      true,
+      true,
+      true,
+      true
+     ],
+     "parallel": [
+      false,
+      true,
+      false,
+      true,
+      false,
+      false,
+      true,
+      true,
+      true,
+      true
+     ],
+     "same_form_rate": 0.5,
+     "runs": [
+      1,
+      1,
+      4,
+      1,
+      1,
+      3
+     ],
+     "repeat_nonparallel": [
+      2,
+      4
+     ],
+     "same_form_and_repeat": 0.4,
+     "skeleton_repeat_rate": 0.0
+    },
+    "dp_amended_0.425": {
+     "picks": [
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      3,
+      0,
+      0,
+      0,
+      0
+     ],
+     "forms": [
+      "chart",
+      "football_field",
+      "table",
+      "table",
+      "table",
+      "table",
+      "mixed",
+      "table",
+      "mixed",
+      "mixed",
+      "table"
+     ],
+     "variants": [
+      "cards+premia columns",
+      "as written",
+      "ranges table",
+      "cards",
+      "as written",
+      "as written",
+      "columns+cards+cards",
+      "cards",
+      "columns",
+      "columns+cards+cards",
+      "as written"
+     ],
+     "scores": [
+      0.9662,
+      0.9526,
+      0.9563,
+      0.9922,
+      0.9917,
+      0.9799,
+      0.9848,
+      0.9924,
+      0.9781,
+      0.9906,
+      0.9724
+     ],
+     "skeleton_repeats": [
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false
+     ],
+     "img_repeats": [
+      false,
+      false,
+      false,
+      true,
+      true,
+      true,
+      true,
+      true,
+      true,
+      true
+     ],
+     "parallel": [
+      false,
+      true,
+      false,
+      true,
+      false,
+      false,
+      true,
+      true,
+      true,
+      true
+     ],
+     "same_form_rate": 0.4,
+     "runs": [
+      1,
+      1,
+      4,
+      1,
+      1,
+      2,
+      1
+     ],
+     "repeat_nonparallel": [
+      2,
+      4
+     ],
+     "same_form_and_repeat": 0.3,
+     "skeleton_repeat_rate": 0.0
+    }
+   }
+  },
+  "default@1056": {
+   "old": {
+    "pages": 11,
+    "picks": [
+     1,
+     1,
+     2,
+     1,
+     1,
+     1,
+     4,
+     4,
+     3,
+     3,
+     2
+    ],
+    "pages >=2 variants": 6,
+    "pages with a choice of form": 4,
+    "contents": [
+     "GS-FF-v1",
+     "GS-FF-v2",
+     "KR-COMPS-v2",
+     "KR-COMPS-v1",
+     "SOHO1.4",
+     "SOHO2.4",
+     "CV-DCF-v2",
+     "MQ-DCF-v2",
+     "SOHO1.5",
+     "SOHO2.5",
+     "MO-DCF-v2"
+    ],
+    "picks dropped (render fails today)": 0,
+    "pages with no candidate": 0,
+    "greedy": {
+     "picks": [
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0
+     ],
+     "forms": [
+      "football_field",
+      "football_field",
+      "table",
+      "table",
+      "table",
+      "table",
+      "mixed",
+      "table",
+      "mixed",
+      "mixed",
+      "mixed"
+     ],
+     "variants": [
+      "as written",
+      "as written",
+      "as written",
+      "as written",
+      "as written",
+      "as written",
+      "columns",
+      "as written",
+      "columns",
+      "columns",
+      "columns"
+     ],
+     "scores": [
+      0.8626,
+      0.875,
+      0.9838,
+      0.9833,
+      0.9638,
+      0.958,
+      0.9891,
+      0.9839,
+      0.9874,
+      0.9574,
+      0.9577
+     ],
+     "skeleton_repeats": [
+      false,
+      false,
+      false,
+      false,
+      true,
+      false,
+      false,
+      false,
+      false,
+      true
+     ],
+     "img_repeats": [
+      true,
+      true,
+      false,
+      false,
+      true,
+      false,
+      false,
+      false,
+      false,
+      false
+     ],
+     "parallel": [
+      true,
+      false,
+      true,
+      false,
+      true,
+      false,
+      true,
+      true,
+      true,
+      true
+     ],
+     "same_form_rate": 0.6,
+     "runs": [
+      2,
+      4,
+      1,
+      1,
+      3
+     ],
+     "repeat_nonparallel": [
+      1,
+      3
+     ],
+     "same_form_and_repeat": 0.2,
+     "skeleton_repeat_rate": 0.2
+    },
+    "dp_R": {
+     "picks": [
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0
+     ],
+     "forms": [
+      "football_field",
+      "football_field",
+      "table",
+      "table",
+      "table",
+      "table",
+      "mixed",
+      "table",
+      "mixed",
+      "mixed",
+      "mixed"
+     ],
+     "variants": [
+      "as written",
+      "as written",
+      "as written",
+      "as written",
+      "as written",
+      "as written",
+      "columns",
+      "as written",
+      "columns",
+      "columns",
+      "columns"
+     ],
+     "scores": [
+      0.8626,
+      0.875,
+      0.9838,
+      0.9833,
+      0.9638,
+      0.958,
+      0.9891,
+      0.9839,
+      0.9874,
+      0.9574,
+      0.9577
+     ],
+     "skeleton_repeats": [
+      false,
+      false,
+      false,
+      false,
+      true,
+      false,
+      false,
+      false,
+      false,
+      true
+     ],
+     "img_repeats": [
+      true,
+      true,
+      false,
+      false,
+      true,
+      false,
+      false,
+      false,
+      false,
+      false
+     ],
+     "parallel": [
+      true,
+      false,
+      true,
+      false,
+      true,
+      false,
+      true,
+      true,
+      true,
+      true
+     ],
+     "same_form_rate": 0.6,
+     "runs": [
+      2,
+      4,
+      1,
+      1,
+      3
+     ],
+     "repeat_nonparallel": [
+      1,
+      3
+     ],
+     "same_form_and_repeat": 0.2,
+     "skeleton_repeat_rate": 0.2
+    },
+    "dp_amended": {
+     "picks": [
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      1
+     ],
+     "forms": [
+      "football_field",
+      "football_field",
+      "table",
+      "table",
+      "table",
+      "table",
+      "mixed",
+      "table",
+      "mixed",
+      "mixed",
+      "mixed"
+     ],
+     "variants": [
+      "as written",
+      "as written",
+      "as written",
+      "as written",
+      "as written",
+      "as written",
+      "columns",
+      "as written",
+      "columns",
+      "columns",
+      "columns"
+     ],
+     "scores": [
+      0.8626,
+      0.875,
+      0.9838,
+      0.9833,
+      0.9638,
+      0.958,
+      0.9891,
+      0.9839,
+      0.9874,
+      0.9574,
+      0.9563
+     ],
+     "skeleton_repeats": [
+      false,
+      false,
+      false,
+      false,
+      true,
+      false,
+      false,
+      false,
+      false,
+      false
+     ],
+     "img_repeats": [
+      true,
+      true,
+      false,
+      false,
+      true,
+      false,
+      false,
+      false,
+      false,
+      false
+     ],
+     "parallel": [
+      true,
+      false,
+      true,
+      false,
+      true,
+      false,
+      true,
+      true,
+      true,
+      true
+     ],
+     "same_form_rate": 0.6,
+     "runs": [
+      2,
+      4,
+      1,
+      1,
+      3
+     ],
+     "repeat_nonparallel": [
+      1,
+      3
+     ],
+     "same_form_and_repeat": 0.2,
+     "skeleton_repeat_rate": 0.1
+    },
+    "dp_amended_0.425": {
+     "picks": [
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      1
+     ],
+     "forms": [
+      "football_field",
+      "football_field",
+      "table",
+      "table",
+      "table",
+      "table",
+      "mixed",
+      "table",
+      "mixed",
+      "mixed",
+      "mixed"
+     ],
+     "variants": [
+      "as written",
+      "as written",
+      "as written",
+      "as written",
+      "as written",
+      "as written",
+      "columns",
+      "as written",
+      "columns",
+      "columns",
+      "columns"
+     ],
+     "scores": [
+      0.8626,
+      0.875,
+      0.9838,
+      0.9833,
+      0.9638,
+      0.958,
+      0.9891,
+      0.9839,
+      0.9874,
+      0.9574,
+      0.9563
+     ],
+     "skeleton_repeats": [
+      false,
+      false,
+      false,
+      false,
+      true,
+      false,
+      false,
+      false,
+      false,
+      false
+     ],
+     "img_repeats": [
+      true,
+      true,
+      false,
+      false,
+      true,
+      false,
+      false,
+      false,
+      false,
+      false
+     ],
+     "parallel": [
+      true,
+      false,
+      true,
+      false,
+      true,
+      false,
+      true,
+      true,
+      true,
+      true
+     ],
+     "same_form_rate": 0.6,
+     "runs": [
+      2,
+      4,
+      1,
+      1,
+      3
+     ],
+     "repeat_nonparallel": [
+      1,
+      3
+     ],
+     "same_form_and_repeat": 0.2,
+     "skeleton_repeat_rate": 0.1
+    }
+   },
+   "today": {
+    "pages": 11,
+    "picks": [
+     1,
+     1,
+     2,
+     1,
+     1,
+     1,
+     4,
+     4,
+     3,
+     3,
+     2
+    ],
+    "pages >=2 variants": 6,
+    "pages with a choice of form": 4,
+    "contents": [
+     "GS-FF-v1",
+     "GS-FF-v2",
+     "KR-COMPS-v2",
+     "KR-COMPS-v1",
+     "SOHO1.4",
+     "SOHO2.4",
+     "CV-DCF-v2",
+     "MQ-DCF-v2",
+     "SOHO1.5",
+     "SOHO2.5",
+     "MO-DCF-v2"
+    ],
+    "picks dropped (render fails today)": 0,
+    "pages with no candidate": 0,
+    "greedy": {
+     "picks": [
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0
+     ],
+     "forms": [
+      "football_field",
+      "football_field",
+      "table",
+      "table",
+      "table",
+      "table",
+      "mixed",
+      "table",
+      "mixed",
+      "mixed",
+      "mixed"
+     ],
+     "variants": [
+      "as written",
+      "as written",
+      "as written",
+      "as written",
+      "as written",
+      "as written",
+      "columns",
+      "as written",
+      "columns",
+      "columns",
+      "columns"
+     ],
+     "scores": [
+      0.8626,
+      0.875,
+      0.9838,
+      0.9833,
+      0.9638,
+      0.958,
+      0.9891,
+      0.9839,
+      0.9874,
+      0.9574,
+      0.9577
+     ],
+     "skeleton_repeats": [
+      false,
+      false,
+      false,
+      false,
+      true,
+      false,
+      false,
+      false,
+      false,
+      true
+     ],
+     "img_repeats": [
+      true,
+      true,
+      false,
+      false,
+      true,
+      false,
+      false,
+      false,
+      false,
+      false
+     ],
+     "parallel": [
+      true,
+      false,
+      true,
+      false,
+      true,
+      false,
+      true,
+      true,
+      true,
+      true
+     ],
+     "same_form_rate": 0.6,
+     "runs": [
+      2,
+      4,
+      1,
+      1,
+      3
+     ],
+     "repeat_nonparallel": [
+      1,
+      3
+     ],
+     "same_form_and_repeat": 0.2,
+     "skeleton_repeat_rate": 0.2
+    },
+    "dp_R": {
+     "picks": [
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0
+     ],
+     "forms": [
+      "football_field",
+      "football_field",
+      "table",
+      "table",
+      "table",
+      "table",
+      "mixed",
+      "table",
+      "mixed",
+      "mixed",
+      "mixed"
+     ],
+     "variants": [
+      "as written",
+      "as written",
+      "as written",
+      "as written",
+      "as written",
+      "as written",
+      "columns",
+      "as written",
+      "columns",
+      "columns",
+      "columns"
+     ],
+     "scores": [
+      0.8626,
+      0.875,
+      0.9838,
+      0.9833,
+      0.9638,
+      0.958,
+      0.9891,
+      0.9839,
+      0.9874,
+      0.9574,
+      0.9577
+     ],
+     "skeleton_repeats": [
+      false,
+      false,
+      false,
+      false,
+      true,
+      false,
+      false,
+      false,
+      false,
+      true
+     ],
+     "img_repeats": [
+      true,
+      true,
+      false,
+      false,
+      true,
+      false,
+      false,
+      false,
+      false,
+      false
+     ],
+     "parallel": [
+      true,
+      false,
+      true,
+      false,
+      true,
+      false,
+      true,
+      true,
+      true,
+      true
+     ],
+     "same_form_rate": 0.6,
+     "runs": [
+      2,
+      4,
+      1,
+      1,
+      3
+     ],
+     "repeat_nonparallel": [
+      1,
+      3
+     ],
+     "same_form_and_repeat": 0.2,
+     "skeleton_repeat_rate": 0.2
+    },
+    "dp_amended": {
+     "picks": [
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      1
+     ],
+     "forms": [
+      "football_field",
+      "football_field",
+      "table",
+      "table",
+      "table",
+      "table",
+      "mixed",
+      "table",
+      "mixed",
+      "mixed",
+      "mixed"
+     ],
+     "variants": [
+      "as written",
+      "as written",
+      "as written",
+      "as written",
+      "as written",
+      "as written",
+      "columns",
+      "as written",
+      "columns",
+      "columns",
+      "columns"
+     ],
+     "scores": [
+      0.8626,
+      0.875,
+      0.9838,
+      0.9833,
+      0.9638,
+      0.958,
+      0.9891,
+      0.9839,
+      0.9874,
+      0.9574,
+      0.9563
+     ],
+     "skeleton_repeats": [
+      false,
+      false,
+      false,
+      false,
+      true,
+      false,
+      false,
+      false,
+      false,
+      false
+     ],
+     "img_repeats": [
+      true,
+      true,
+      false,
+      false,
+      true,
+      false,
+      false,
+      false,
+      false,
+      false
+     ],
+     "parallel": [
+      true,
+      false,
+      true,
+      false,
+      true,
+      false,
+      true,
+      true,
+      true,
+      true
+     ],
+     "same_form_rate": 0.6,
+     "runs": [
+      2,
+      4,
+      1,
+      1,
+      3
+     ],
+     "repeat_nonparallel": [
+      1,
+      3
+     ],
+     "same_form_and_repeat": 0.2,
+     "skeleton_repeat_rate": 0.1
+    },
+    "dp_amended_0.425": {
+     "picks": [
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      1
+     ],
+     "forms": [
+      "football_field",
+      "football_field",
+      "table",
+      "table",
+      "table",
+      "table",
+      "mixed",
+      "table",
+      "mixed",
+      "mixed",
+      "mixed"
+     ],
+     "variants": [
+      "as written",
+      "as written",
+      "as written",
+      "as written",
+      "as written",
+      "as written",
+      "columns",
+      "as written",
+      "columns",
+      "columns",
+      "columns"
+     ],
+     "scores": [
+      0.8626,
+      0.875,
+      0.9838,
+      0.9833,
+      0.9638,
+      0.958,
+      0.9891,
+      0.9839,
+      0.9874,
+      0.9574,
+      0.9563
+     ],
+     "skeleton_repeats": [
+      false,
+      false,
+      false,
+      false,
+      true,
+      false,
+      false,
+      false,
+      false,
+      false
+     ],
+     "img_repeats": [
+      true,
+      true,
+      false,
+      false,
+      true,
+      false,
+      false,
+      false,
+      false,
+      false
+     ],
+     "parallel": [
+      true,
+      false,
+      true,
+      false,
+      true,
+      false,
+      true,
+      true,
+      true,
+      true
+     ],
+     "same_form_rate": 0.6,
+     "runs": [
+      2,
+      4,
+      1,
+      1,
+      3
+     ],
+     "repeat_nonparallel": [
+      1,
+      3
+     ],
+     "same_form_and_repeat": 0.2,
+     "skeleton_repeat_rate": 0.1
+    }
+   },
+   "new": {
+    "pages": 11,
+    "picks": [
+     1,
+     1,
+     4,
+     1,
+     1,
+     2,
+     4,
+     4,
+     4,
+     4,
+     4
+    ],
+    "pages >=2 variants": 7,
+    "pages with a choice of form": 7,
+    "contents": [
+     "GS-FF-v1",
+     "GS-FF-v2",
+     "KR-COMPS-v2",
+     "KR-COMPS-v1",
+     "SOHO1.4",
+     "SOHO2.4",
+     "CV-DCF-v2",
+     "MQ-DCF-v2",
+     "SOHO1.5",
+     "SOHO2.5",
+     "MO-DCF-v2"
+    ],
+    "picks dropped (render fails today)": 0,
+    "pages with no candidate": 0,
+    "greedy": {
+     "picks": [
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0
+     ],
+     "forms": [
+      "football_field",
+      "football_field",
+      "mixed",
+      "table",
+      "table",
+      "mixed",
+      "mixed",
+      "mixed",
+      "mixed",
+      "mixed",
+      "mixed"
+     ],
+     "variants": [
+      "as written",
+      "as written",
+      "peer columns+cards",
+      "as written",
+      "as written",
+      "date columns",
+      "columns+cards+cards",
+      "columns+cards+cards",
+      "columns",
+      "columns",
+      "columns+cards+cards"
+     ],
+     "scores": [
+      0.8626,
+      0.875,
+      0.9932,
+      0.9833,
+      0.9638,
+      0.9753,
+      0.9897,
+      0.9956,
+      0.9874,
+      0.9574,
+      0.9978
+     ],
+     "skeleton_repeats": [
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      true,
+      false,
+      false,
+      false
+     ],
+     "img_repeats": [
+      true,
+      true,
+      false,
+      false,
+      false,
+      true,
+      true,
+      true,
+      false,
+      false
+     ],
+     "parallel": [
+      true,
+      false,
+      true,
+      false,
+      true,
+      false,
+      true,
+      true,
+      true,
+      true
+     ],
+     "same_form_rate": 0.7,
+     "runs": [
+      2,
+      1,
+      2,
+      6
+     ],
+     "repeat_nonparallel": [
+      2,
+      3
+     ],
+     "same_form_and_repeat": 0.4,
+     "skeleton_repeat_rate": 0.1
+    },
+    "dp_R": {
+     "picks": [
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      1,
+      0,
+      0,
+      0,
+      0
+     ],
+     "forms": [
+      "football_field",
+      "football_field",
+      "mixed",
+      "table",
+      "table",
+      "mixed",
+      "table",
+      "mixed",
+      "mixed",
+      "mixed",
+      "mixed"
+     ],
+     "variants": [
+      "as written",
+      "as written",
+      "peer columns+cards",
+      "as written",
+      "as written",
+      "date columns",
+      "as written",
+      "columns+cards+cards",
+      "columns",
+      "columns",
+      "columns+cards+cards"
+     ],
+     "scores": [
+      0.8626,
+      0.875,
+      0.9932,
+      0.9833,
+      0.9638,
+      0.9753,
+      0.9832,
+      0.9956,
+      0.9874,
+      0.9574,
+      0.9978
+     ],
+     "skeleton_repeats": [
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false
+     ],
+     "img_repeats": [
+      true,
+      true,
+      false,
+      false,
+      false,
+      false,
+      false,
+      true,
+      false,
+      false
+     ],
+     "parallel": [
+      true,
+      false,
+      true,
+      false,
+      true,
+      false,
+      true,
+      true,
+      true,
+      true
+     ],
+     "same_form_rate": 0.5,
+     "runs": [
+      2,
+      1,
+      2,
+      1,
+      1,
+      4
+     ],
+     "repeat_nonparallel": [
+      1,
+      3
+     ],
+     "same_form_and_repeat": 0.2,
+     "skeleton_repeat_rate": 0.0
+    },
+    "dp_amended": {
+     "picks": [
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      1,
+      0,
+      0,
+      0,
+      0
+     ],
+     "forms": [
+      "football_field",
+      "football_field",
+      "mixed",
+      "table",
+      "table",
+      "mixed",
+      "table",
+      "mixed",
+      "mixed",
+      "mixed",
+      "mixed"
+     ],
+     "variants": [
+      "as written",
+      "as written",
+      "peer columns+cards",
+      "as written",
+      "as written",
+      "date columns",
+      "as written",
+      "columns+cards+cards",
+      "columns",
+      "columns",
+      "columns+cards+cards"
+     ],
+     "scores": [
+      0.8626,
+      0.875,
+      0.9932,
+      0.9833,
+      0.9638,
+      0.9753,
+      0.9832,
+      0.9956,
+      0.9874,
+      0.9574,
+      0.9978
+     ],
+     "skeleton_repeats": [
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false
+     ],
+     "img_repeats": [
+      true,
+      true,
+      false,
+      false,
+      false,
+      false,
+      false,
+      true,
+      false,
+      false
+     ],
+     "parallel": [
+      true,
+      false,
+      true,
+      false,
+      true,
+      false,
+      true,
+      true,
+      true,
+      true
+     ],
+     "same_form_rate": 0.5,
+     "runs": [
+      2,
+      1,
+      2,
+      1,
+      1,
+      4
+     ],
+     "repeat_nonparallel": [
+      1,
+      3
+     ],
+     "same_form_and_repeat": 0.2,
+     "skeleton_repeat_rate": 0.0
+    },
+    "dp_amended_0.425": {
+     "picks": [
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      1,
+      0,
+      0,
+      0,
+      0
+     ],
+     "forms": [
+      "football_field",
+      "football_field",
+      "mixed",
+      "table",
+      "table",
+      "mixed",
+      "table",
+      "mixed",
+      "mixed",
+      "mixed",
+      "mixed"
+     ],
+     "variants": [
+      "as written",
+      "as written",
+      "peer columns+cards",
+      "as written",
+      "as written",
+      "date columns",
+      "as written",
+      "columns+cards+cards",
+      "columns",
+      "columns",
+      "columns+cards+cards"
+     ],
+     "scores": [
+      0.8626,
+      0.875,
+      0.9932,
+      0.9833,
+      0.9638,
+      0.9753,
+      0.9832,
+      0.9956,
+      0.9874,
+      0.9574,
+      0.9978
+     ],
+     "skeleton_repeats": [
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false
+     ],
+     "img_repeats": [
+      true,
+      true,
+      false,
+      false,
+      false,
+      false,
+      false,
+      true,
+      false,
+      false
+     ],
+     "parallel": [
+      true,
+      false,
+      true,
+      false,
+      true,
+      false,
+      true,
+      true,
+      true,
+      true
+     ],
+     "same_form_rate": 0.5,
+     "runs": [
+      2,
+      1,
+      2,
+      1,
+      1,
+      4
+     ],
+     "repeat_nonparallel": [
+      1,
+      3
+     ],
+     "same_form_and_repeat": 0.2,
+     "skeleton_repeat_rate": 0.0
+    }
+   }
+  },
+  "citi@1600": {
+   "old": {
+    "pages": 10,
+    "picks": [
+     1,
+     1,
+     2,
+     1,
+     0,
+     4,
+     4,
+     3,
+     2,
+     2
+    ],
+    "pages >=2 variants": 6,
+    "pages with a choice of form": 4,
+    "contents": [
+     "GS-FF-v1",
+     "GS-FF-v2",
+     "KR-COMPS-v2",
+     "KR-COMPS-v1",
+     "SOHO2.4",
+     "CV-DCF-v2",
+     "MO-DCF-v2",
+     "MQ-DCF-v2",
+     "SOHO2.5",
+     "GS-DCF-v2"
+    ],
+    "picks dropped (render fails today)": 2,
+    "pages with no candidate": 1
+   },
+   "today": {
+    "pages": 10,
+    "picks": [
+     1,
+     1,
+     2,
+     1,
+     0,
+     4,
+     2,
+     3,
+     3,
+     2
+    ],
+    "pages >=2 variants": 6,
+    "pages with a choice of form": 4,
+    "contents": [
+     "GS-FF-v1",
+     "GS-FF-v2",
+     "KR-COMPS-v2",
+     "KR-COMPS-v1",
+     "SOHO2.4",
+     "CV-DCF-v2",
+     "MO-DCF-v2",
+     "MQ-DCF-v2",
+     "SOHO2.5",
+     "GS-DCF-v2"
+    ],
+    "picks dropped (render fails today)": 0,
+    "pages with no candidate": 1
+   },
+   "new": {
+    "pages": 10,
+    "picks": [
+     1,
+     1,
+     4,
+     1,
+     0,
+     4,
+     3,
+     4,
+     4,
+     4
+    ],
+    "pages >=2 variants": 6,
+    "pages with a choice of form": 5,
+    "contents": [
+     "GS-FF-v1",
+     "GS-FF-v2",
+     "KR-COMPS-v2",
+     "KR-COMPS-v1",
+     "SOHO2.4",
+     "CV-DCF-v2",
+     "MO-DCF-v2",
+     "MQ-DCF-v2",
+     "SOHO2.5",
+     "GS-DCF-v2"
+    ],
+    "picks dropped (render fails today)": 0,
+    "pages with no candidate": 1
+   }
+  }
+ },
+ "pooled": {
+  "old": {
+   "greedy": {
+    "pages": 22,
+    "transitions": 20,
+    "same_form_rate": 0.6,
+    "d_held_0.338": 0.262,
+    "d_all_0.425": 0.175,
+    "skeleton_repeat_rate": 0.2,
+    "img_repeat_nonparallel": [
+     5,
+     7
+    ],
+    "same_form_and_img_repeat": 0.4,
+    "mean_score": 0.9591
+   },
+   "dp_R": {
+    "pages": 22,
+    "transitions": 20,
+    "same_form_rate": 0.55,
+    "d_held_0.338": 0.212,
+    "d_all_0.425": 0.125,
+    "skeleton_repeat_rate": 0.15,
+    "img_repeat_nonparallel": [
+     5,
+     7
+    ],
+    "same_form_and_img_repeat": 0.35,
+    "mean_score": 0.9584
+   },
+   "dp_amended": {
+    "pages": 22,
+    "transitions": 20,
+    "same_form_rate": 0.55,
+    "d_held_0.338": 0.212,
+    "d_all_0.425": 0.125,
+    "skeleton_repeat_rate": 0.05,
+    "img_repeat_nonparallel": [
+     5,
+     7
+    ],
+    "same_form_and_img_repeat": 0.35,
+    "mean_score": 0.9578
+   },
+   "dp_amended_0.425": {
+    "pages": 22,
+    "transitions": 20,
+    "same_form_rate": 0.5,
+    "d_held_0.338": 0.162,
+    "d_all_0.425": 0.075,
+    "skeleton_repeat_rate": 0.05,
+    "img_repeat_nonparallel": [
+     5,
+     7
+    ],
+    "same_form_and_img_repeat": 0.3,
+    "mean_score": 0.9581
+   },
+   "decks": [
+    "morgan-stanley@1056",
+    "default@1056"
+   ],
+   "pages >=2 variants": 24,
+   "pages with a choice of form": 18,
+   "pages": 44
+  },
+  "today": {
+   "greedy": {
+    "pages": 22,
+    "transitions": 20,
+    "same_form_rate": 0.6,
+    "d_held_0.338": 0.262,
+    "d_all_0.425": 0.175,
+    "skeleton_repeat_rate": 0.2,
+    "img_repeat_nonparallel": [
+     5,
+     7
+    ],
+    "same_form_and_img_repeat": 0.4,
+    "mean_score": 0.9591
+   },
+   "dp_R": {
+    "pages": 22,
+    "transitions": 20,
+    "same_form_rate": 0.55,
+    "d_held_0.338": 0.212,
+    "d_all_0.425": 0.125,
+    "skeleton_repeat_rate": 0.15,
+    "img_repeat_nonparallel": [
+     5,
+     7
+    ],
+    "same_form_and_img_repeat": 0.35,
+    "mean_score": 0.9584
+   },
+   "dp_amended": {
+    "pages": 22,
+    "transitions": 20,
+    "same_form_rate": 0.55,
+    "d_held_0.338": 0.212,
+    "d_all_0.425": 0.125,
+    "skeleton_repeat_rate": 0.05,
+    "img_repeat_nonparallel": [
+     5,
+     7
+    ],
+    "same_form_and_img_repeat": 0.35,
+    "mean_score": 0.9578
+   },
+   "dp_amended_0.425": {
+    "pages": 22,
+    "transitions": 20,
+    "same_form_rate": 0.5,
+    "d_held_0.338": 0.162,
+    "d_all_0.425": 0.075,
+    "skeleton_repeat_rate": 0.05,
+    "img_repeat_nonparallel": [
+     5,
+     7
+    ],
+    "same_form_and_img_repeat": 0.3,
+    "mean_score": 0.9581
+   },
+   "decks": [
+    "morgan-stanley@1056",
+    "default@1056"
+   ],
+   "pages >=2 variants": 24,
+   "pages with a choice of form": 18,
+   "pages": 44
+  },
+  "new": {
+   "greedy": {
+    "pages": 22,
+    "transitions": 20,
+    "same_form_rate": 0.65,
+    "d_held_0.338": 0.312,
+    "d_all_0.425": 0.225,
+    "skeleton_repeat_rate": 0.05,
+    "img_repeat_nonparallel": [
+     4,
+     7
+    ],
+    "same_form_and_img_repeat": 0.45,
+    "mean_score": 0.9703
+   },
+   "dp_R": {
+    "pages": 22,
+    "transitions": 20,
+    "same_form_rate": 0.5,
+    "d_held_0.338": 0.162,
+    "d_all_0.425": 0.075,
+    "skeleton_repeat_rate": 0.0,
+    "img_repeat_nonparallel": [
+     3,
+     7
+    ],
+    "same_form_and_img_repeat": 0.3,
+    "mean_score": 0.9685
+   },
+   "dp_amended": {
+    "pages": 22,
+    "transitions": 20,
+    "same_form_rate": 0.5,
+    "d_held_0.338": 0.162,
+    "d_all_0.425": 0.075,
+    "skeleton_repeat_rate": 0.0,
+    "img_repeat_nonparallel": [
+     3,
+     7
+    ],
+    "same_form_and_img_repeat": 0.3,
+    "mean_score": 0.9694
+   },
+   "dp_amended_0.425": {
+    "pages": 22,
+    "transitions": 20,
+    "same_form_rate": 0.45,
+    "d_held_0.338": 0.112,
+    "d_all_0.425": 0.025,
+    "skeleton_repeat_rate": 0.0,
+    "img_repeat_nonparallel": [
+     3,
+     7
+    ],
+    "same_form_and_img_repeat": 0.25,
+    "mean_score": 0.9696
+   },
+   "decks": [
+    "morgan-stanley@1056",
+    "default@1056"
+   ],
+   "pages >=2 variants": 30,
+   "pages with a choice of form": 28,
+   "pages": 44
+  }
+ },
+ "decision": {
+  "closer_to_held": true,
+  "skeleton_not_higher": true,
+  "score_loss": -0.0116,
+  "better": true
+ }
+}

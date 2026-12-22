@@ -17,7 +17,7 @@ import re
 
 from . import render_pptx as rp
 
-KINDS = ("bridge", "line", "columns", "ring", "timeline")
+KINDS = ("bridge", "line", "columns", "ring", "timeline", "cards")
 IN = rp.EMU_IN
 
 
@@ -57,11 +57,11 @@ def _clash(boxes):
                 raise ValueError(f"labels collide: {a[0]!r} and {b[0]!r}")
 
 
-def _label(s, boxes, name, cx, y, txt, pt, color=None, bold=True):
-    """A one-line label centred on cx, recorded for the collision check."""
+def _label(s, boxes, name, cx, y, txt, pt, color=None, bold=True, fill=None):
+    """A one-line label centred on cx, recorded for the collision check; `fill` knocks out a line behind it."""
     w = rp.text_w(txt, pt, bold) + 0.02 * IN
     h = pt * rp.LINE * rp.PT
-    rp.text(s, name, cx - w / 2, y, w, h, [txt], pt, color, bold=bold, algn="ctr")
+    rp.text(s, name, cx - w / 2, y, w, h, [txt], pt, color, bold=bold, algn="ctr", fill=fill)
     boxes.append((name, cx - w / 2, y, w, h))
     return w
 
@@ -129,7 +129,8 @@ def _legend(s, items, x, y, w, pt, draw=True):
 
 def draw(s, p, x, y, w, h):
     """Draws chart panel `p` into the box as one group, at the largest body size that fits without collisions."""
-    fn = {"bridge": _bridge, "line": _line, "columns": _columns, "ring": _ring, "timeline": _timeline}[p["kind"]]
+    fn = {"bridge": _bridge, "line": _line, "columns": _columns, "ring": _ring, "timeline": _timeline,
+          "cards": _cards}[p["kind"]]
     err = None
     for pt in [rp.BODY_PT - k * 0.5 for k in range(max(int((rp.BODY_PT - rp.BODY_FLOOR) * 2), 0) + 1)]:
         t = s.trial()
@@ -224,7 +225,10 @@ def _bridge(s, p, x, y, w, h, pt):
 def _columns(s, p, x, y, w, h, pt):
     """Stacked or clustered columns with data labels (Morgan Stanley management plan p8): one colour per series, a
     legend for two or more series, values above clustered bars or inside stacked segments, optional `totals` (strings,
-    so each is a checked number) above each stack. A series with `"labels": false` is drawn without values."""
+    so each is a checked number) above each stack. A series with `"labels": false` is drawn without values.
+    Opt-in (wave 4 V): `"verbatim": true` prints each value exactly as written in the spec ("$2,991", "9.6x");
+    `lines` [{"label", "value"}] are dashed reference lines (a peer median) labelled right of the plot, drawn behind
+    the bars, with value labels knocked out over them."""
     t, cats, series = rp.THEME, p["categories"], p["series"]
     stacked = bool(p.get("stacked"))
     f = _fmt(p.get("format"), "0")
@@ -234,6 +238,12 @@ def _columns(s, p, x, y, w, h, pt):
     pal = _palette()
     colour = [pal[i % len(pal)] for i in range(len(series))]
     lh, nc, ns = pt * rp.LINE * rp.PT, len(cats), len(series)
+    refs = [(r["label"], value(r["value"]), r["value"].strip()) for r in p.get("lines") or []]
+    if refs:  # line labels sit in a column right of the plot
+        rw = max(rp.text_w(f"{a}: {c}", pt, True) for a, _, c in refs) + 0.12 * IN
+        if rw > 0.4 * w:
+            raise ValueError("reference line labels are too wide")
+        w -= rw
     slot = w / nc
     gw = (0.6 if stacked else 0.8) * slot
     bw = gw if stacked else gw / ns
@@ -243,6 +253,7 @@ def _columns(s, p, x, y, w, h, pt):
     items = [(sr["name"], c, "box") for sr, c in zip(series, colour)]
     leg_h = _legend(s, items, x, y, w, pt, draw=False) if ns > 1 else 0
     tops = [sum(vs[i] for vs in vals) if stacked else max([vs[i] or 0 for vs in vals]) for i in range(nc)]
+    tops = tops + [v for _, v, _ in refs]
     if max(tops) <= 0:
         raise ValueError("columns need a positive value")
     base = y + h - max(len(c) for c in cl) * lh - 0.1 * IN
@@ -254,6 +265,15 @@ def _columns(s, p, x, y, w, h, pt):
     if ns > 1:
         _legend(s, items, x, y, w, pt)
     rp.line(s, "Columns axis", x, base, x + w, base, t["grey"], 0.75)
+    for lab, v, raw in refs:
+        ly = base - v * k
+        rp.line(s, f"Columns line: {lab}", x, ly, x + w, ly, t["grey_dark"], 1, "dash")
+        txt = f"{lab}: {raw}"
+        lw_ = rp.text_w(txt, pt, True) + 0.02 * IN
+        rp.text(s, f"Columns line label: {lab}", x + w + 0.08 * IN, ly - lh / 2, lw_, lh, [txt], pt, t["grey_dark"],
+                bold=True)
+        boxes.append((f"line label {lab}", x + w + 0.08 * IN, ly - lh / 2, lw_, lh))
+    knock = t["white"] if refs else None
     totals = p.get("totals") or []
     for i in range(nc):
         gx = x + i * slot + (slot - gw) / 2
@@ -267,7 +287,7 @@ def _columns(s, p, x, y, w, h, pt):
             bh = v * k
             rp.shape(s, f"Column: {sr['name']} {cats[i]}", bx, y1, bw - (0 if stacked else 0.01 * IN), bh, fill=colour[j])
             if sr.get("labels", True):
-                lab = f(v)
+                lab = sr["values"][i].strip() if p.get("verbatim") else f(v)
                 if stacked:
                     if bh < lh or rp.text_w(lab, pt, True) > bw:
                         raise ValueError(f"segment {sr['name']} {cats[i]} is too small for its label")
@@ -284,14 +304,57 @@ def _columns(s, p, x, y, w, h, pt):
                     if right - left < 2 * half:
                         raise ValueError(f"label {lab} is too wide for {cats[i]}")
                     centre = min(max(bx + bw / 2, left + half), right - half)
-                    _label(s, boxes, f"Column value: {sr['name']} {cats[i]}", centre, y1 - lh - 0.03 * IN, lab, pt)
+                    _label(s, boxes, f"Column value: {sr['name']} {cats[i]}", centre, y1 - lh - 0.03 * IN, lab, pt,
+                           fill=knock)
             if stacked:
                 cum += v
         if stacked and i < len(totals) and value(totals[i]) is not None:
-            _label(s, boxes, f"Column total: {cats[i]}", gx + gw / 2, base - cum * k - lh - 0.03 * IN, f(value(totals[i])), pt)
+            _label(s, boxes, f"Column total: {cats[i]}", gx + gw / 2, base - cum * k - lh - 0.03 * IN,
+                   totals[i].strip() if p.get("verbatim") else f(value(totals[i])), pt)
         rp.text(s, f"Column category: {cats[i]}", x + i * slot + 0.03 * IN, base + 0.06 * IN, slot - 0.06 * IN,
                 len(cl[i]) * lh, cl[i], pt, t["text"], bold=True, algn="ctr")
     _clash(boxes)
+
+
+# --- cards (opt-in, wave 4 V) --------------------------------------------------------------------------------
+
+def _cards(s, p, x, y, w, h, pt):
+    """Key terms as a grid of cards (rows [{"cells": [label, value]}], `per_row` 2 or 3, else the most that fit): a
+    tinted card per term, its label in the house's primary colour over the value, wrapped; a "highlight" row is a
+    primary card with white text. Rows of cards share spare height up to half their own; a short last row widens its
+    cards to the edge."""
+    t, rows = rp.THEME, p["rows"]
+    gap, pad, lh = 0.12 * IN, 0.08 * IN, pt * rp.LINE * rp.PT
+    for per in [p["per_row"]] if p.get("per_row") else (3, 2):
+        grid = [rows[i:i + per] for i in range(0, len(rows), per)]
+        cell = []
+        for g in grid:
+            cw = (w - gap * (len(g) - 1)) / len(g)
+            cell.append([(rp._wrap(r["cells"][0], pt, cw - 2 * pad, True), rp._wrap(r["cells"][1], pt, cw - 2 * pad), cw)
+                         for r in g])
+        if not all(a and b for c in cell for a, b, _ in c):
+            continue
+        need = [max(len(a) + len(b) for a, b, _ in c) * lh + 2 * pad + 0.04 * IN for c in cell]
+        if sum(need) + gap * (len(grid) - 1) <= h:
+            break
+    else:
+        raise ValueError("cards do not fit")
+    # rows share spare height, but a card grows by at most half its text: a tall tinted box with little in it is the
+    # sparse page the strict rules must still see as empty (wave 4 V amendment V1)
+    extra = min((h - sum(need) - gap * (len(grid) - 1)) / len(grid), 0.5 * min(need))
+    cy = y
+    for g, c, n in zip(grid, cell, need):
+        rh, cx = n + extra, x
+        for r, (a, b, cw) in zip(g, c):
+            key = r.get("style") == "highlight"
+            fill, ink = (t["primary"], t["white"]) if key else (t["tint"], t["text"])
+            rp.shape(s, f"Card: {r['cells'][0]}", cx, cy, cw, rh, fill=fill)
+            rp.text(s, f"Card label: {r['cells'][0]}", cx + pad, cy + pad, cw - 2 * pad, len(a) * lh, a, pt,
+                    t["white"] if key else t["primary"], bold=True)
+            rp.text(s, f"Card value: {r['cells'][0]}", cx + pad, cy + pad + len(a) * lh + 0.04 * IN, cw - 2 * pad,
+                    len(b) * lh, b, pt, ink)
+            cx += cw + gap
+        cy += rh + gap
 
 
 # --- line -----------------------------------------------------------------------------------------------------
@@ -677,6 +740,9 @@ def check(p) -> list[str]:
                 probs.append(f"columns {name!r}: series {sr['name']!r} needs one number (as a string) per category")
             elif any((value(v) or 0) < 0 for v in vs):
                 probs.append(f"columns {name!r}: series {sr['name']!r} has a negative value")
+        for r in p.get("lines") or []:
+            if not r.get("label") or not bare(r.get("value")) or (value(r["value"]) or 0) < 0:
+                probs.append(f"columns {name!r}: reference lines need a label and a non-negative number as a string")
         if p.get("totals") is not None:
             if not p.get("stacked") or len(p["totals"]) != len(cats) or not all(bare(v) for v in p["totals"]):
                 probs.append(f"columns {name!r}: totals need a stacked chart and one number per category")
@@ -716,6 +782,13 @@ def check(p) -> list[str]:
             got, dec = sum(value(c["value"]) for c in sl), max(_decimals(c["value"]) for c in sl)
             if abs(got - 100) > 0.5 * 10 ** -dec * len(sl) + 1e-9:
                 probs.append(f"ring {name!r}: shares add up to {got:g}%, not 100%")
+    elif kind == "cards":
+        rows = p.get("rows") or []
+        if not 2 <= len(rows) <= 12 or any(len(r.get("cells") or []) != 2 or not all(str(c).strip() for c in r["cells"])
+                                           for r in rows):
+            probs.append(f"cards {name!r}: needs 2 to 12 rows, each a label and a value")
+        if p.get("per_row") not in (None, 2, 3):
+            probs.append(f"cards {name!r}: per_row is 2 or 3")
     elif kind == "timeline":
         ev = p.get("events") or []
         if not 2 <= len(ev) <= 10 or any(not e.get("date") or not e.get("title") for e in ev):
