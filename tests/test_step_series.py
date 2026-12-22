@@ -75,3 +75,13 @@ def test_fraction_table_samples_dates_and_computes_net_basis_points(tmp_path):
                      ["A", "75%", "56%", "71%", "-400"], ["B", "68%", "70%", "70.125%", "+212.5"]]
     assert len(root.find(".//{*}path").findall(".//{*}pt")) == 7
     assert not chart(tmp_path, rows, "number").findall(".//{*}tbl")
+
+
+@pytest.mark.parametrize("unit", ["fraction", "usd_m", "number"])
+def test_shared_intervals_are_marked_without_moving_values(tmp_path, unit):
+    data = [ROWS[0], ROWS[1], ["2025-01-02", "0.73", "0.73"], ROWS[-1]]
+    root = chart(tmp_path, data, unit)
+    marks = [s for s in root.findall(".//{*}cNvPr") if s.get("name") == "Shared interval"]
+    assert len(marks) == 1
+    assert "overlap" in "".join(root.itertext())
+    assert "overlap" not in "".join(chart(tmp_path, ROWS, unit).itertext())

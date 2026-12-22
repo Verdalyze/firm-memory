@@ -150,6 +150,25 @@ def _draw(rows, names, dates, values, units, title):
         for x, v in zip(xs[1:], series[1:]):
             pts.extend([(x, pts[-1][1]), (x, y(v))])
         _path(s, "Series: " + name, pts, color, 1.65 if fraction else 2)
+    # A later path otherwise paints over earlier estimates at the same level.
+    overlaps = set()
+    for i, levels in enumerate(zip(*values)):
+        if i == len(xs) - 1:
+            break
+        for level in set(levels):
+            tied = tuple(name for name, v in zip(names, levels) if v == level)
+            if len(tied) > 1:
+                overlaps.add(tied)
+                rp.line(s, "Shared interval", xs[i], y(level), xs[i + 1], y(level), "313A45", 2.25)
+    if overlaps:
+        subject = "series"
+        if len(overlaps) == 1:
+            tied = next(iter(overlaps))
+            subject = "all three series" if len(tied) == 3 else " and ".join(tied)
+        note = f"Dark segments show where {subject} overlap."
+        if rp.text_w(note, 10, False) > width:
+            note = "Dark segments show where series overlap."
+        rp.text(s, "Overlap note", margin, 7.04 * IN, width, 0.25 * IN, [note], 10, "313A45")
     for side, (x, j, direction) in enumerate(((left, 0, -1), (right, -1, 1))):
         # Ordered leaders keep endpoint identities visible even on tied observations.
         previous = top - 0.45 * IN
