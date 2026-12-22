@@ -127,3 +127,11 @@ def test_a_pinned_model_must_be_the_model_that_answered(monkeypatch, tmp_path):
     assert llm.ask("hi", tmp_path, "claude-sonnet-5-5") == "ok"
     _fake_cli(monkeypatch, ["claude-sonnet-5-6"])  # an alias pins nothing
     assert llm.ask("hi", tmp_path, "sonnet") == "ok"
+
+
+def test_extract_html_takes_the_last_complete_document_when_the_reply_repeats_it():
+    from firm_memory.llm import extract_html
+    reply = ("<!DOCTYPE html><html><body>draft</body></html>\n"
+             "The file write didn't come back with a result. I'll write it again.\n"
+             "<!DOCTYPE html><html><body>final</body></html>")
+    assert extract_html(reply) == "<!DOCTYPE html><html><body>final</body></html>"

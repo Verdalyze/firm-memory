@@ -54,9 +54,13 @@ def extract_json(text: str) -> dict:
 
 
 def extract_html(text: str) -> str:
-    """From the first <!DOCTYPE or <html to the last </html>, case-insensitive; ValueError if absent."""
-    start = re.search(r"<!doctype|<html", text, re.I)
-    end = text.lower().rfind("</html>")
-    if not start or end < start.start():
+    """The last complete document (<!DOCTYPE or <html … </html>), case-insensitive; ValueError if absent.
+    A reply that writes the page twice, with chat between the copies, yields only the final copy."""
+    low = text.lower()
+    end = low.rfind("</html>")
+    prev = low.rfind("</html>", 0, max(end, 0))
+    after = prev + len("</html>") if prev >= 0 else 0
+    start = re.search(r"<!doctype|<html", text[after:max(end, 0)], re.I)
+    if end < 0 or not start:
         raise ValueError("no HTML document in reply")
-    return text[start.start():end + len("</html>")]
+    return text[after + start.start():end + len("</html>")]
