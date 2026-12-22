@@ -16,6 +16,7 @@ every measure is on the same scale. The measures see layout and density only: no
 import struct
 import subprocess
 import tempfile
+from collections import Counter
 from pathlib import Path
 
 
@@ -42,7 +43,11 @@ def _load(path: Path, width: int = 800):
 
 
 def measure(path) -> dict:
-    w, h, rows, n = _load(path)
+    return measure_loaded(_load(path))
+
+
+def measure_loaded(img) -> dict:
+    w, h, rows, n = img
     row_ink, col_ink, thirds, dark = [0] * h, [0] * w, [[0] * h for _ in range(3)], 0
     for y, row in enumerate(rows):
         for x in range(w):
@@ -68,11 +73,14 @@ def measure(path) -> dict:
 
 
 def heading(path) -> dict:
+    return _heading(*_load(path))
+
+
+def _heading(w, h, rows, n) -> dict:
     """The page title: the topmost inked row run in the top 30% of the page, between 16% and 75% of the width (clear
     of corner logos, badges and right-hand marks), that is taller than 1.8% of the page and inks at least a tenth of
     that width on some row (rules and stray wordmark edges fail one test or the other). Returns its top and height
     as fractions of page height and its core colour: the per-channel median of the darkest 30% of its ink pixels."""
-    w, h, rows, n = _load(path)
     x0, x1 = int(0.16 * w), int(0.75 * w)
     ink = lambda p: min(p) < 160 or max(p) - min(p) > 60
     px = lambda x, y: (rows[y][x * n + 2], rows[y][x * n + 1], rows[y][x * n])
@@ -105,3 +113,147 @@ def heading_match(real, ours) -> dict:
         return {"height_ratio": None, "top_diff": None, "color_dist": None}
     return {"height_ratio": b["height"] / a["height"], "top_diff": b["top"] - a["top"],
             "color_dist": sum((p - q) ** 2 for p, q in zip(a["color"], b["color"])) ** 0.5 / 441.67}
+
+
+# --- Design-fidelity feature vector and the style / layout distances (docs/research/2026-12-23-swarm-e-fidelity.md)
+
+STYLE_KEYS = ("title_top", "title_h", "top_rule", "foot_rule", "rules_head", "rules_foot", "margin_l", "margin_r",
+              "line_h", "chroma", "left_align")
+# Typical spread of each feature across real bank pages; the script replaces these with the corpus's own robust spread.
+SCALE = {"title_top": 0.03, "title_h": 0.01, "top_rule": 0.03, "foot_rule": 0.03, "rules_head": 1, "rules_foot": 1,
+         "margin_l": 0.015, "margin_r": 0.015, "line_h": 0.004, "chroma": 0.03, "left_align": 0.1}
+
+
+def _runs(flags):
+    """(start, end) of each run of truthy values."""
+    out, start = [], None
+    for i, f in enumerate([*flags, False]):
+        if f and start is None:
+            start = i
+        elif not f and start is not None:
+            out.append((start, i))
+            start = None
+    return out
+
+
+def _profile(counts, bins=16):
+    total = sum(counts) or 1
+    k = len(counts)
+    return [sum(counts[i * k // bins:(i + 1) * k // bins]) / total for i in range(bins)]
+
+
+def features(path) -> dict:
+    """One page image as a feature vector (fractions of page width / height unless stated). Style features: title
+    top, height and core colour; header and footer rules; side margins; median text-line height; chromatic share
+    and a 24-bin hue x lightness histogram of chromatic ink; share of line starts on the 3 most used left edges.
+    Layout features: 16-bin row and column ink profiles, dark, gap, bands, lower, body-rule count, and right-edge
+    alignment (a proxy for right-aligned number columns; it cannot read digits)."""
+    import colorsys
+    img = _load(path)
+    w, h, rows, n = img
+    ink = [[False] * w for _ in range(h)]
+    row_ink, col_ink, hist, chroma = [0] * h, [0] * w, [0] * 24, 0
+    for y, row in enumerate(rows):
+        r_ink = ink[y]
+        for x in range(w):
+            b, g, r = row[x * n], row[x * n + 1], row[x * n + 2]
+            lo, hi = min(r, g, b), max(r, g, b)
+            if lo < 215 or hi - lo > 60:
+                r_ink[x] = True
+                row_ink[y] += 1
+                col_ink[x] += 1
+                if hi - lo >= 40:
+                    chroma += 1
+                    hue, light, _ = colorsys.rgb_to_hls(r / 255, g / 255, b / 255)
+                    hist[int(hue * 12) % 12 * 2 + (light > 0.5)] += 1
+    m = measure_loaded(img)
+    # Horizontal rules: rows whose longest continuous ink run spans 40%+ of the width, merged; thicker than 0.6% of
+    # the height they are bars or fills, not rules.
+    longest = []
+    for r_ink in ink:
+        best = cur = 0
+        for v in r_ink:
+            cur = cur + 1 if v else 0
+            best = max(best, cur)
+        longest.append(best)
+    rules = [a / h for a, b in _runs([v >= 0.4 * w for v in longest]) if b - a <= max(1, 0.006 * h)]
+    head = [y for y in rules if y < 0.3]
+    foot = [y for y in rules if y > 0.75]
+    cols = [x for x in range(w) if col_ink[x] >= 0.01 * h]
+    # Text lines: runs of inked rows in each vertical third, between rule height and 5% of the page.
+    heights = []
+    for t in range(3):
+        prof = [any(r_ink[t * w // 3:(t + 1) * w // 3]) for r_ink in ink]
+        heights += [b - a for a, b in _runs(prof) if 0.012 * h < b - a <= 0.05 * h]
+    heights.sort()
+    # Line starts and ends: segments of a row, with gaps under 1% of the width (word spaces) bridged.
+    starts, ends, gap_px = [], [], max(2, w // 100)
+    for r_ink in ink:
+        merged = []
+        for a, b in _runs(r_ink):
+            if merged and a - merged[-1][1] < gap_px:
+                merged[-1] = (merged[-1][0], b)
+            else:
+                merged.append((a, b))
+        starts += [a for a, b in merged if b - a < 0.4 * w]
+        ends += [b for a, b in merged if b - a < 0.4 * w]
+    top3 = lambda xs: sum(c for _, c in Counter(x * 200 // w for x in xs).most_common(3)) / len(xs) if xs else 0.0
+    hd = _heading(*img)
+    return {"title_top": hd["top"], "title_h": hd["height"] if hd["top"] is not None else None,
+            "title_rgb": hd["color"], "top_rule": head[0] if head else None, "foot_rule": foot[-1] if foot else None,
+            "rules_head": len(head), "rules_foot": len(foot), "rules_body": len(rules) - len(head) - len(foot),
+            "margin_l": cols[0] / w if cols else None, "margin_r": 1 - (cols[-1] + 1) / w if cols else None,
+            "line_h": heights[len(heights) // 2] / h if heights else None, "chroma": chroma / (w * h),
+            "palette": [v / chroma for v in hist] if chroma else [0.0] * 24,
+            "left_align": top3(starts), "right_align": top3(ends),
+            "rows": _profile(row_ink), "cols": _profile(col_ink),
+            **{k: m[k] for k in ("dark", "gap", "bands", "lower")}}
+
+
+def _term(a, b, s):
+    if a is None or b is None:
+        return 0.0 if a is b else 1.0
+    return min(abs(a - b) / s, 3) / 3
+
+
+def style_distance(a: dict, b: dict, scale: dict = SCALE) -> float:
+    """0 = same house marks. Mean of bounded per-feature terms (|diff| / spread, capped at 3 spreads), the title
+    colour (RGB distance / 441.67; 0.25 = 1) and the palette (half the L1 between hue histograms; a page with no
+    chromatic ink against one with some = 1). Body layout (where the tables and charts sit) is left out."""
+    terms = [_term(a[k], b[k], scale[k]) for k in STYLE_KEYS]
+    ca, cb = a["title_rgb"], b["title_rgb"]
+    if ca is None or cb is None:
+        terms.append(0.0 if ca is cb else 1.0)
+    else:
+        terms.append(min(sum((p - q) ** 2 for p, q in zip(ca, cb)) ** 0.5 / 441.67 / 0.25, 1))
+    pa, pb = sum(a["palette"]), sum(b["palette"])
+    terms.append(0.0 if not (pa or pb) else 1.0 if not (pa and pb) else
+                 sum(abs(p - q) for p, q in zip(a["palette"], b["palette"])) / 2)
+    return sum(terms) / len(terms)
+
+
+def layout_distance(a: dict, b: dict) -> float:
+    """0 = same arrangement. Mean of the row and column ink-profile distances (half L1) and the dark and gap
+    differences (0.05 and 0.10 = 1)."""
+    l1 = lambda p, q: sum(abs(x - y) for x, y in zip(p, q)) / 2
+    return (l1(a["rows"], b["rows"]) + l1(a["cols"], b["cols"]) + min(abs(a["dark"] - b["dark"]) / 0.05, 1)
+            + min(abs(a["gap"] - b["gap"]) / 0.1, 1)) / 4
+
+
+def auc(positives, negatives) -> float:
+    """P(a positive scores lower than a negative), ties half: lower distance should mean same house."""
+    if not positives or not negatives:
+        return float("nan")
+    wins = sum((p < q) + 0.5 * (p == q) for p in positives for q in negatives)
+    return wins / (len(positives) * len(negatives))
+
+
+def progress(d: float, ceiling: float, floor: float) -> float:
+    """How far a distance sits from the floor (another bank's real page) to the ceiling (the bank's own), in %."""
+    return 100 * (floor - d) / (floor - ceiling)
+
+
+def set_distance(f: dict, refs: list, scale: dict = SCALE) -> float:
+    """Style distance from one page to a bank's reference set: the median over its pages."""
+    ds = sorted(style_distance(f, r, scale) for r in refs)
+    return ds[len(ds) // 2]

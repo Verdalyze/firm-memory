@@ -77,3 +77,56 @@ def test_heading_finds_the_first_tall_line_near_the_top_and_its_core_colour(tmp_
     m = heading_match(page, other)
     assert abs(m["height_ratio"] - 0.5) < 1e-9 and abs(m["top_diff"] - 0.02) < 1e-9
     assert abs(m["color_dist"] - ((10 ** 2 + 40 ** 2 + 170 ** 2) ** 0.5 / 441.67)) < 1e-3
+
+
+def _page(path, w, h, blocks):
+    """White BMP; blocks: [(x0, y0, x1, y1, (r, g, b))] in pixels."""
+    stride = (w * 3 + 3) & ~3
+    rows = [bytearray(b"\xff" * stride) for _ in range(h)]
+    for x0, y0, x1, y1, (r, g, b) in blocks:
+        for y in range(y0, y1):
+            rows[y][x0 * 3:x1 * 3] = bytes([b, g, r]) * (x1 - x0)
+    data = b"".join(bytes(r) for r in reversed(rows))
+    head = struct.pack("<2sIHHI", b"BM", 54 + len(data), 0, 0, 54)
+    info = struct.pack("<IiiHHIIiiII", 40, w, h, 1, 24, 0, len(data), 2835, 2835, 0, 0)
+    path.write_bytes(head + info + data)
+    return path
+
+
+def _house(path, rule_y=30, colour=(200, 30, 30), shift=0):
+    w, h = 200, 150
+    text = [(20 + shift, y, 120 + shift, y + 3, (0, 0, 0)) for y in range(60, 120, 8)]
+    return _page(path, w, h, [(20, 10, 140, 20, (10, 40, 170)),          # title
+                              (10, rule_y, 190, rule_y + 1, (0, 0, 0)),   # header rule
+                              (10, 140, 190, 141, (0, 0, 0)),             # footer rule
+                              (140, 60, 180, 110, colour), *text])        # brand-coloured bar, body lines
+
+
+def test_features_read_rules_margins_lines_palette_and_edges(tmp_path):
+    from firm_memory.fidelity import features
+    f = features(_house(tmp_path / "a.bmp"))
+    assert abs(f["top_rule"] - 30 / 150) < 1e-9 and abs(f["foot_rule"] - 140 / 150) < 1e-9
+    assert f["rules_head"] == 1 and f["rules_foot"] == 1
+    assert abs(f["margin_l"] - 0.05) < 1e-9 and abs(f["margin_r"] - 0.05) < 1e-9
+    assert abs(f["line_h"] - 3 / 150) < 1e-9
+    assert abs(f["title_h"] - 10 / 150) < 1e-9 and f["title_rgb"] == (10, 40, 170)
+    assert abs(sum(f["palette"]) - 1) < 1e-9 and max(f["palette"]) > 0.5     # red bar dominates the chromatic ink
+    assert f["left_align"] > 0.5                                             # body lines share one left edge
+    assert len(f["rows"]) == 16 and abs(sum(f["rows"]) - 1) < 1e-9
+
+
+def test_style_distance_sees_house_marks_and_ignores_body_layout(tmp_path):
+    from firm_memory.fidelity import features, style_distance, layout_distance
+    a = features(_house(tmp_path / "a.bmp"))
+    moved = features(_house(tmp_path / "b.bmp", shift=30))                   # same house, body moved right
+    other = features(_house(tmp_path / "c.bmp", rule_y=40, colour=(30, 160, 60)))
+    assert style_distance(a, a) == 0 and layout_distance(a, a) == 0
+    assert style_distance(a, moved) < style_distance(a, other)
+    assert layout_distance(a, moved) > 0
+
+
+def test_auc_and_floor_to_ceiling_share():
+    from firm_memory.fidelity import auc, progress
+    assert auc([1, 2], [3, 4]) == 1.0 and auc([3, 4], [1, 2]) == 0.0 and auc([1], [1]) == 0.5
+    assert round(progress(0.2, ceiling=0.2, floor=0.6), 9) == 100 and progress(0.6, ceiling=0.2, floor=0.6) == 0
+    assert round(progress(0.4, ceiling=0.2, floor=0.6), 9) == 50
