@@ -250,8 +250,17 @@ def _body_from_runs(heights, gaps=()) -> dict:
     return {"cap": h, "kind": "table"}
 
 
-def measure_page(path) -> dict:
-    """Raw per-page measures, fractions of page height / width. Missing fields are None."""
+def _base_cap(mask, run, x0, x1):
+    """A text-line run's cap: down to the last row with at least a quarter of the peak ink (as `_line`), so the
+    sparse descender rows of p, g and y are not counted."""
+    prof = [sum(mask[y][x0:x1]) for y in range(run[0], run[1])]
+    peak = max(prof)
+    return max(i for i, v in enumerate(prof) if v >= 0.25 * peak) + 1
+
+
+def measure_page(path, baseline=False) -> dict:
+    """Raw per-page measures, fractions of page height / width. Missing fields are None. `baseline` (opt-in,
+    HOR-r3): body lines are measured to their baseline, so descenders never count as cap height."""
     p = path if isinstance(path, Page) else Page(path)
     W, H = p.w, p.h
     out = {"name": p.name, "size": (W, H)}
@@ -364,7 +373,7 @@ def measure_page(path) -> dict:
         sx0, sx1 = k * W // 6, (k + 1) * W // 6
         rs = [r for r in p.runs(b0, b1, sx0, sx1, dark) if r[2] < 0.7 * (sx1 - sx0)
               and 0.006 * H <= r[1] - r[0] <= 0.03 * H]       # drop hairlines, rule fragments and merged blocks
-        pool += [r[1] - r[0] for r in rs]
+        pool += [_base_cap(dark, r, sx0, sx1) if baseline else r[1] - r[0] for r in rs]
         if len(rs) > len(best):
             best = rs
     body = None
@@ -372,7 +381,7 @@ def measure_page(path) -> dict:
         cap = statistics.mode(pool)                 # the commonest line height: digit rows (cap only)
         d = [b[0] - a[0] for a, b in zip(best, best[1:]) if cap < b[0] - a[0] <= 2.6 * cap]
         pitch = statistics.median(d) if d else None
-        b = _body_from_runs(pool, d)  # tight pitch: paragraph gaps inflate the median
+        b = {"cap": cap, "kind": "baseline"} if baseline else _body_from_runs(pool, d)  # tight pitch: paragraph gaps inflate the median
         body = {"cap": b["cap"] / H, "pitch": pitch / H if pitch else None, "lines": len(best), "kind": b["kind"]}
     out["body"] = body
 
@@ -437,12 +446,12 @@ def _clusters(bins, radius=0.11):
     return [(_hex((e[1] / e[0], e[2] / e[0], e[3] / e[0])), e[0]) for e in cl]
 
 
-def _agg(vals, n, tol, rel=False):
-    """Median of the found values and the share of all n pages within tol of it."""
+def _agg(vals, n, tol, rel=False, q=None):
+    """Median (or the `q` quantile, lower value) of the found values and the share of all n pages within tol of it."""
     vals = [v for v in vals if v is not None]
     if not vals:
         return None, 0.0
-    m = statistics.median(vals)
+    m = sorted(vals)[int(q * (len(vals) - 1))] if q is not None else statistics.median(vals)
     ok = sum(abs(v - m) <= (tol * m if rel else tol) for v in vals)
     return m, round(ok / n, 2)
 
@@ -459,9 +468,12 @@ def _darken(h, f=0.7):
     return _hex([v * f for v in _rgb(h)])
 
 
-def extract(paths, slug="auto") -> dict:
-    """A schema-1 profile from page images of one firm, with `confidence` per field (0-1)."""
-    pages = [p if isinstance(p, dict) else measure_page(p) for p in paths]  # paths, Pages or measures
+def extract(paths, slug="auto", body=None) -> dict:
+    """A schema-1 profile from page images of one firm, with `confidence` per field (0-1). Opt-in (HOR-r3):
+    `body="baseline"` measures body lines to the baseline (descenders never count as cap); `body="table"` also
+    takes the lower quartile over the pages, not the median: the body size sets table type, and a filing's prose
+    and summary pages run larger than its tables."""
+    pages = [p if isinstance(p, dict) else measure_page(p, baseline=body in ("baseline", "table")) for p in paths]
     n = len(pages)
     prof, conf = {"slug": slug, "schema": 1, "measured_from": [p["name"] for p in pages]}, {}
 
@@ -507,7 +519,7 @@ def extract(paths, slug="auto") -> dict:
     put("margin", *_agg([p["margin"] for p in pages], n, 0.008))
     put("content_top", *_agg([p["content_top"] for p in pages], n, 0.02))
     Bd = [p["body"] for p in pages]
-    put("body.size", *_agg([b and b["cap"] / CAP for b in Bd], n, 0.12, rel=True))
+    put("body.size", *_agg([b and b["cap"] / CAP for b in Bd], n, 0.12, rel=True, q=0.25 if body == "table" else None))
     bs = prof.get("body", {}).get("size")
     if bs:
         put("body.row_pitch", *_agg([b and b["pitch"] and b["pitch"] / bs for b in Bd], n, 0.12, rel=True))

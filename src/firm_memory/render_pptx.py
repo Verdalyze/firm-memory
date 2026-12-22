@@ -639,6 +639,8 @@ def _styled_notes(s, sl):
     lead = nt.get("pitch") or LINE  # opt-in (wave 5 AE): the house's notes leading, em
     if nt.get("reflow") or (nt.get("hang") and not nt.get("run_on")):
         h, pt, chunks, cw, hw = _reflow_notes(paras, x0, x1, cols, gap, lead, nt, s.h)
+        if nt.get("single") and sum(map(bool, chunks)) > 1:
+            h, pt, chunks, cw, hw = _single_notes(paras, x0, x1, lead, nt, h, pt) or (h, pt, chunks, cw, hw)
     else:
         cw, hw = (x1 - x0 - gap * (cols - 1)) / cols, 0
         for pt in [NOTE_PT - k * 0.5 for k in range(int((NOTE_PT - NOTE_FLOOR) * 2) + 1)]:
@@ -706,6 +708,20 @@ def _reflow_notes(paras, x0, x1, cols, gap, lead, nt, page_h):
         if ok:
             return lays[ok[0]]
     raise ValueError("footnotes and source do not fit above the footer")
+
+
+def _single_notes(paras, x0, x1, lead, nt, h, pt):
+    """Opt-in (HOR-r3) `notes.single`: the notes as one column (Morgan Stanley prints one) in no more height than the
+    columns took, at the largest size down to `single` x their size; None if none fits."""
+    split = [(m.group(1), m.group(2)) if nt.get("hang") and (m := _HANG.match(p)) else ("", p) for p in paras]
+    for q in [pt - k * 0.5 for k in range(int(pt * (1 - nt["single"]) * 2) + 1)]:
+        hw = max((text_w(lab, q) for lab, _ in split if lab), default=0)
+        hw = hw + 0.08 * EMU_IN if hw else 0
+        wrapped = [_wrap(t, q, x1 - x0 - hw) for _, t in split]
+        if all(wrapped) and sum(map(len, wrapped)) * q * lead * PT <= h + 1:
+            chunk = [(lab if i == 0 else "", ln) for (lab, _), w in zip(split, wrapped) for i, ln in enumerate(w)]
+            return sum(map(len, wrapped)) * q * lead * PT, q, [chunk], x1 - x0, hw
+    return None
 
 
 def _styled_notes_short(s, sl, x1):
@@ -791,6 +807,35 @@ def _dedupe():
 def _label(label, value):
     """`label: value`, or the label alone when it already shows the value and dedupe is on."""
     return label if _dedupe() and _shows(label, value) else f"{label}: {value}"
+
+
+def _echoes():
+    """Opt-in (HOR-r3): a label that only repeats one already printed nearby is not drawn a second time."""
+    return bool(((STYLE or {}).get("labels") or {}).get("echo"))
+
+
+_norm = lambda t: re.sub(r"[\s:]+", " ", str(t or "")).strip().lower()
+
+
+def _line_echo(m, lines):
+    """A row marker whose label and value a reference line already prints (Morgan Stanley's 1M VWAP)."""
+    return _echoes() and any(_norm(ln["label"]) == _norm(m["label"]) and _known(ln["value"])
+                             and _num(ln["value"]) == _num(m["value"]) for ln in lines or [])
+
+
+def _unecho(sl):
+    """Opt-in (HOR-r3): a panel title that repeats the slide title is dropped; a table's first header cell that
+    repeats its panel title is left blank (the title already names the column)."""
+    def one(p):
+        if p.get("title") and _norm(p["title"]) == _norm(sl.get("title")):
+            p = dict(p, title="")
+        if p.get("kind") == "table" and p.get("title") and p.get("columns") and _norm(p["columns"][0]) == _norm(p["title"]):
+            p = dict(p, columns=[""] + list(p["columns"][1:]))
+        return p
+    out = dict(sl, panels=[one(p) for p in sl.get("panels") or []])
+    if (sl.get("side") or {}).get("panels"):
+        out["side"] = dict(sl["side"], panels=[one(p) for p in sl["side"]["panels"]])
+    return out
 
 
 def _families():
@@ -1104,7 +1149,7 @@ def _football_field(s, sl, top, bottom, horizontal_bands=False, strip=None, v2=F
         raise ValueError("football field has no rows")
     pitch = (axis_y - rows_top) / len(rows)
     # marker labels go above the bar and alt labels below; reserve room only if some row has them, shrinking to fit
-    has_m = any(r.get("markers") for _, _, r in rows)
+    has_m = any(not _line_echo(m, sl.get("lines")) for _, _, r in rows for m in r.get("markers") or [])
     has_a = any(r.get("alt") for _, _, r in rows)
     for spt in (7, 6.5, 6):
         small = spt * LINE * PT
@@ -1200,6 +1245,8 @@ def _football_field(s, sl, top, bottom, horizontal_bands=False, strip=None, v2=F
                 shape(s, f"Marker: {r['label']} {m['label']}", X(m["value"]) - d / 2, cy - d / 2, d, d,
                       fill=t["white"] if not ref else t["grey_dark"], prst="diamond",
                       line=_ln(t["grey_dark"] if not ref else t["white"], 0.75))
+                if _line_echo(m, sl.get("lines")):
+                    continue
                 lab = _label(m['label'], f(m['value']))
                 mw = text_w(lab, spt) + 0.02 * EMU_IN
                 text(s, f"Marker label: {r['label']} {m['label']}", X(m["value"]) - mw / 2,
@@ -1337,6 +1384,9 @@ def _natural(cols, rows, pt):
         body = max((text_w(r["cells"][j], pt, r.get("style") == "subtotal") + (_ind() if j == 0 and r.get("_ratio") else 0)
                     for r in rows if r.get("style") != "section"), default=0)
         head = max((text_w(wd, pt, True) for wd in c.split()), default=0)
+        if ((STYLE or {}).get("notes") or {}).get("marker_join"):  # opt-in (HOR-r3): a marker stays on its word
+            head = max([head] + [text_w(a, pt, True) + 0.65 * text_w(" " + b, pt, True)
+                                 for a, b in re.findall(r"(\S+) ((?:\(\d{1,2}\))+)(?!\S)", c)])
         out.append(max(body, head) + 2 * CELL_MX + COL_AIR)
     return out
 
@@ -1353,6 +1403,17 @@ def _head_room(cols, pt, nat, tw, limit):
             nat[j] += extra
             spare -= extra
     return nat
+
+
+def _join_mark(lines, pt, w):
+    """Opt-in (HOR-r3) `notes.marker_join`: a wrapped header whose last line is only a footnote marker ("1H'29" /
+    "(7)") gets it back on the line before, where `notes.superscript` raises it, if the raised marker (about 0.65 of
+    the size) fits the width. Characters are unchanged."""
+    if lines and len(lines) > 1 and re.fullmatch(r"(?:\(\d{1,2}\))+", lines[-1]):
+        joined = f"{lines[-2]} {lines[-1]}"
+        if text_w(lines[-2], pt, True) + 0.65 * text_w(" " + lines[-1], pt, True) <= w:
+            return lines[:-2] + [joined]
+    return lines
 
 
 def _table_layout(cols, rows, w, h, my=None):
@@ -1373,9 +1434,13 @@ def _table_layout(cols, rows, w, h, my=None):
         if mw:
             tw = min(tw, max(sum(nat), mw * CW))
         if ft.get("head_widths"):  # opt-in (HOR-r1): spare width first to headers that would wrap past the limit
-            nat = _head_room(cols, pt, nat, tw, ft.get("header_lines", 2))
+            lim = ft.get("header_lines", 2)
+            for k in range(lim, min(ft.get("head_target", lim), lim) - 1, -1):  # opt-in (HOR-r3): a line at a time
+                nat = _head_room(cols, pt, nat, tw, k)
         widths = [n + (tw - sum(nat)) / len(nat) for n in nat]
         heads = [_wrap(c, pt, cw - 2 * CELL_MX, True) for c, cw in zip(cols, widths)]
+        if ((STYLE or {}).get("notes") or {}).get("marker_join"):
+            heads = [_join_mark(hh, pt, cw - 2 * CELL_MX) for hh, cw in zip(heads, widths)]
         body = [[_wrap(c, pt, (tw if sec else cw) - 2 * CELL_MX - (_ind() if j == 0 and r.get("_ratio") else 0),
                        sec or r.get("style") in ("subtotal", "highlight")) for j, (c, cw) in enumerate(zip(r["cells"], widths))]
                 for r in rows for sec in [r.get("style") == "section"]]
@@ -1938,6 +2003,8 @@ def _slide_xml(sl, deck, page, h, horizontal_bands=False, column_fallback=False,
     if _CONT and v2 and (sl.get("side") or {}).get("panels") and not any("row" in p for p in sl["side"]["panels"]):
         # a side column's panels stack (no spec row: they would share one row of a quarter-width column)
         sl = dict(sl, side=dict(sl["side"], panels=[dict(p, row=i) for i, p in enumerate(sl["side"]["panels"], 1)]))
+    if _echoes() and v2 and sl.get("panels"):
+        sl = _unecho(sl)
     top = _header(s, sl)
     bottom = _notes(s, sl) - (0 if STYLE and STYLE["body"].get("justify") else 0.12 * EMU_IN * _AIR)  # justify: fill to the notes
     side, below = (sl.get("side"), sl.get("below")) if v2 else (None, None)

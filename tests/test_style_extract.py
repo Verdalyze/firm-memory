@@ -235,3 +235,37 @@ def test_master_furniture_gives_rules_logo_and_tag(tmp_path):
     assert any(abs(r["y"] - 0.12) < 0.002 and r["color"] == "6B2876" and r["pt"] == 3.0 for r in prof["rules"])
     assert prof["tag"]["text"] == "Strictly Confidential"
     assert prof["logo"]["text"] == "firm" and abs(prof["logo"]["y"] - 6300000 / 6858000) < 0.001
+
+
+# ---------- HOR-r3: body size from the baseline, at the house's table type (opt-in) ----------
+
+def _desc_page(px, cap=8, desc=4, gaps=(16, 30, 16, 44, 22, 16, 40, 28, 16, 36, 24)):
+    """Body lines whose glyphs have sparse descender rows under a dense cap (letters such as p, g, y), unevenly
+    spaced (paragraph gaps), plus the _page heading furniture."""
+    _rect(px, 50, 60, 950, 61, (168, 168, 168))
+    for i in range(30):
+        _rect(px, 200 + i * 14, 80, 206 + i * 14, 104, (0, 40, 120))
+    y = 220
+    for g in (0,) + gaps:
+        y += g
+        for i in range(60):
+            _rect(px, 50 + i * 12, y, 52 + i * 12, y + cap, (0, 0, 0))
+            if i % 5 == 0:                                   # a descender every fifth glyph
+                _rect(px, 50 + i * 12, y + cap, 52 + i * 12, y + cap + desc, (0, 0, 0))
+    _rect(px, 50, 700, 950, 701, (72, 72, 72))
+
+
+def test_baseline_body_drops_descenders_from_the_cap(tmp_path):
+    f = _bmp(tmp_path / "d.bmp", _desc_page)
+    assert abs(se.measure_page(f)["body"]["cap"] - 12 / H) < 0.002          # today: the run height, descenders in
+    b = se.measure_page(f, baseline=True)["body"]
+    assert abs(b["cap"] - 8 / H) < 0.002 and b["kind"] == "baseline"
+
+
+def test_extract_body_table_takes_the_house_table_type_not_the_median_page(tmp_path):
+    pages = [_bmp(tmp_path / f"{i}.bmp", lambda px, c=c: _desc_page(px, cap=c, desc=0))
+             for i, c in enumerate((8, 8, 12, 12, 12))]
+    med = se.extract(pages, slug="t")["body"]["size"]
+    tab = se.extract(pages, slug="t", body="table")["body"]["size"]
+    assert abs(med - 12 / H / se.CAP) < 0.002 and abs(tab - 8 / H / se.CAP) < 0.002
+    assert se.extract(pages, slug="t", body="baseline")["body"]["size"] == med   # baseline alone keeps the median
