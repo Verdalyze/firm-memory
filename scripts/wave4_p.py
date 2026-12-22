@@ -315,13 +315,50 @@ def frames():
 
 # ---------- contact sheets ----------
 
+def _bmp_rows(path, height, td):
+    """(width, rows top-down as RGB bytes) of an image resampled to `height` px."""
+    import struct
+    import subprocess
+    out = Path(td) / (Path(path).stem + ".bmp")
+    subprocess.run(["sips", "--resampleHeight", str(height), "-s", "format", "bmp", str(path), "--out", str(out)],
+                   check=True, capture_output=True)
+    d = out.read_bytes()
+    off, (w, h), bpp = struct.unpack_from("<I", d, 10)[0], struct.unpack_from("<ii", d, 18), struct.unpack_from("<H", d, 28)[0] // 8
+    stride = (w * bpp + 3) & ~3
+    rows = [bytes(b for x in range(w) for b in d[off + y * stride + x * bpp: off + y * stride + x * bpp + 3])
+            for y in range(abs(h))]
+    return w, rows[::-1] if h > 0 else rows
+
+
+def side_by_side(images, out, height=600, gap=12):
+    """One PNG of the images left to right at the same height (stdlib BMP, then sips)."""
+    import struct
+    import subprocess
+    import tempfile
+    with tempfile.TemporaryDirectory() as td:
+        parts = [_bmp_rows(p, height, td) for p in images]
+        h = min(len(r) for _, r in parts)
+        W = sum(w for w, _ in parts) + gap * (len(parts) - 1)
+        stride = (W * 3 + 3) & ~3
+        body = bytearray()
+        for y in range(h - 1, -1, -1):
+            row = (b"\xff" * (gap * 3)).join(r[y] for _, r in parts)
+            body += row + b"\0" * (stride - len(row))
+        bmp = Path(td) / "sheet.bmp"
+        bmp.write_bytes(b"BM" + struct.pack("<IHHI", 54 + len(body), 0, 0, 54)
+                        + struct.pack("<IiiHHIIiiII", 40, W, h, 1, 24, 0, len(body), 2835, 2835, 0, 0) + bytes(body))
+        subprocess.run(["sips", "-s", "format", "png", str(bmp), "--out", str(out)], check=True, capture_output=True)
+    return out
+
+
 def sheet():
-    """One two-up page per task and arm (real exemplar | ours) as PNG, plus an index.html of all of them."""
-    from firm_memory import render_pptx as rp
+    """Contact sheets: one PNG per task, arm and page (real exemplar | ours), and an index.html that also shows
+    wave 3 L's top-ranked page."""
     d = OUT / "sheets"
     d.mkdir(exist_ok=True)
     html = ["<!doctype html><meta charset=utf-8><title>Wave 4 P: exemplar | ours</title><style>body{font:14px Arial;margin:20px}"
-            "img{width:49%;border:1px solid #999}h3{margin:18px 0 4px}</style><h1>Wave 4 P: real exemplar | ours</h1>"]
+            "img{width:100%;border:1px solid #999}h3{margin:18px 0 4px}.l{width:40%}</style>"
+            "<h1>Wave 4 P: real exemplar (left) | ours (right)</h1>"]
     res = json.loads((OUT / "results.json").read_text()) if (OUT / "results.json").exists() else {}
     for key in TASKS:
         for arm in ("grid", "pour"):
@@ -331,9 +368,14 @@ def sheet():
             r = json.loads(p.read_text())
             a = (res.get(key) or {}).get(arm) or {}
             for i, png in enumerate(r.get("png") or [], 1):
+                name = f"{key}-{arm}-p{i}.png"
+                side_by_side([OUT / arm / key / "exemplar.jpg", png], d / name)
                 html.append(f"<h3>{key} · {arm} · page {i} of {r['pages']} · style {a.get('style_pct')}% · "
-                            f"strict {'valid' if a.get('strict_valid') else 'not valid'}</h3>"
-                            f"<img src='../{arm}/{key}/exemplar.jpg'> <img src='../{arm}/{key}/{Path(png).name}'>")
+                            f"strict {'valid' if a.get('strict_valid') else 'not valid'}</h3><img src='{name}'>")
+        lres = json.loads((L_OUT / key / "result.json").read_text())
+        if lres["variants"]:
+            shutil.copy(lres["variants"][0]["png"], d / f"{key}-L-top.png")
+            html.append(f"<h3>{key} · wave 3 L top-ranked (baseline)</h3><img class=l src='{key}-L-top.png'>")
     (d / "index.html").write_text("\n".join(html))
     print(d / "index.html")
 
