@@ -128,3 +128,5 @@ consistent with board 2's finding: choices between acceptable pages are noise.
   valid page in any arm; MO-COMPS and KR-SUM exist only in a and c.
 - Style % uses L's floor and ceiling and is not re-validated.
 - The cost per call is the CLI's reported `total_cost_usd`. Fable's price is taken as the CLI reports it.
+
+> Wave 4 X (fidelity v2) recomputes this document's style % numbers and reports which conclusions flip: `docs/research/2026-12-23-wave4-x-fidelity-v2.md`.

@@ -130,3 +130,26 @@ def test_auc_and_floor_to_ceiling_share():
     assert auc([1, 2], [3, 4]) == 1.0 and auc([3, 4], [1, 2]) == 0.0 and auc([1], [1]) == 0.5
     assert round(progress(0.2, ceiling=0.2, floor=0.6), 9) == 100 and progress(0.6, ceiling=0.2, floor=0.6) == 0
     assert round(progress(0.4, ceiling=0.2, floor=0.6), 9) == 50
+
+
+def _feat(**kw):
+    """A style feature dict with every v1 and v2 key; kw overrides."""
+    f = {"title_top": 0.1, "title_h": 0.05, "title_rgb": (0, 0, 0), "top_rule": 0.2, "foot_rule": 0.9, "rules_head": 1,
+         "rules_foot": 1, "margin_l": 0.05, "margin_r": 0.05, "line_h": 0.016, "chroma": 0.05, "left_align": 0.5,
+         "palette": [1.0] + [0.0] * 23, "gap": 0.03, "row_fill": 0.9, "body_bottom": 0.877}
+    return {**f, **kw}
+
+
+def test_v2_ignores_line_height_and_rules_but_v1_does_not():
+    from firm_memory.fidelity import style_distance
+    a, b = _feat(), _feat(line_h=0.03, rules_head=3, foot_rule=None)
+    assert style_distance(a, b) > 0                       # v1 (default) sees them
+    assert style_distance(a, b, version=2) == 0.0
+
+
+def test_v2_penalises_an_empty_band_and_a_short_body_that_v1_ignores():
+    from firm_memory.fidelity import SCALE_V2, style_distance
+    a, shrunk = _feat(), _feat(gap=0.25, row_fill=0.2, body_bottom=0.65)
+    assert style_distance(a, shrunk) == 0.0
+    assert style_distance(a, shrunk, version=2) == 3 / 11  # three terms at the 3-spread cap, of 9 + colour + palette
+    assert style_distance(a, shrunk, {"gap": 1.0}, version=2) < 3 / 11 and set(SCALE_V2) >= {"gap", "body_bottom"}
