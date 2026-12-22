@@ -85,3 +85,27 @@ env -u VIRTUAL_ENV PYTHONPATH=src:scripts uv run python scripts/wave2_j.py fit O
 ```
 The first build wrote only the last spec of each set. `respec` rewrote the specs: compose is deterministic, and
 `fit` asserts that every regenerated variant's features equal those stored at judging time.
+
+## Human calibration (added 22 Dec, after the analysis above)
+
+The owner, who knows what investment bankers expect, rated a blind subset on a local rating board: pages renamed, sides shuffled, no model verdicts shown. That gave 33 unique pairs plus 5 swapped repeats, 2 of which can be scored. The individual labels are judgement data, kept outside the repository; only aggregates are reported here.
+
+| Comparison | Agreement | Chance test |
+|---|---|---|
+| Human vs Opus judge, all pairs | 17/32 (0.53) | p = 0.43 |
+| Human vs Opus, pairs with different arrangements | 15/29 | about chance |
+| Human vs compose hand weights | 16/33 (0.48) | p = 0.64 |
+| Full-width lead table preferred by the human | 8/17 | the Opus rule (72%) does not hold |
+| Human repeat consistency | 1 of 2 scorable repeats | too few to judge |
+
+Earlier, on two clear-cut pairs shown one at a time, the human agreed with Opus 2/2. On a third pair, which differed only in width split, the human called a tie where Opus had a preference.
+
+**Reading**
+- On the variants compose produces today, the Opus judge does not predict this human's choices.
+- The "full-width lead table" rule found above is an Opus preference, not a confirmed banker one.
+- Many pairs may simply be too close to call. The human used no ties on the board and was inconsistent on one of two repeats, which points the same way.
+
+**Consequences**
+- No model judge is used as a ranking label until it agrees with human ratings on clearly different pairs.
+- Variant generation should aim for *clearly different* compositions. Near-identical pairs are noise to both judges.
+- Human rating sets should be about 30 pairs.
