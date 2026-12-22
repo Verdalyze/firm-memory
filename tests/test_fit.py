@@ -108,6 +108,7 @@ def test_thin_flags_a_two_peer_table_only_on_peer_pages():
     target["panels"][0]["rows"].append({"cells": ["Target Co (reference)"] + ["n.a."] * 5})
     assert fit.thin(target, "trading comps")  # wave 2 G EV-COMPS: two peers and an n.a. target row
     assert fit.thin(two, "DCF") == []
+    assert fit.thin(two, "premiums paid") == []  # wave 3 L EV-PREM: the check split a quartile table into 3 panels
 
 
 def test_date_warnings_catch_a_price_labelled_with_the_wrong_date():

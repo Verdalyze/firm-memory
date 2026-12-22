@@ -243,7 +243,7 @@ def tidy(slide, profile, b=None) -> dict:
     return sl
 
 
-_PEER_TYPES = re.compile(r"comp|trading|precedent|transaction|premium", re.I)
+_PEER_TYPES = re.compile(r"comp|trading|precedent|transaction", re.I)  # not premiums: quartile tables are the page
 _SUMMARY_ROW = re.compile(r"\b(mean|median|average|high|low|quartile|max|min)\b", re.I)
 
 

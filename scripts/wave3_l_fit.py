@@ -57,7 +57,8 @@ def kind(p):
     """The class of one probe or check problem."""
     p = p.lower()
     for k, words in (("names", ("do not name",)), ("role", ("role:",)), ("date", ("date:",)), ("thin", ("thin page",)),
-                     ("over", ("characters;", "rows; a full", "columns; a full", "half-width lines", "bar and strip rows")),
+                     ("over", ("characters;", "rows; a full", "columns; a full", "half-width lines", "bar and strip rows",
+                               "wrap to about")),
                      ("fit", ("does not fit", "renderer cannot draw")),
                      ("layout", ("trial layout", "your arrangement"))):
         if any(w in p for w in words):
@@ -127,6 +128,22 @@ def baseline():
     (OUT / "baseline-g.json").write_text(json.dumps(rows, indent=1))
 
 
+def summary():
+    """One line per task and the pooled measures for the write-up."""
+    rows = [json.loads((OUT / k / "result.json").read_text()) for k in TASKS if (OUT / k / "result.json").exists()]
+    surv = sum(len(r["variants"]) for r in rows)
+    print(f"tasks {len(rows)}, survivors {surv}/{K * len(rows)} = {surv / K / len(rows):.0%}, "
+          f"zero-survivor tasks {sum(not r['variants'] for r in rows)}")
+    for r in rows:
+        r["attempt_kinds"] = [sorted({kind(p) for p in a}) for a in r["attempts"]]
+        vs = r["variants"]
+        print(f"{r['key']:9} {r['bank'][:12]:12} {r['slide_type'][:18]:18} calls {r['calls']} attempts "
+              f"{r['attempt_kinds']} reprobed {r.get('reprobed', False)} valid {r['valid']} n={len(vs)} "
+              f"style {[v.get('style_pct') for v in vs]} gap {[round(v.get('gap', 0), 3) for v in vs]} "
+              f"nums {vs[0]['numbers'] if vs else None}/{r['real']['numbers']} real gap {r['real']['gap']:.3f} "
+              f"roles {r['roles']}")
+
+
 def blind():
     pngs = sorted(OUT.glob("*/variant*.png"))
     rng = random.Random(SEED)
@@ -161,6 +178,8 @@ if __name__ == "__main__":
         with ThreadPoolExecutor(4) as ex:
             list(ex.map(safe, [a for a in sys.argv[2:] if not a.startswith("--")] or TASKS))
         print("calls so far:", _calls[0])
+    elif sys.argv[1] == "summary":
+        summary()
     elif sys.argv[1] == "baseline":
         baseline()
     else:
