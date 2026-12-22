@@ -1,4 +1,5 @@
 """Side-by-side review and heading position diagnostic for the two Kestrel exports."""
+import argparse
 from io import BytesIO
 from pathlib import Path
 import subprocess
@@ -29,27 +30,38 @@ def title_band(image):
     return band[0],len(band)
 
 
-def review():
-    books = [PdfReader(pdf) for pdf in BOOKS]
-    assert all(len(b.pages)==20 for b in books)
+def review(round3=False):
+    out = ROOT/'kestrel-v3/final' if round3 else OUT
+    paths = (BOOKS[1], out/'Kestrel-Board.pdf') if round3 else BOOKS
+    names = ('Kestrel v2', 'Kestrel v3') if round3 else ('Original', 'Revision')
+    books = [PdfReader(pdf) for pdf in paths]
+    if any(len(b.pages) != 20 for b in books):
+        raise ValueError('Expected two 20-page board books')
+    focus = (2,7,10,13,16,17,19) if round3 else range(1,21)
+    comparisons = [(books, n-1, f'     /     Page {n}' if round3 else '') for n in focus]
+    if round3:
+        hiring = [PdfReader(pdf.with_name('Hiring-sensitivity.pdf')) for pdf in paths]
+        if any(len(b.pages) != 1 for b in hiring):
+            raise ValueError('Expected two one-page hiring exhibits')
+        comparisons.append((hiring, 0, '     /     Hiring sensitivity'))
     writer = PdfWriter()
-    for i in range(20):
+    for pair, i, suffix in comparisons:
         buf = BytesIO()
         c = Canvas(buf, pagesize=(2470,1015))
         c.setFont('Helvetica',18)
-        for x,heading in [(25,'Original'),(1245,'Revision')]:
-            c.drawString(x,975,heading)
+        for x,heading in zip((25,1245),names):
+            c.drawString(x,975,heading + suffix)
         c.setStrokeColorRGB(.7,.7,.7)
         c.line(1235,20,1235,985)
         c.showPage()
         c.save()
         page = PdfReader(buf).pages[0]
-        for book,x in zip(books,[25,1245]):
+        for book,x in zip(pair,[25,1245]):
             source = book.pages[i]
             scale = 1200/float(source.mediabox.width)
             page.merge_transformed_page(source,Transformation().scale(scale).translate(x,950-scale*float(source.mediabox.height)))
         writer.add_page(page)
-    writer.write(OUT/'Before-and-after.pdf')
+    writer.write(out/'Before-and-after.pdf')
     # The pairings match exhibit purpose only. No reference content enters the fictional case.
     bank_review = PdfWriter()
     cherry = ROOT.parent/'edgar/0001104659-26-120740/tm2628180d1_ex99-cvii'
@@ -71,14 +83,17 @@ def review():
         art = books[1].pages[target-1]
         page.merge_transformed_page(art,Transformation().scale(1200/float(art.mediabox.width)).translate(1245,23))
         bank_review.add_page(page)
-    bank_review.write(OUT/'Morgan-Stanley-comparison.pdf')
+    bank_review.write(out/'Morgan-Stanley-comparison.pdf')
     data = [[title_band(Image.open(next(BANK.glob(f'*slide{n}.jpg')))) for n in (2,6,7,9,12,13,14,18,19)]]
-    for book in BOOKS:
+    for book in paths:
         data.append([title_band(Image.open(BytesIO(subprocess.check_output([
             'pdftoppm','-f',str(i),'-singlefile','-scale-to','1200','-png',book])))) for i in range(2,21)])
-    for name,rows in zip(('Bruce','Original','Revision'),data):
+    for name,rows in zip(('Bruce',*names),data):
         print(name, 'median top and height',*[median(col) for col in zip(*rows)],rows)
 
 
 if __name__=='__main__':
-    review()
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('--round3', action='store_true',
+                        help='Compare selected v2 and v3 exhibits and map the bank pages to v3')
+    review(parser.parse_args().round3)
