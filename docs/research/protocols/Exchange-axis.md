@@ -1,0 +1,9 @@
+# Chart annotation positions
+
+Exploratory, selected from [SVG warnings](Exchange-svg.md). Reproduce with `python -m scripts.exchange_axis` using Chrome, Pillow, python-pptx, reportlab and local archive. See `corpus/research/exchange/axis/Axis comparison.pdf`. No generation or default changes. The report records bank image, original draft and proxy URL in log.json.
+
+Both side and aligned row treatments clear all three original tick collisions. The row keeps the label aligned to its marker. No human preference inference. On Select Medical both treatments also move the derived $17.93 median annotation away from the $16.50 cash line. Two remaining label boxes touch the $14.01 undisturbed marker. Moving those labels above the bar starts in the plus variants clears both. Surgery Partners remains an unchanged clean control. All original replays matched archived PNG pixels.
+
+Checked USD per-share bar edges against printed values on Goldman Sachs p. 4 (four primary methods), Macquarie p. 7 (seven rows), Centerview p. 5 (six rows). Maximum absolute errors in 1600-wide CSS pixels were 0.034, 0.057 and 0.030 respectively, rounded up. All marker centers stay within 0.1 pixel of the tick-derived scale. Select native control separately agrees on $14.01 and $16.50 against its own 0 to 30 grid. Text content, line and bar attributes are preserved across variants.
+
+The archived Select chart omits two public-market reference ranges. Golden's original is a table. Its draft adds a $30 aggregate consideration marker including stock, with displayed components subject to rounding. No inference of cash-only terms or exact reconstruction. The checker tests vertical price markers against text bounds and labels against one another, excluding generic grid lines. It cannot certify perceived association, glyph ink or native-app rendering.
