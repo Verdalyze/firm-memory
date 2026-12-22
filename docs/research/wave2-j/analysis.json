@@ -1,0 +1,216 @@
+{
+ "primary": {
+  "calls": 78,
+  "errors": 0,
+  "unique_judged": 68,
+  "ties": 1,
+  "decisive": 67,
+  "heldout": {
+   "n": 67,
+   "ranker": 0.358,
+   "hand": 0.642,
+   "chance": 0.5,
+   "ranker_family_mean": 0.393,
+   "hand_family_mean": 0.693,
+   "ranker_family_worst": 0.0,
+   "hand_family_worst": 0.429,
+   "mcnemar_ranker_right_hand_wrong": 3,
+   "mcnemar_hand_right_ranker_wrong": 22,
+   "mcnemar_p_one_sided": 1.0,
+   "hand_vs_chance_p_one_sided": 0.0136,
+   "ranker_vs_chance_p_one_sided": 0.993,
+   "per_family": {
+    "5and2": {
+     "n": 11,
+     "ranker": 0.364,
+     "hand": 0.909
+    },
+    "bumble": {
+     "n": 7,
+     "ranker": 0.286,
+     "hand": 0.571
+    },
+    "coolco": {
+     "n": 1,
+     "ranker": 0.0,
+     "hand": 1.0
+    },
+    "golden": {
+     "n": 8,
+     "ranker": 0.5,
+     "hand": 0.5
+    },
+    "lakeshore": {
+     "n": 5,
+     "ranker": 1.0,
+     "hand": 1.0
+    },
+    "soho": {
+     "n": 19,
+     "ranker": 0.211,
+     "hand": 0.632
+    },
+    "surgery": {
+     "n": 14,
+     "ranker": 0.286,
+     "hand": 0.429
+    },
+    "ulysses": {
+     "n": 2,
+     "ranker": 0.5,
+     "hand": 0.5
+    }
+   }
+  },
+  "consistency": {
+   "repeats": 10,
+   "agree": 10
+  },
+  "position": {
+   "A": 45,
+   "B": 32,
+   "tie": 1
+  },
+  "accept": {
+   "n": 136,
+   "accepted": 31,
+   "hand_auc": 0.689
+  },
+  "weights_all": {
+   "hole": 0.0,
+   "fill": 0.862,
+   "band": 0.168,
+   "ragged": 0.526,
+   "grid": 0.04,
+   "balance": -1.01,
+   "split": -0.533,
+   "band_rel": -0.182,
+   "width_balance": -0.745,
+   "depth_balance": -0.004,
+   "stretch": 0.303
+  },
+  "sign_stable": {
+   "hole": 8,
+   "fill": 8,
+   "band": 5,
+   "ragged": 8,
+   "grid": 5,
+   "balance": 7,
+   "split": 8,
+   "band_rel": 5,
+   "width_balance": 8,
+   "depth_balance": 5,
+   "stretch": 8
+  },
+  "folds": 8
+ },
+ "secondary_readability": {
+  "calls": 78,
+  "errors": 0,
+  "unique_judged": 68,
+  "ties": 1,
+  "decisive": 67,
+  "heldout": {
+   "n": 67,
+   "ranker": 0.478,
+   "hand": 0.642,
+   "chance": 0.5,
+   "ranker_family_mean": 0.632,
+   "hand_family_mean": 0.693,
+   "ranker_family_worst": 0.143,
+   "hand_family_worst": 0.429,
+   "mcnemar_ranker_right_hand_wrong": 8,
+   "mcnemar_hand_right_ranker_wrong": 19,
+   "mcnemar_p_one_sided": 0.9904,
+   "hand_vs_chance_p_one_sided": 0.0136,
+   "ranker_vs_chance_p_one_sided": 0.6873,
+   "per_family": {
+    "5and2": {
+     "n": 11,
+     "ranker": 0.455,
+     "hand": 0.909
+    },
+    "bumble": {
+     "n": 7,
+     "ranker": 0.143,
+     "hand": 0.571
+    },
+    "coolco": {
+     "n": 1,
+     "ranker": 1.0,
+     "hand": 1.0
+    },
+    "golden": {
+     "n": 8,
+     "ranker": 0.75,
+     "hand": 0.5
+    },
+    "lakeshore": {
+     "n": 5,
+     "ranker": 1.0,
+     "hand": 1.0
+    },
+    "soho": {
+     "n": 19,
+     "ranker": 0.421,
+     "hand": 0.632
+    },
+    "surgery": {
+     "n": 14,
+     "ranker": 0.286,
+     "hand": 0.429
+    },
+    "ulysses": {
+     "n": 2,
+     "ranker": 1.0,
+     "hand": 0.5
+    }
+   }
+  },
+  "consistency": {
+   "repeats": 10,
+   "agree": 10
+  },
+  "position": {
+   "A": 45,
+   "B": 32,
+   "tie": 1
+  },
+  "accept": {
+   "n": 136,
+   "accepted": 31,
+   "hand_auc": 0.689
+  },
+  "weights_all": {
+   "hole": 0.0,
+   "fill": 0.131,
+   "band": -0.046,
+   "ragged": 0.56,
+   "grid": -0.167,
+   "balance": -1.266,
+   "split": -0.493,
+   "band_rel": 0.341,
+   "width_balance": -0.743,
+   "depth_balance": -0.056,
+   "stretch": 0.469,
+   "type_spread": -1.181,
+   "chart_share": 1.415
+  },
+  "sign_stable": {
+   "hole": 8,
+   "fill": 6,
+   "band": 5,
+   "ragged": 8,
+   "grid": 7,
+   "balance": 8,
+   "split": 8,
+   "band_rel": 6,
+   "width_balance": 8,
+   "depth_balance": 7,
+   "stretch": 8,
+   "type_spread": 8,
+   "chart_share": 7
+  },
+  "folds": 8
+ }
+}
