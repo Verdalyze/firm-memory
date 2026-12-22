@@ -288,3 +288,45 @@ def test_convention_advice_is_opt_in_and_never_rejects():
     assert [p["slide"] for p in plain["picked"]] == [p["slide"] for p in advised["picked"]]
     assert "advice" not in plain["picked"][0]
     assert set(advised["picked"][0]["advice"]) == {"formats", "source_units", "palette", "alignment"}
+
+
+# --- wave 5 AD: give free vertical space out instead of rejecting it ------------------------------------------------
+
+SHORT = {"layout": "tables", "title": "Discounted cash flow", "source": "Filings", "panels": [dict(PROJ, row=1)]}
+
+
+def test_a_content_top_shows_space_pushed_under_the_heading_as_a_lead_band(monkeypatch):
+    monkeypatch.setattr(cp.collide, "collisions", lambda xml, tables=False: [])
+    m = _two_blocks(300, 330, 830, 1100)
+    m["body"] = [(t, n, x, y + 250, w, h, s) for t, n, x, y, w, h, s in m["body"]]
+    assert [b[0] for b in cp.rule_values(m)["bands"]] == []
+    assert [b[0] for b in cp.rule_values(m, top=0)["bands"]] == ["lead"]
+
+
+def test_distribute_gives_a_short_pages_space_out_without_breaking_a_rule():
+    for style in ("citi", None):
+        first = cp.rule_values(cp.measure(SHORT, style), SHORT, None, True)
+        b = cp.distribute(SHORT, style)
+        after = cp.rule_values(b["m"], b["slide"], None, True, b["top"])
+        assert b["step"] != "as drawn" and b["excess"] < cp._excess(first["bands"], cp.BALANCE)
+        assert not after["hits"] and after["min_pt"] >= first["min_pt"]
+        house = cp._house_pt(rp.load_style(style) if style else None, (1056, 816))
+        assert max(x for e in after["soft"]["frames"] for x in e[6]) <= house
+        assert {p for p, _, _ in after["bands"]} <= {"lead", "tail"}  # centred: space split above and below
+
+
+def test_distribute_leaves_a_page_within_the_limits_as_drawn():
+    tall = dict(PROJ, rows=PROJ["rows"] * 7, row=1)
+    sl = {"layout": "tables", "title": "Projections", "panels": [tall]}
+    b = cp.distribute(sl, "morgan-stanley")
+    assert b["step"] == "as drawn" and b["slide"] is sl and b["style"] == "morgan-stanley" and b["excess"] == 0
+
+
+def test_balance_is_opt_in_and_a_pick_carries_the_style_it_is_drawn_in():
+    lim = dict(cp.RELAXED, max_stretch=9)
+    plain = cp.compose(SHORT, style="citi", k=1, limits=lim)
+    bal = cp.compose(SHORT, style="citi", k=1, limits=lim, balance=True)
+    assert not plain["picked"] and plain["rejected"] == {"orphan": 1}  # 3/4 of the page empty under the table
+    p = bal["picked"][0]
+    assert isinstance(p["style"], dict) and p["slide"]["frame"]
+    assert "style" not in cp.compose(SHORT, style="citi", k=1, limits=dict(lim, max_band=0.9))["picked"][0]
