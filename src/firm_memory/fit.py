@@ -14,7 +14,7 @@ from . import compose as cp
 from . import render_pptx as rp
 from . import spec as sm
 
-NOTE_LINES = 4   # notes reserved under the content; the notes limit is the same 4 lines
+NOTE_LINES = 6   # notes reserved under the content; the notes limit is the same 6 lines
 EM = 0.55        # average advance of mixed text, in em (Arial, a little bold headroom)
 
 
@@ -34,7 +34,7 @@ def budget(profile, size) -> dict:
     top, bottom = profile.get("content_top", 0.15) * h_pt, profile["notes"]["bottom"] * h_pt
     avail = bottom - NOTE_LINES * note * rp.LINE - top
     cw = w_pt * (1 - 2 * profile.get("margin", 0.057))
-    num = (rp.text_w("$12,345.6", body) + 2 * getattr(rp, "CELL_MX", 0) + 0.08 * rp.EMU_IN) / rp.PT
+    num = (rp.text_w("1,234.5", body) + 2 * rp.CELL_MX) / rp.PT  # a typical figure, cell padding included
     hd, sub = profile["title"], profile.get("subtitle")
     title_w = w_pt * (hd.get("x1", 1 - profile.get("margin", 0.057)) - hd.get("x", profile.get("margin", 0.057)))
     tpt = _pt(hd["size"], size)
@@ -205,8 +205,9 @@ def thin(slide, slide_type) -> list[str]:
     if not tables:
         return []
     main = max(tables, key=_table_rows)
-    entries = [r for r in main.get("rows") or [] if r.get("style") != "subtotal"
-               and not _SUMMARY_ROW.search(str((r.get("cells") or [""])[0]))]
+    na = lambda r: sum(bool(sm._NA.match(str(c))) for c in (r.get("cells") or [])[1:]) * 2 > len(r.get("cells") or [])
+    entries = [r for r in main.get("rows") or [] if r.get("style") not in ("subtotal", "highlight")
+               and not _SUMMARY_ROW.search(str((r.get("cells") or [""])[0])) and not na(r)]  # the target is not a peer
     if len(entries) >= 3:
         return []
     return [f"table {main.get('title')!r} has only {len(entries)} peers or transactions, which reads as a thin page: "

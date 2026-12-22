@@ -69,10 +69,11 @@ def test_trial_reports_an_overfull_page_with_line_counts():
 
 def test_trial_passes_a_page_that_fits():
     b = fit.budget(CV, SIZE)
+    notes = ["(1) " + "word " * (b["notes_chars"] // 10)]  # notes half of their budget
     for n in (b["fill_rows"], b["rows"]):  # the stated window composes
-        picked, probs = fit.trial(_slide(_table(n)), CV, SIZE, b)
+        picked, probs = fit.trial(_slide(_table(n), footnotes=notes), CV, SIZE, b)
         assert picked["picked"] and probs == []
-    assert fit.trial(_slide(_table(b["fill_rows"] - 2)), CV, SIZE, b)[1]
+    assert fit.trial(_slide(_table(b["fill_rows"] - 2), footnotes=notes), CV, SIZE, b)[1]
 
 
 def test_tidy_merges_a_footnote_source_into_one_source_line():
@@ -103,6 +104,9 @@ def test_thin_flags_a_two_peer_table_only_on_peer_pages():
     two["panels"][0]["rows"].append({"cells": ["Median"] + ["1.0x"] * 5, "style": "subtotal"})
     assert fit.thin(two, "trading comps") and "only 2 peers" in fit.thin(two, "trading comps")[0]
     assert fit.thin(_slide(_table(5)), "precedent transactions") == []
+    target = _slide(_table(2))
+    target["panels"][0]["rows"].append({"cells": ["Target Co (reference)"] + ["n.a."] * 5})
+    assert fit.thin(target, "trading comps")  # wave 2 G EV-COMPS: two peers and an n.a. target row
     assert fit.thin(two, "DCF") == []
 
 
