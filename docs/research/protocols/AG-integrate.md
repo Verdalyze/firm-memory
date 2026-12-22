@@ -87,3 +87,12 @@ level must all be tokens of the source page (`scripts/wave4_v_exact.py`'s rule, 
 - R's deck experiment, view (b), with the best pool against V's numbers, if V's driver can read the best sweep
   without changes; otherwise not run and said so.
 - Run time per arm.
+
+## Deviation D1 (22 Dec, during the test 1 sweep, before any arm was scored)
+
+The best arm also tried `cp.continuation` on every table frame. On the dense DCF and comps contents one frame took
+up to an hour of the 15-worker pool, and after about two hours only 141 of 478 best frames were done. The sweep was
+stopped and resumed without the continuation step. Continuation pairs were registered as reported beside, not
+counted, so the three primary counts are unchanged in kind. What is lost: the "with a continuation pair" line covers
+only the first 141 frames, and the exactness check covers continuation halves only there. Nothing was scored before
+this change.

@@ -31,7 +31,7 @@ TABLES = dict(cp.STRICT, tables=True)
 BEST = {"calib": True, "anchor": True, "wide": True, "balance": "stretch", "tables": True, "conventions": True}
 ARMS = {
     "ktoday": {"calib": False, "anchor": False, "wide": False, "balance": False, "tables": False, "conventions": False},
-    "best": dict(BEST, continuation=True),
+    "best": dict(BEST),  # continuation pairs were registered as reported beside; dropped: hour-long jobs on dense DCF pages
     "best-calib": dict(BEST, calib=False, anchor=False),
     "best-wide": dict(BEST, wide=False),
     "best-balance": dict(BEST, balance=False),
@@ -128,9 +128,11 @@ def sweep(arms):
         out.parent.mkdir(parents=True, exist_ok=True)
         js = [(name, sid, fam, i, st, z, sl, gn) for sid, fam, frames, sl in k3.contents() for i, (st, z) in enumerate(frames)
               if not ARMS[name].get("only_auto") or not (st is None or isinstance(st, str))]
+        done = {(r["content"], r["frame"]) for r in _rows(out)} if out.exists() else set()  # resume
+        js = [j for j in js if (j[1], j[3]) not in done]
         js.sort(key=lambda j: -len(json.dumps(j[6])))
         t0 = time.time()
-        with multiprocessing.Pool(15) as pool, open(out, "w") as f:
+        with multiprocessing.Pool(15) as pool, open(out, "a") as f:
             for r in pool.imap_unordered(_one, js):
                 f.write(json.dumps(r) + "\n")
                 f.flush()

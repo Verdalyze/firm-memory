@@ -31,16 +31,16 @@ GREY = (200, 200, 200)
 # names, confidentiality stamps, deal code names and page numbers. Our Kestrel logo and page number are boxed from the
 # pptx shapes.
 _GS = [(0.035, 0.05, 0.12, 0.17), (0.84, 0.05, 0.97, 0.135), (0.925, 0.92, 0.975, 0.985)]
-_MS = [(0.045, 0.045, 0.185, 0.10), (0.045, 0.915, 0.16, 0.965), (0.92, 0.915, 0.965, 0.965)]
+_MS = [(0.045, 0.045, 0.185, 0.10), (0.045, 0.915, 0.16, 0.965, "real only"), (0.92, 0.915, 0.965, 0.965)]
 _CITI = [(0.87, 0.92, 0.99, 0.995)]
-_JPM = [(0.87, 0.025, 0.96, 0.07), (0.04, 0.93, 0.104, 0.995), (0.94, 0.93, 0.975, 0.995)]
+_JPM = [(0.87, 0.025, 0.96, 0.07), (0.04, 0.93, 0.104, 0.995, "real only"), (0.94, 0.93, 0.975, 0.995)]  # ours starts its notes where J.P. Morgan prints its mark
 _CV = [(0.72, 0.88, 0.885, 0.935), (0.905, 0.88, 0.94, 0.935)]
-_MO = [(0.04, 0.93, 0.16, 0.995), (0.84, 0.935, 0.965, 0.985)]
+_MO = [(0.04, 0.93, 0.16, 0.995, "real only"), (0.84, 0.935, 0.965, 0.985, "real only")]  # our notes run there
 MASKS = {
     "GS-FF": _GS, "GS-DCF": _GS, "GS-PREC": _GS, "MS-FF": _MS, "MS-DCF": _MS, "MS-PREC": _MS,
     "CITI-FF": _CITI, "CITI-DCF": _CITI, "CITI-PREM": _CITI, "JPM-FF": _JPM, "JPM-COMPS": _JPM, "JPM-DCF": _JPM,
-    "CV-COMPS": _CV, "CV-DCF": _CV, "CV-PREC": [(0.63, 0.95, 0.99, 0.995)],
-    "EV-PREM": [(0.86, 0.01, 0.97, 0.055), (0.04, 0.91, 0.155, 0.955), (0.47, 0.91, 0.53, 0.955), (0.83, 0.91, 0.97, 0.985)],
+    "CV-COMPS": _CV, "CV-DCF": _CV, "CV-PREC": [(0.635, 0.93, 0.99, 0.995)],
+    "EV-PREM": [(0.86, 0.01, 0.97, 0.055), (0.04, 0.918, 0.155, 0.96), (0.47, 0.918, 0.53, 0.96), (0.83, 0.918, 0.97, 0.985)],
     "EV-DCF": [(0.67, 0.02, 0.96, 0.065), (0.04, 0.905, 0.155, 0.945), (0.47, 0.905, 0.53, 0.945), (0.83, 0.9, 0.97, 0.97)],
     "KR-COMPS": [(0.88, 0.93, 0.985, 0.985)], "MO-DCF": _MO, "MO-PREM": _MO + [(0.82, 0.0, 1.0, 0.06)],
 }
@@ -181,9 +181,22 @@ def extras(n=12):
 
 # --- masked pairs -------------------------------------------------------------------------------------------------
 def our_boxes(pptx):
+    """Our marks: the logo, page number and page bar, and any non-notes shape that prints the Kestrel name (a
+    house footer)."""
+    import re
     m = cp.read(pptx)
-    return [(e[2] / m["W"], e[3] / m["H"], (e[2] + e[4]) / m["W"], (e[3] + e[5]) / m["H"])
-            for e in cp.elements(m["xml"]) if e[1].startswith(("Logo", "Page number"))]
+    out = []
+    for sp in re.findall(r"<p:sp>.*?</p:sp>", m["xml"], re.S):
+        name = re.search(r'name="([^"]*)"', sp).group(1)
+        txt = " ".join(re.findall(r"<a:t>([^<]*)</a:t>", sp)).lower()
+        if name.startswith(("Logo", "Page number", "Page bar")) or ("kestrel" in txt and not name.startswith("Notes")):
+            x, y = map(int, re.search(r'<a:off x="(-?\d+)" y="(-?\d+)"/>', sp).groups())
+            w, h = map(int, re.search(r'<a:ext cx="(\d+)" cy="(\d+)"/>', sp).groups())
+            if name.startswith(("Logo", "Page")):
+                out.append((x / m["W"], y / m["H"], (x + w) / m["W"], (y + h) / m["H"]))
+            else:  # a footer box is page-wide; its name runs about 0.13 of the page. On ours only: the real page's own footer has its box
+                out.append((x / m["W"], y / m["H"], min(x + w, x + 0.13 * m["W"]) / m["W"], (y + h) / m["H"], "ours only"))
+    return out
 
 
 def prepared(real, ours, real_boxes, our_box, out_real, out_ours):
@@ -195,7 +208,10 @@ def prepared(real, ours, real_boxes, our_box, out_real, out_ours):
     w = min(r.width, 1400)
     h = round(r.height * w / r.width)
     r, o = r.resize((w, h), Image.LANCZOS), o.resize((w, h), Image.LANCZOS)
-    for im, boxes in ((r, real_boxes), (o, our_box)):
+    # the same boxes on both sides, so their shape gives nothing away; a box tagged "real only" would cover our text
+    on_real = [b[:4] for b in real_boxes] + [b for b in our_box if len(b) == 4]
+    on_ours = [b for b in real_boxes if len(b) == 4] + [b[:4] for b in our_box]
+    for im, boxes in ((r, on_real), (o, on_ours)):
         dr = ImageDraw.Draw(im)
         for x0, y0, x1, y1 in boxes:
             pad = 0.004
@@ -253,7 +269,7 @@ def build():
     att = [it for it in items if it[0] == "attention"]
     order = base + att
     rng.shuffle(order)
-    q_base = [it for it in base if it[0] == "base"]
+    q_base = [it for it in order[:len(order) // 2] if it[0] == "base"]  # first half, so a repeat fits 8+ items later
     reps = rng.sample(q_base, 4)
     # a repeat goes at least 8 items after its first showing; place from the back
     seq = list(order)
