@@ -14,7 +14,7 @@ Can Firm Memory learn a firm's house style from its own decks, and then produce 
    - [swarm E](2026-12-23-swarm-e-fidelity.md)
 2. **The firm's grid can be extracted automatically from page images.** Title position comes out within 0.005 of the page on 13/16 held-out pages, along with colours and rules.
    - [swarm A](2026-12-23-swarm-a-style-extract.md)
-   - Fix for prose pages: [board 3 note](2026-12-23-board3-results.md) (Kroll body size).
+   - Fix for prose pages (Kroll body read at 2x): commit "style_extract: read evenly spaced paragraph lines as line height".
 3. **Generation is exact.** Zero invented numbers across waves C, L and T: every drawn number is checked against the source.
    - [swarm C](2026-12-23-swarm-c-generation.md), [wave 3 L](2026-12-23-wave3-l-fit.md), [wave 4 V](2026-12-23-wave4-v-forms.md)
 4. **Fit is the bottleneck, and our renderer was the main cause.** The banks' OWN content did not fit our renderer at their type size on 11 of 20 pages; fixes brought it to 5.
