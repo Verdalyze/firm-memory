@@ -156,3 +156,75 @@ def test_a_football_field_that_only_fits_in_horizontal_bands_is_measured_in_them
           "groups": [{"name": "Methods", "rows": [{"label": "DCF", "basis": "", "low": "12", "high": "20"}]}]}
     m = cp.measure(sl, style="morgan-stanley")
     assert "error" not in m and m["opts"] == {"horizontal_bands": True}
+
+
+# --- wave 3 K: clearly different variants -------------------------------------------------------------------------
+
+EV_BRIDGE = {"title": "Firm value adjustments", "kind": "labelled",
+             "rows": [{"cells": ["Firm value", "$1,618"]}, {"cells": ["(-) Debt", "(537)"]},
+                      {"cells": ["(+) Cash", "46"]}, {"cells": ["Less: NOLs written off", "13"]},
+                      {"cells": ["Equity value", "$1,114"]}, {"cells": ["Implied value per share", "$12.41"]}]}
+PROJ = {"title": "Projections ($m)", "kind": "table", "columns": ["", "2026E", "2027E", "2028E"],
+        "rows": [{"cells": ["Revenue", "$1,545", "1,742", "1,971"]}, {"cells": ["EBITDA", "275", "358", "423"]},
+                 {"cells": ["% margin", "17.8%", "20.6%", "21.5%"]}, {"cells": ["(-) Capex", "(101)", "(108)", "(118)"]}]}
+
+
+def _nums(node):
+    return sorted(re.sub(r"[$(),]", "", t) for t in cp_strings(node) if re.search(r"\d", t))
+
+
+def test_a_split_change_is_the_same_layout_and_a_new_arrangement_is_not():
+    cands = dict(cp.candidates(MS19_LIKE))
+    sig = lambda sl: cp.signature(cp.measure(sl, style="morgan-stanley"))
+    wide = copy.deepcopy(cands["rows112"])
+    narrow = copy.deepcopy(wide)
+    for p in narrow["panels"]:
+        if p.get("row") == 3:
+            p["width"] = 0.4 if p["title"] == "Take-privates" else 0.6
+    same, _ = cp.difference(sig(wide), sig(narrow))
+    rail = next(c for f, c in cp.candidates(MS19_LIKE) if f.endswith("notes-left")
+                and "error" not in cp.measure(c, style="morgan-stanley"))
+    other, terms = cp.difference(sig(wide), sig(rail))
+    assert same < cp.DISTINCT <= other and terms["family"] == 1.0
+
+
+def test_a_bridge_redraw_keeps_every_number_and_adds_up():
+    from firm_memory import render_charts as rc
+    got = cp.as_bridge(EV_BRIDGE)
+    bridge, rest = got
+    assert bridge["kind"] == "bridge" and not rc.check(bridge)
+    assert [s["value"] for s in bridge["steps"]] == ["$1,618", "(537)", "46", "(13)", "$1,114"]  # "Less" drawn as a fall
+    assert [r["cells"] for r in rest["rows"]] == [["Implied value per share", "$12.41"]]
+    assert _nums(got) == _nums(EV_BRIDGE)
+    assert cp.as_bridge(dict(EV_BRIDGE, rows=EV_BRIDGE["rows"][:2])) is None          # one item is not a bridge
+
+
+def test_a_projections_redraw_charts_the_headline_rows_and_keeps_the_rest():
+    chart, rest = cp.as_columns(PROJ)
+    assert chart["kind"] == "columns" and [s["name"] for s in chart["series"]] == ["Revenue", "EBITDA"]
+    assert chart["categories"] == ["2026E", "2027E", "2028E"]
+    assert [r["cells"][0] for r in rest["rows"]] == ["% margin", "(-) Capex"] and rest["columns"] == PROJ["columns"]
+    assert set(_nums([chart, rest])) - {"0"} == set(_nums(PROJ))  # "0" is the label format
+    assert cp.as_columns(dict(PROJ, columns=["", "Low", "Mid", "High"])) is None       # not periods
+
+
+def test_a_slides_own_side_column_is_never_replaced():
+    sl = dict(MS19_LIKE, side={"at": "right", "width": 0.3, "panels": [dict(TABLE, row=1)]})
+    for fam, c in cp.candidates(sl):
+        assert c["side"]["panels"][0]["title"] == "Build", fam
+
+
+def test_distinct_picks_are_strict_valid_and_clearly_different():
+    sl = {"layout": "tables", "title": "DCF", "footnotes": [], "source": "Model",
+          "panels": [dict(PROJ), dict(EV_BRIDGE), dict(BULLETS, title="Commentary")]}
+    res = cp.distinct(sl, style="morgan-stanley", size=(1056, 816), k=4)
+    picked = res["picked"]
+    assert len(picked) >= 2
+    for i, a in enumerate(picked):
+        for b in picked[i + 1:]:
+            assert cp.difference(a["sig"], b["sig"])[0] >= cp.DISTINCT
+    for p in picked:
+        total, why = cp.score(cp.measure(p["slide"], "morgan-stanley"), "morgan-stanley", 7.0, p["slide"], **cp.STRICT)
+        assert total is not None, why
+        assert set(_nums(cp._all_panels(p["slide"]))) - {"0"} == set(_nums(sl["panels"]))  # the same numbers
+    assert {p["form"] for p in picked} - {"as written"}  # a redrawn form of the same numbers is among them

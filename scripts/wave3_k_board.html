@@ -1,0 +1,62 @@
+<!DOCTYPE html><html><head><meta charset="utf-8"><title>Layout pairs 2: blind rating</title>
+<style>
+body{font:15px -apple-system,Helvetica,Arial,sans-serif;margin:0;background:#f4f4f2;color:#1a1a1a}
+header{position:sticky;top:0;background:#fff;border-bottom:1px solid #ddd;padding:10px 20px;display:flex;gap:20px;align-items:center;z-index:2;flex-wrap:wrap}
+header b{font-size:17px} .prog{color:#666}
+.tie{background:#fff7d6;border:1px solid #e8d27a;border-radius:5px;padding:6px 10px;font-size:14px}
+main{padding:16px 20px}
+.pair{display:grid;grid-template-columns:1fr 1fr;gap:14px}
+.side{background:#fff;border:3px solid transparent;border-radius:6px;padding:8px;cursor:pointer}
+.side.sel{border-color:#1a6fd1}.side img{width:100%;display:block;border:1px solid #e3e3e3}
+.side h3{margin:2px 0 6px;font-size:16px}
+.controls{display:flex;gap:10px;margin:14px 0;align-items:center;flex-wrap:wrap}
+button{font:inherit;padding:8px 16px;border:1px solid #bbb;border-radius:5px;background:#fff;cursor:pointer}
+button.on{background:#1a6fd1;color:#fff;border-color:#1a6fd1}
+label{user-select:none}
+input[type=text]{font:inherit;padding:7px;width:420px;border:1px solid #bbb;border-radius:5px}
+.nav{display:flex;gap:10px;margin-top:6px}
+.help{color:#666;font-size:13px}
+textarea{width:100%;height:120px;font:12px monospace}
+</style></head><body>
+<header><b>Which needs fewer edits to go in a top-bank board book?</b><span class="prog" id="prog"></span>
+<span class="tie">Tie is fine: if both pages are equally good, say so. If both are wrong, say that.</span>
+<span class="help">Keys: A / B / T (both acceptable) / W (both wrong) · 1 / 2 toggle "as-is" · ← → move</span></header>
+<main>
+<div class="controls">
+<button id="bA">A better</button><button id="bB">B better</button><button id="bT">Both acceptable (tie)</button><button id="bW">Both wrong</button>
+<label><input type="checkbox" id="accA"> A goes in as-is</label>
+<label><input type="checkbox" id="accB"> B goes in as-is</label>
+<input type="text" id="note" placeholder="Optional: first edit you'd make / why">
+</div>
+<div class="pair">
+<div class="side" id="sA"><h3>A</h3><img id="iA"></div>
+<div class="side" id="sB"><h3>B</h3><img id="iB"></div>
+</div>
+<div class="nav"><button id="prev">← Previous</button><button id="next">Next →</button><button id="exp">Export answers</button></div>
+<p class="help">Both pages in a pair show the same content; only the layout differs. Answers save in this browser automatically. When done (or any time), click Export and paste the text back to Claude.</p>
+<textarea id="out" style="display:none" readonly></textarea>
+</main>
+<script>
+const Q=__Q__;const K='fm-layout-pairs-v2';
+let st=JSON.parse(localStorage.getItem(K)||'{}');let i=+(st._i||0);
+const $=id=>document.getElementById(id);
+function save(){st._i=i;localStorage.setItem(K,JSON.stringify(st))}
+function cur(){return st[Q[i].q]||(st[Q[i].q]={})}
+function show(){const q=Q[i],a=cur();$('iA').src='img/'+q.a+'.png';$('iB').src='img/'+q.b+'.png';
+['A','B','T','W'].forEach(c=>$('b'+c).classList.toggle('on',a.c===c));
+$('sA').classList.toggle('sel',a.c==='A');$('sB').classList.toggle('sel',a.c==='B');
+$('accA').checked=!!a.accA;$('accB').checked=!!a.accB;$('note').value=a.note||'';
+const done=Q.filter(x=>st[x.q]&&st[x.q].c).length;$('prog').textContent=`Pair ${i+1} of ${Q.length} · ${done} answered`;save();window.scrollTo(0,0)}
+function pick(c){cur().c=c;save();show();setTimeout(()=>{if(i<Q.length-1){i++;show()}},250)}
+$('bA').onclick=()=>pick('A');$('bB').onclick=()=>pick('B');$('bT').onclick=()=>pick('T');$('bW').onclick=()=>pick('W');
+$('sA').onclick=()=>pick('A');$('sB').onclick=()=>pick('B');
+$('accA').onchange=e=>{cur().accA=e.target.checked;save()};$('accB').onchange=e=>{cur().accB=e.target.checked;save()};
+$('note').oninput=e=>{cur().note=e.target.value;save()};
+$('prev').onclick=()=>{if(i>0){i--;show()}};$('next').onclick=()=>{if(i<Q.length-1){i++;show()}};
+$('exp').onclick=()=>{const o=Q.map(x=>Object.assign({q:x.q},st[x.q]||{}));$('out').style.display='block';$('out').value=JSON.stringify(o);$('out').select();try{navigator.clipboard.writeText($('out').value)}catch(e){}};
+document.onkeydown=e=>{if(e.target.tagName==='INPUT'&&e.target.type==='text')return;const k=e.key.toLowerCase();
+if(k==='a')pick('A');else if(k==='b')pick('B');else if(k==='t')pick('T');else if(k==='w')pick('W');
+else if(k==='1'){cur().accA=!cur().accA;show()}else if(k==='2'){cur().accB=!cur().accB;show()}
+else if(e.key==='ArrowRight')$('next').click();else if(e.key==='ArrowLeft')$('prev').click()};
+show();
+</script></body></html>
