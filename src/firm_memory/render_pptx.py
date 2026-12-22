@@ -267,13 +267,25 @@ def _header(s, sl):
     return y + 0.14 * EMU_IN
 
 
+def _source_notes(sl):
+    """The source text and the other notes: a footnote that starts "Source:" joins the source line, never a second one."""
+    strip = lambda v: re.sub(r"^\s*sources?:\s*", "", v or "", flags=re.I)
+    src, notes = strip(sl.get("source")), []
+    for n in sl.get("footnotes") or []:
+        if re.match(r"\s*sources?:", n, re.I):
+            src = f"{src} {strip(n)}".strip() if strip(n) not in src else src
+        else:
+            notes.append(n)
+    return src, notes
+
+
 def _notes(s, sl):
     """Source line, then the notes as written, bottom-aligned above the footer; returns the block's top."""
     if STYLE:
         return _styled_notes(s, sl)
-    src = re.sub(r"^\s*sources?:\s*", "", sl.get("source") or "", flags=re.I)
+    src, notes = _source_notes(sl)
     paras = [("Source: " + src, False)] if src else []
-    paras += [(n, False) for n in sl.get("footnotes") or []]  # shown as written: the model marks them (1), (2)
+    paras += [(n, False) for n in notes]  # shown as written: the model marks them (1), (2)
     if not paras:
         return NOTES_BOTTOM * s.h
     for pt in [NOTE_PT - k * 0.5 for k in range(int((NOTE_PT - NOTE_FLOOR) * 2) + 1)]:
@@ -424,8 +436,8 @@ def _styled_notes(s, sl):
     notes.bottom; returns the content bottom."""
     nt = STYLE["notes"]
     floor = STYLE.get("content_bottom", nt["bottom"]) * s.h
-    src = re.sub(r"^\s*sources?:\s*", "", sl.get("source") or "", flags=re.I)
-    paras = (["Source: " + src] if src else []) + list(sl.get("footnotes") or [])
+    src, notes = _source_notes(sl)
+    paras = (["Source: " + src] if src else []) + notes
     if not paras:
         return floor - 0.1 * EMU_IN
     if nt.get("run_on"):
@@ -1404,6 +1416,18 @@ def _tables(s, sl, top, bottom, column_fallback=False, v2=False):
 # --- package -------------------------------------------------------------------------------------------------
 
 @contextlib.contextmanager
+def _type_cap(pt):
+    """Body type no larger than `pt` while drawing (panels that share a page with a football field)."""
+    global BODY_PT, BODY_FLOOR
+    saved = BODY_PT, BODY_FLOOR
+    BODY_PT, BODY_FLOOR = min(BODY_PT, pt), min(BODY_FLOOR, pt)
+    try:
+        yield
+    finally:
+        BODY_PT, BODY_FLOOR = saved
+
+
+@contextlib.contextmanager
 def _area(mx, cw):
     """Draw into the column [mx, mx + cw] (spec v2 side columns); restores the house margins after."""
     global MX, CW
@@ -1471,9 +1495,11 @@ def _slide_xml(sl, deck, page, h, horizontal_bands=False, column_fallback=False,
     top = _header(s, sl)
     bottom = _notes(s, sl) - (0 if STYLE and STYLE["body"].get("justify") else 0.12 * EMU_IN)  # justify: fill to the notes
     side, below = (sl.get("side"), sl.get("below")) if v2 else (None, None)
+    chart_type = _type_cap(8) if sl["layout"] == "football_field" else contextlib.nullcontext()
     if below and sl["layout"] == "football_field":  # v2: panels in a band under the chart
         cut = top + (bottom - top) * below["height"]
-        _panel_rows(s, below["panels"], cut + 0.18 * EMU_IN, bottom)
+        with _type_cap(8):  # tables beside a chart share its 8 pt value type, not the house body size
+            _panel_rows(s, below["panels"], cut + 0.18 * EMU_IN, bottom)
         bottom = cut
     if side and side.get("from") and sl["layout"] == "tables":  # v2: rows above `from` full width, the side beside the rest
         _side_from(s, sl, side, top, bottom)
@@ -1485,7 +1511,7 @@ def _slide_xml(sl, deck, page, h, horizontal_bands=False, column_fallback=False,
         left = side.get("at", "right") == "left"
         if left and sl["layout"] == "football_field":
             raise ValueError("a football-field side column goes on the right")
-        with _area(MX if left else MX + CW - sw, sw):
+        with _area(MX if left else MX + CW - sw, sw), chart_type:
             _panel_rows(s, side["panels"], top, bottom)
         area = _area(MX + sw + gap if left else MX, CW - sw - gap)
     else:

@@ -393,3 +393,26 @@ def test_strip_rules_follow_the_profile_table_rules(tmp_path):
     assert 'val="000000"' in rule(0) and 'val="404040"' in rule(1)
     render(_v2(slide), out)                                    # default house: as before
     assert 'val="C8C8C8"' in re.search(r'name="Strip rule 1".*?</p:cxnSp>', _slide(out, 1), re.S).group(0)
+
+
+def test_a_footnote_that_starts_with_source_joins_the_source_line(tmp_path):
+    slide = dict(EXAMPLE["slides"][1], source="Company proxy statement.",
+                 footnotes=["Source: Company filings. Present values as of 9/30/26.", "(1) Pro forma."])
+    for style in (None, STYLE):
+        out = tmp_path / "n.pptx"
+        render(_v2(slide), out, style=style)
+        xml = _slide(out, 1)
+        assert xml.count(">Source: ") == 1 and "Present values as of 9/30/26." in xml and ">(1) Pro forma.<" in xml
+
+
+def test_a_table_under_a_football_field_takes_the_chart_type_size(tmp_path):
+    slide = copy.deepcopy(EXAMPLE["slides"][0])
+    table = {"title": "Implied metrics", "kind": "table", "columns": ["Share price", "15.75", "17.60"],
+             "rows": [{"cells": ["Premium to unaffected", "–", "12%"]}]}
+    slide["below"] = {"height": 0.75, "panels": [table]}
+    out = tmp_path / "b.pptx"
+    big = dict(copy.deepcopy(STYLE), body=dict(STYLE["body"], size=0.03))  # a house body size far above the chart's
+    render(_v2(slide), out, style=big)
+    sizes = {int(v) for v in re.findall(r'sz="(\d+)"', re.search(r'name="Table: Implied metrics".*?</p:graphicFrame>',
+                                                                  _slide(out, 1), re.S).group(0))}
+    assert max(sizes) <= 800                                   # the chart's 8 pt values, not the house body size
