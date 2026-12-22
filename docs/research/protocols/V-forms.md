@@ -111,3 +111,22 @@ the mean of its two pages) in the DP.
 
 Every new form's PNG is looked at before any visual claim; contact sheets go to
 `<workspace>/firm-memory-wave4-v/`. No model calls.
+
+## Amendment V1 (after run 1's first pass and its contact sheets; before any deck was run)
+
+Looking at every new form's contact sheet (`firm-memory-wave4-v/sweep-v0/look-*.png`, the first pass) showed two defects that the
+strict rules did not catch:
+
+1. **Stretched cards.** A card grid filled whatever height its row was given, so a continued page holding only a
+   few short terms became four page-sized tinted boxes, and strict scored it as full (it reads shape boxes).
+   Fix: a card row grows by at most half its own text height; the rest of the slot stays empty, where the band and
+   orphan rules see it.
+2. **Redraw of a redraw.** In a continuation half, the table an earlier redraw left behind (the projection rows
+   not charted) was redrawn again as a second, untitled single-series chart. Fix: what a redraw leaves as a table
+   is marked `rest` and never redrawn again. Also, a table cut to some of its columns keeps a spanner only if all
+   its columns are kept (re-indexed).
+
+Run 1 is re-run in full with these fixes, after merging `research/benchmark-validity` (its renderer changes are
+opt-in fit options plus per-row cell padding in house styles). Both passes are reported; the decks use the re-run.
+Wave 3 K's distinct (wide off) is also re-run on the same renderer, so the effect of the new forms is separated
+from renderer drift since wave 3 K. Nothing else changes.

@@ -321,7 +321,8 @@ def _columns(s, p, x, y, w, h, pt):
 def _cards(s, p, x, y, w, h, pt):
     """Key terms as a grid of cards (rows [{"cells": [label, value]}], `per_row` 2 or 3, else the most that fit): a
     tinted card per term, its label in the house's primary colour over the value, wrapped; a "highlight" row is a
-    primary card with white text. Rows of cards share the height; a short last row widens its cards to the edge."""
+    primary card with white text. Rows of cards share spare height up to half their own; a short last row widens its
+    cards to the edge."""
     t, rows = rp.THEME, p["rows"]
     gap, pad, lh = 0.12 * IN, 0.08 * IN, pt * rp.LINE * rp.PT
     for per in [p["per_row"]] if p.get("per_row") else (3, 2):
@@ -338,7 +339,9 @@ def _cards(s, p, x, y, w, h, pt):
             break
     else:
         raise ValueError("cards do not fit")
-    extra = (h - sum(need) - gap * (len(grid) - 1)) / len(grid)
+    # rows share spare height, but a card grows by at most half its text: a tall tinted box with little in it is the
+    # sparse page the strict rules must still see as empty (wave 4 V amendment V1)
+    extra = min((h - sum(need) - gap * (len(grid) - 1)) / len(grid), 0.5 * min(need))
     cy = y
     for g, c, n in zip(grid, cell, need):
         rh, cx = n + extra, x

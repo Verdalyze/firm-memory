@@ -171,3 +171,22 @@ def test_wide_distinct_picks_are_strict_valid_and_show_the_same_numbers(sid):
         total, why = cp.score(cp.measure(p["slide"], None, (1600, 900)), None, 7.0, p["slide"], **cp.RELAXED)
         assert total is not None, why
         assert tokens(cp._all_panels(p["slide"])) == tokens(panels)
+
+
+def test_amendment_v1_rests_are_not_redrawn_again_and_spanners_follow_their_columns():
+    from test_compose import PROJ
+    chart, rest = cp.as_columns(PROJ)
+    assert rest["rest"] and cp.redrawn({"layout": "tables", "title": "x", "panels": [rest], "footnotes": [], "source": "s"},
+                                       wide=True) == []
+    t = dict(PREMIA, columns=["Reference point", "Price", "Premium"], spanners=[{"label": "As of", "from": 1, "to": 2}])
+    _, rest = cp.as_premia(t)
+    assert "spanners" not in rest  # the spanner's columns are not all kept
+
+
+def test_amendment_v1_cards_do_not_stretch_to_fill_a_tall_slot(tmp_path):
+    (cards,) = cp.as_cards(TERMS)
+    sl = {"layout": "tables", "title": "T", "panels": [dict(cards, row=1)], "footnotes": [], "source": "S"}
+    rp.render({"spec": 2, "deck": {"firm": "Kestrel Lane Advisory"}, "slides": [sl]}, tmp_path / "s.pptx", (1600, 900))
+    m = cp.read(tmp_path / "s.pptx")
+    card = [e for e in m["body"] if e[1].startswith("Card: ")]
+    assert max(e[5] for e in card) < 0.25 * m["H"]  # three short terms stay short cards

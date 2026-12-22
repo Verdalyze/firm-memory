@@ -527,7 +527,7 @@ def _rest(p, keep):
     """`p` with only the rows at indices `keep` (and no title: the redrawn part carries it), or None."""
     if not keep:
         return None
-    return dict(copy.deepcopy(p), title="", rows=[copy.deepcopy(p["rows"][i]) for i in keep])
+    return dict(copy.deepcopy(p), title="", rows=[copy.deepcopy(p["rows"][i]) for i in keep], rest=True)
 
 
 def as_bridge(p):
@@ -611,6 +611,8 @@ def redrawn(slide, wide=False):
                 ("cards", as_cards))
     for i, p in enumerate(slide["panels"]):
         for tag, f in fns:
+            if p.get("rest"):  # what an earlier redraw left as a table is not redrawn again (amendment V1)
+                continue
             got = f(p)
             if got:
                 subs.append((tag, i, got))
@@ -778,10 +780,17 @@ def _col(p, j):
 def _sub_table(p, cols, rows=None, title=""):
     """`p` with only the columns at `cols` (alignment kept) and the rows at `rows` (all by default)."""
     rows = range(len(p["rows"])) if rows is None else rows
-    q = dict(copy.deepcopy(p), title=title, columns=[p["columns"][j] for j in cols],
+    q = dict(copy.deepcopy(p), title=title, columns=[p["columns"][j] for j in cols], rest=True,
              rows=[dict(copy.deepcopy(p["rows"][n]), cells=[p["rows"][n]["cells"][j] for j in cols]) for n in rows])
     if p.get("align"):
         q["align"] = [p["align"][j] for j in cols]
+    cols = list(cols)
+    if q.get("spanners"):  # spanners over kept, adjacent columns only, re-indexed
+        q["spanners"] = [dict(sp, **{"from": cols.index(sp["from"]), "to": cols.index(sp["to"])})
+                         for sp in p["spanners"] if all(j in cols for j in range(sp["from"], sp["to"] + 1))
+                         and cols.index(sp["to"]) - cols.index(sp["from"]) == sp["to"] - sp["from"]]
+        if not q["spanners"]:
+            q.pop("spanners")
     return q
 
 
