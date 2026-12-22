@@ -73,8 +73,11 @@ def trace(root, hidden, complete_names, model):
         else:
             ask.assert_called_once()
             prompt = ask.call_args.args[0]
-            assert '[CLIENT]' in prompt and '[EMAIL]' in prompt
             result['prompt'] = hits(prompt)
+            if result['prompt']:
+                raise AssertionError(f"Unexpected markers in model prompt: {result['prompt']}")
+            assert 'title: topic → sentence' in prompt and '2 edits' in prompt
+            assert 'Revenue growth is strong' not in prompt and '[EMAIL]' not in prompt
         result['draft'] = hits(review.read_text())
         cli.standard_approve(firm,store,review.parent.name,digest,'fixture',names)
     tools = serve.tools_for(store,None,firm=firm)

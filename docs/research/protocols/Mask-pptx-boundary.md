@@ -6,7 +6,7 @@ Exploratory engineering check of the local ingestion and house-standard path. Ru
 
 Each condition uses four small PPTX reader fixtures across two matters, two versions per matter, with identical title edits, six review comments including threaded replies, and 16 case-insensitive literal markers. Two matching edits produce a real recurring rule and exemplars. Conditions vary the second slide's PowerPoint visibility flag, the client list, and whether the draft requests a model. The complete list adds the three previously unlisted names found in the prompt. This is a diagnostic control, not a recall estimate.
 
-## Observed results
+## Baseline at 561427b
 
 | Second slide | Name list | Draft route | Intercepted prompt | Review HTML | Approved house standard and exemplars |
 | --- | --- | --- | --- | --- | --- |
@@ -23,6 +23,10 @@ The title marker was a lowercase project alias. Another lowercase alias appeared
 - `ingest.ingest` persisted raw file and matter identifiers, creator, author, review text, email, figures, replies and edited titles in local JSONL files in all conditions. The original source file remains private input. Adding names during drafting leaves those local records unchanged.
 - `office` includes hidden slides without recording the visibility flag. `standard.model_prompt` accepts every anonymized review comment and selected before/after examples. `anonymise._uncertain` admits lowercase ASCII and familiar finance vocabulary. `leak_check` compares names, people and previously flagged tokens. An omitted alias can therefore survive both draft and approval checks.
 
+## Counts-only prompt retest
+
+The regression check first failed on the baseline with all three markers in the visible, partial-list prompt. After the CLI switched to known rule patterns and support counts with empty example and comment lists, the same six conditions passed. Every intercepted prompt contained the expected title pattern and two edits. None contained any of the 16 literal markers, the example phrase or the email placeholder. Local-mode checks confirmed no model request. The remaining columns of the baseline table were unchanged, including the hidden title in approved outputs with partial lists. This change narrows one outbound path. A connected assistant requesting the approved standard or exemplars can still receive locally approved free text.
+
 ## Design implications
 
-Protect the local store as raw deal material. Carry slide visibility through ingestion and exclude hidden content from examples and comments by default. Preview the exact masked outbound payload before any optional model call, including comments and replies. Offer a rules-only path that omits free text from both provider prompts and approved exemplars. Repeat these paired controls after any policy change. This trace covers one production path with synthetic fields, without testing live providers, SharePoint sync, arbitrary files or tenant isolation.
+Protect the local store as raw deal material. Carry slide visibility through ingestion and exclude hidden content from examples and comments by default. Keep free text out of optional model prompts. Offer a rules-only approval and serving path that also omits exemplars. Repeat these paired controls after any policy change. This trace covers one production path with synthetic fields, without testing live providers, SharePoint sync, arbitrary files or tenant isolation.
