@@ -469,3 +469,140 @@ def test_v2_tables_tighten_row_padding_before_failing(tmp_path):
     out = tmp_path / "v2.pptx"
     render(_v2(slide), out, size=(1600, 900))
     assert 'marT="4572"' in _slide(out, 1)                 # 0.005in cell margins in the dense table
+
+
+# --- house styles (style=) ---------------------------------------------------------------------------------------
+
+STYLE = {
+    "slug": "test-house", "font": "Arial", "margin": 0.03,
+    "palette": {"primary": "123456", "accent": "AB0000", "text": "111111"},
+    "families": [["00AA88", "007766"], ["0055AA", "003366"]], "reference_family": ["0055AA", "003366"],
+    "logo": {"x": 0.03, "y": 0.03, "w": 0.2, "h": 0.03, "color": "333333"},
+    "tag": {"text": "CONFIDENTIAL", "x1": 0.97, "y": 0.05, "size": 0.01, "color": "444444", "spacing": 300},
+    "rules": [{"y": 0.11, "x0": 0.03, "x1": 0.97, "color": "A8A8A8", "pt": 0.75}],
+    "title": {"size": 0.045, "bold": False, "color": "2B2D33", "case": "sentence", "top": 0.12},
+    "subtitle": {"size": 0.025, "bold": False, "italic": True, "color": "8C6A44", "gap": 0.004},
+    "content_top": 0.2,
+    "body": {"size": 0.013, "row_pitch": 1.25},
+    "table": {"header_color": "000000", "header_rule": ["000000", 0.75], "row_rule": ["404040", 0.5],
+              "last_rule": ["000000", 0.75]},
+    "panel_title": {"size": 0.016, "bold": True, "color": "1E90C8"},
+    "notes": {"size": 0.011, "color": "7A7A82", "italic": True, "run_on": True, "bottom": 0.99, "x0": 0.1,
+              "x1": 0.9},
+    "footer": {"band": {"y": 0.94, "color": "F6F7F9"}, "rule": None, "y": 0.955, "size": 0.012,
+               "color": "000000", "page_bar": True},
+    "reference_line": {"color": "808080", "emphasis_color": "C00000", "pt": 1, "dash": "dash"},
+}
+
+
+def _styled(tmp_path, style=STYLE, spec=EXAMPLE, name="styled.pptx"):
+    out = tmp_path / name
+    render(spec, out, style=style)
+    return out
+
+
+def test_style_none_is_the_default_and_a_styled_render_leaves_no_trace(tmp_path):
+    plain = _render(tmp_path)
+    _styled(tmp_path)
+    again = tmp_path / "again.pptx"
+    render(EXAMPLE, again, style=None)
+    for n in (1, 2):
+        assert _slide(plain, n) == _slide(again, n)
+
+
+def test_style_sets_heading_size_weight_colour_case_and_italic_subtitle(tmp_path):
+    xml = _slide(_styled(tmp_path), 2)
+    title = re.search(r'name="Title".*?</p:sp>', xml, re.S).group(0)
+    assert 'b="0"' in title and 'val="2B2D33"' in title
+    assert ">Comparable companies analysis<" in title             # sentence case
+    size = int(re.search(r'sz="(\d+)"', title).group(1)) / 100
+    assert size == pytest.approx(0.045 * 540, abs=0.6)          # 16:9 slide is 540 pt tall
+    sub = re.search(r'name="Subtitle".*?</p:sp>', xml, re.S).group(0)
+    assert 'i="1"' in sub and 'val="8C6A44"' in sub
+    x, y, w, h = _shape(xml, "Title")
+    assert x == round(0.03 * 12192000)
+
+
+def test_style_draws_rules_logo_block_with_the_deck_firm_tag_and_footer_band(tmp_path):
+    xml = _slide(_styled(tmp_path), 1)
+    _, y, _, _ = _shape(xml, "Header rule 0")
+    assert y == round(0.11 * 6858000)
+    logo = re.search(r'name="Logo block".*?</p:sp>', xml, re.S).group(0)
+    assert "KESTREL LANE ADVISORY" in logo.upper()
+    assert "CONFIDENTIAL" in xml and 'spc="300"' in xml
+    _, by, _, _ = _shape(xml, "Footer band")
+    assert by == round(0.94 * 6858000)
+
+
+def test_style_run_on_notes_are_one_italic_paragraph_in_their_column(tmp_path):
+    xml = _slide(_styled(tmp_path), 1)
+    notes = re.findall(r'name="Notes[^"]*".*?</p:sp>', xml, re.S)
+    assert len(notes) == 1 and 'i="1"' in notes[0]
+    x, y, w, h = _shape(xml, "Notes")
+    assert x == round(0.1 * 12192000) and y + h == pytest.approx(0.99 * 6858000, abs=2)
+
+
+def test_style_two_column_notes_split_into_two_boxes(tmp_path):
+    style = copy.deepcopy(STYLE)
+    style["notes"].update(run_on=False, columns=2)
+    xml = _slide(_styled(tmp_path, style), 1)
+    assert len(re.findall(r'name="Notes( \d)?"', xml)) == 2
+
+
+def test_style_row_pitch_makes_tables_denser_than_the_default(tmp_path):
+    def row_h(xml):
+        return [int(v) for v in re.findall(r'<a:tr h="(\d+)"', _frame(xml, "Table: Selected public companies")[3])]
+    plain, dense = row_h(_slide(_render(tmp_path), 2)), row_h(_slide(_styled(tmp_path), 2))
+    assert max(dense[1:]) < min(plain[1:])
+    body_pt = 0.013 * 540
+    assert max(dense[1:]) <= 1.25 * body_pt * 12700 + 0.012 * 914400
+
+
+def test_style_colours_football_field_families_and_reference_lines(tmp_path):
+    xml = _slide(_styled(tmp_path), 1)
+    assert 'val="00AA88"' in re.search(r'name="Bar: Comparable companies".*?</p:sp>', xml, re.S).group(0)
+    assert 'val="0055AA"' in re.search(r'name="Bar: Analyst price targets".*?</p:sp>', xml, re.S).group(0)
+    assert 'val="C00000"' in re.search(r'name="Line: Offer price".*?</p:cxnSp>', xml, re.S).group(0)
+
+
+def test_style_loads_from_a_path_and_from_a_bundled_slug(tmp_path):
+    import json
+    p = tmp_path / "house.json"
+    p.write_text(json.dumps(STYLE))
+    a, b = _styled(tmp_path, p, name="a.pptx"), _styled(tmp_path, STYLE, name="b.pptx")
+    assert _slide(a, 1) == _slide(b, 1)
+    render(EXAMPLE, tmp_path / "ms.pptx", style="morgan-stanley")
+
+
+BANK_WORDS = re.compile(r"morgan|stanley|goldman|sachs|j\.?\s?p\.?\s?morgan|chase|citi(?!es)|citigroup|investment banking",
+                        re.I)
+
+
+@pytest.mark.parametrize("slug", ["morgan-stanley", "goldman-sachs", "jp-morgan", "citi"])
+def test_bundled_profiles_render_and_never_print_a_bank_name(tmp_path, slug):
+    from firm_memory.render_pptx import load_style
+    style = load_style(slug)
+    assert style["font"] in ("Arial", "Helvetica", "Times New Roman") and style.get("font_observed")
+    out = tmp_path / f"{slug}.pptx"
+    render(EXAMPLE, out, style=style)
+    with zipfile.ZipFile(out) as z:
+        for n in z.namelist():
+            if n.endswith(".xml"):
+                drawn = " ".join(re.findall(r"<a:t>([^<]*)</a:t>", z.read(n).decode()))
+                assert not BANK_WORDS.search(drawn), (n, BANK_WORDS.search(drawn))
+
+
+def test_style_bar_height_highlight_rules_and_grid_base_fill(tmp_path):
+    style = copy.deepcopy(STYLE)
+    style.update(bar_height=0.9, grid={"base_fill": None})
+    style["table"]["highlight_rule"] = ["000000", 0.75]
+    thin, thick = _slide(_styled(tmp_path), 1), _slide(_styled(tmp_path, style, name="thick.pptx"), 1)
+    assert _shape(thick, "Bar: Sum of the parts")[3] > _shape(thin, "Bar: Sum of the parts")[3]
+    xml = _slide(_styled(tmp_path, style, name="t.pptx"), 2)
+    soho = re.search(r'<a:tc>(?:(?!</a:tc>).)*?>Soho House \(unaffected\)</a:t>.*?</a:tc>', xml, re.S).group(0)
+    assert re.search(r'<a:lnT w="9525"><a:solidFill><a:srgbClr val="000000"/>', soho)
+    grid = _v2({"layout": "tables", "title": "Grid", "panels": [
+        {"title": "g", "kind": "grid", "row_header": "WACC", "col_header": "g", "columns": ["1%", "2%"],
+         "rows": [{"label": "9%", "cells": ["1", "2"]}, {"label": "10%", "cells": ["3", "4"]}], "row": 1}]})
+    gx = _slide(_styled(tmp_path, style, grid, "g.pptx"), 1)
+    assert 'val="E3EEF8"' not in gx.split('name="Grid: g"')[1]

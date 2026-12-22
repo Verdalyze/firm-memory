@@ -1,0 +1,144 @@
+{
+ "slug": "goldman-sachs",
+ "schema": 1,
+ "measured_from": [
+  "0001104659-26-043531 ex99-cxiii img005",
+  "img006",
+  "img008"
+ ],
+ "font": "Arial",
+ "font_observed": "grotesque sans, Arial class (Arial R leg, square dots, bold title); matches an independent Arial Bold 22pt fit",
+ "margin": 0.045,
+ "palette": {
+  "primary": "1C386A",
+  "primary_mid": "2B4F8A",
+  "accent": "7399C6",
+  "accent_light": "B8CCE4",
+  "tint": "FFFF99",
+  "text": "000000",
+  "grey_dark": "404040",
+  "grey": "8C8C8C",
+  "grey_light": "B0B0B0",
+  "grey_faint": "E9E9E9"
+ },
+ "families": [
+  [
+   "1C386A",
+   "0A3055"
+  ],
+  [
+   "7399C6",
+   "1C386A"
+  ],
+  [
+   "A80000",
+   "600000"
+  ],
+  [
+   "F08820",
+   "A05010"
+  ]
+ ],
+ "reference_family": [
+  "D0D0D0",
+  "808080"
+ ],
+ "logo": {
+  "x": 0.045,
+  "y": 0.072,
+  "w": 0.062,
+  "h": 0.082,
+  "text": "firm",
+  "color": "0A3055"
+ },
+ "tag": null,
+ "rules": [
+  {
+   "y": 0.197,
+   "x0": 0.045,
+   "x1": 0.955,
+   "color": "484848",
+   "pt": 1.0
+  }
+ ],
+ "title": {
+  "size": 0.036,
+  "bold": true,
+  "italic": false,
+  "color": "0A3055",
+  "case": "as-is",
+  "top": 0.083,
+  "x": 0.134,
+  "x1": 0.83,
+  "max_lines": 2
+ },
+ "subtitle": {
+  "size": 0.028,
+  "bold": true,
+  "italic": false,
+  "color": "0A3055",
+  "gap": 0.004
+ },
+ "content_top": 0.215,
+ "body": {
+  "size": 0.0132,
+  "row_pitch": 1.43,
+  "air": 0
+ },
+ "table": {
+  "header_color": "000000",
+  "header_rule": [
+   "000000",
+   0.75
+  ],
+  "row_rule": null,
+  "last_rule": [
+   "000000",
+   0.75
+  ],
+  "header_fill": null,
+  "highlight_rule": [
+   "000000",
+   0.75
+  ]
+ },
+ "panel_title": {
+  "size": 0.015,
+  "bold": true,
+  "color": "1C386A"
+ },
+ "notes": {
+  "size": 0.011,
+  "color": "000000",
+  "italic": true,
+  "run_on": false,
+  "columns": 1,
+  "bottom": 0.968,
+  "x1": 0.9
+ },
+ "content_bottom": 0.93,
+ "footer": {
+  "rule": {
+   "y": 0.932,
+   "color": "484848",
+   "pt": 1.0
+  },
+  "band": null,
+  "text": "none",
+  "y": 0.937,
+  "size": 0.0118,
+  "color": "000000",
+  "page_x1": 0.954,
+  "page_bar": "right"
+ },
+ "reference_line": {
+  "color": "000000",
+  "emphasis_color": "000000",
+  "pt": 1.0,
+  "dash": "dash"
+ },
+ "bar_height": 0.6,
+ "grid": {
+  "base_fill": null
+ }
+}

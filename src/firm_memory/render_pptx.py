@@ -31,6 +31,7 @@ fraction of slide width W / height H) from real board books in corpus/edgar:
 Colours come from THEME (two blue families plus greys; no bank's brand colours), never from the spec.
 Text never overflows: every box is sized from its content with a font-size floor; if it cannot fit, ValueError.
 """
+import json
 import re
 import shutil
 import subprocess
@@ -68,6 +69,7 @@ NOTE_PT, NOTE_FLOOR = 7, 6
 FOOT_RULE_Y = 0.93
 NOTES_BOTTOM = 0.92
 LINE = 1.2                              # line height / font size
+STYLE = None                            # a house-style profile while render(style=...) runs
 
 # Helvetica/Arial advance widths (1/1000 em) for ASCII 32..126; other characters count as 600.
 _AW = [int(v) for v in (
@@ -215,6 +217,8 @@ DENSE_MY = round(0.005 * EMU_IN)  # spec v2 dense tables only
 # --- page furniture ------------------------------------------------------------------------------------------
 
 def _header(s, sl):
+    if STYLE:
+        return _styled_header(s, sl)
     t = THEME
     pt, lines = fit(sl["title"], CW, 2 * TITLE_PT * LINE * PT, TITLE_PT, TITLE_FLOOR, bold=True)
     h = len(lines) * pt * LINE * PT
@@ -231,6 +235,8 @@ def _header(s, sl):
 
 def _notes(s, sl):
     """Source line, then the notes as written, bottom-aligned above the footer; returns the block's top."""
+    if STYLE:
+        return _styled_notes(s, sl)
     src = re.sub(r"^\s*sources?:\s*", "", sl.get("source") or "", flags=re.I)
     paras = [("Source: " + src, False)] if src else []
     paras += [(n, False) for n in sl.get("footnotes") or []]  # shown as written: the model marks them (1), (2)
@@ -251,6 +257,8 @@ def _notes(s, sl):
 
 
 def _footer(s, deck, page):
+    if STYLE:
+        return _styled_footer(s, deck, page)
     t, pt, y = THEME, 7.5, FOOT_RULE_Y * s.h
     line(s, "Footer rule", MX, y, MX + CW, y, t["grey_light"], 0.75)
     h, y = pt * LINE * PT, y + 0.07 * EMU_IN
@@ -259,6 +267,154 @@ def _footer(s, deck, page):
     text(s, "Footer firm", MX, y, CW * 0.4, h, [firm], pt, t["primary"], bold=True)
     text(s, "Footer status", MX + CW * 0.3, y, CW * 0.4, h, [status], pt, t["grey"], algn="ctr")
     text(s, "Page number", MX + CW * 0.8, y, CW * 0.2, h, [str(page)], pt, t["grey_dark"], algn="r")
+
+
+# --- house styles (render(style=...)) ----------------------------------------------------------------------------
+
+STYLES = Path(__file__).parent / "styles"
+_ASC = 0.19                                       # Arial: cap top sits ~0.19 em below the top of a 100% line box
+
+
+def load_style(style):
+    """A profile dict from a dict, a JSON path, or a bundled slug (firm_memory/styles/<slug>.json)."""
+    if isinstance(style, dict):
+        return style
+    p = Path(style)
+    if not p.exists():
+        p = STYLES / f"{style}.json"
+    if not p.exists():
+        raise ValueError(f"unknown house style {style!r}")
+    return json.loads(p.read_text())
+
+
+def _use_style(st, h):
+    """Points the module's house constants at profile `st` for slide height `h`; returns the old values.
+    shortcut: swaps module globals, so concurrent renders in one process would clash; upgrade to a passed context then."""
+    keys = ("STYLE", "THEME", "MX", "CW", "TITLE_PT", "TITLE_FLOOR", "SUB_PT", "SUB_FLOOR", "BODY_PT", "BODY_FLOOR",
+            "NOTE_PT", "NOTE_FLOOR", "CELL_MY")
+    saved = {k: globals()[k] for k in keys}
+    pt = lambda frac: round(frac * h / PT * 2) / 2           # profile sizes are fractions of page height (em)
+    mx = round(st.get("margin", 0.057) * W)
+    body = pt(st["body"]["size"])
+    globals().update(
+        STYLE=st, THEME={**THEME, "font": st.get("font", "Arial"), **st.get("palette", {})}, MX=mx, CW=W - 2 * mx,
+        TITLE_PT=pt(st["title"]["size"]), TITLE_FLOOR=pt(st["title"]["size"]) - 4,
+        SUB_PT=pt(st.get("subtitle", st["title"])["size"]), SUB_FLOOR=pt(st.get("subtitle", st["title"])["size"]) - 2,
+        BODY_PT=body, BODY_FLOOR=max(body - 2, 6), NOTE_PT=pt(st["notes"]["size"]),
+        NOTE_FLOOR=max(pt(st["notes"]["size"]) - 1.5, 5),
+        CELL_MY=round(max((st["body"]["row_pitch"] - LINE) * body * PT / 2, 0.003 * EMU_IN)))
+    return saved
+
+
+def _case(txt, case):
+    if case == "upper":
+        return txt.upper()
+    if case == "sentence":  # keep acronyms and words with inner capitals (DCF, WACC, McDonald)
+        words = txt.split(" ")
+        return " ".join(w if i == 0 or sum(c.isupper() for c in w) > 1 else w.lower() for i, w in enumerate(words))
+    return txt
+
+
+def _styled_header(s, sl):
+    """Profile heading: fixed rules, a reserved logo block (fictional firm name or blank), an optional tag,
+    the title at the measured cap-top, then the subtitle; returns where content may start."""
+    st, t = STYLE, THEME
+    for i, r in enumerate(st.get("rules") or []):
+        line(s, f"Header rule {i}", r["x0"] * W, r["y"] * s.h, r["x1"] * W, r["y"] * s.h, r["color"], r["pt"])
+    lg = st.get("logo")
+    if lg:  # the bank's mark is never drawn: the block stays blank or carries the deck's (fictional) firm name
+        x, y, w, h = lg["x"] * W, lg["y"] * s.h, lg["w"] * W, lg["h"] * s.h
+        name = (getattr(s, "deck", None) or {}).get("firm", "Kestrel Lane Advisory") if lg.get("text", "firm") else ""
+        paras = None
+        if name:
+            try:
+                fpt, fl = fit(name, w, h, max(h / PT / LINE, 6), 5, bold=True)
+                paras = [_p([_run(ln, fpt, lg.get("color", t["text"]), True)], lg.get("align", "l"), fpt) for ln in fl]
+            except ValueError:
+                pass  # too small for the name: the block stays blank
+        shape(s, "Logo block", x, y, w, h, paras=paras, anchor="ctr")
+    tg = st.get("tag")
+    if tg:
+        tpt = round(tg["size"] * s.h / PT * 2) / 2
+        tw = text_w(tg["text"], tpt) + len(tg["text"]) * tg.get("spacing", 0) / 100 * PT + 0.05 * EMU_IN
+        shape(s, "Tag", tg["x1"] * W - tw, tg["y"] * s.h, tw, tpt * LINE * PT, paras=[
+            _p([_run(tg["text"], tpt, tg["color"]).replace(' dirty="0"', f' spc="{tg.get("spacing", 0)}" dirty="0"')],
+               "r", tpt)])
+    hd = st["title"]
+    x = hd.get("x", st.get("margin", 0.057)) * W
+    w = hd.get("x1", 1 - st.get("margin", 0.057)) * W - x
+    title = _case(sl["title"], hd.get("case"))
+    pt, lines = fit(title, w, hd.get("max_lines", 2) * TITLE_PT * LINE * PT, TITLE_PT, TITLE_FLOOR, hd.get("bold", True))
+    y = hd["top"] * s.h - _ASC * pt * PT
+    h = len(lines) * pt * LINE * PT
+    text(s, "Title", x, y, w, h, lines, pt, hd["color"], bold=hd.get("bold", True), italic=hd.get("italic", False),
+         title=True)
+    y += h
+    sub = st.get("subtitle")
+    if sl.get("subtitle") and sub:
+        y += sub.get("gap", 0) * s.h
+        spt, sl_ = fit(_case(sl["subtitle"], sub.get("case")), w, sub.get("max_lines", 1) * SUB_PT * LINE * PT,
+                       SUB_PT, SUB_FLOOR, sub.get("bold", False))
+        text(s, "Subtitle", x, y, w, len(sl_) * spt * LINE * PT, sl_, spt, sub["color"], bold=sub.get("bold", False),
+             italic=sub.get("italic", False))
+        y += len(sl_) * spt * LINE * PT
+    return max(y + 0.1 * EMU_IN, st.get("content_top", 0) * s.h)
+
+
+def _styled_notes(s, sl):
+    """Source and notes in the profile's type, as one list, a run-on paragraph, or 2 columns, bottom-aligned at
+    notes.bottom; returns the content bottom."""
+    nt = STYLE["notes"]
+    floor = STYLE.get("content_bottom", nt["bottom"]) * s.h
+    src = re.sub(r"^\s*sources?:\s*", "", sl.get("source") or "", flags=re.I)
+    paras = (["Source: " + src] if src else []) + list(sl.get("footnotes") or [])
+    if not paras:
+        return floor - 0.1 * EMU_IN
+    if nt.get("run_on"):
+        paras = [paras[0], " ".join(paras[1:])] if src and len(paras) > 1 else [" ".join(paras)]
+    x0, x1 = nt.get("x0", STYLE.get("margin", 0.057)) * W, nt.get("x1", 1 - STYLE.get("margin", 0.057)) * W
+    cols, gap = nt.get("columns", 1), 0.2 * EMU_IN
+    cw = (x1 - x0 - gap * (cols - 1)) / cols
+    for pt in [NOTE_PT - k * 0.5 for k in range(int((NOTE_PT - NOTE_FLOOR) * 2) + 1)]:
+        wrapped = [_wrap(p, pt, cw) for p in paras]
+        if not all(wrapped):
+            continue
+        flat = [ln for w in wrapped for ln in w]
+        per = -(-len(flat) // cols)
+        if per * pt * LINE * PT <= nt.get("max_h", 0.16) * s.h:
+            break
+    else:
+        raise ValueError("footnotes and source do not fit above the footer")
+    h = per * pt * LINE * PT
+    top = nt["bottom"] * s.h - h
+    for c in range(cols):
+        chunk = flat[c * per:(c + 1) * per]
+        if chunk:
+            shape(s, "Notes" if c == 0 else f"Notes {c + 1}", x0 + c * (cw + gap), top, cw, h, anchor="t", paras=[
+                _p([_run(ln, pt, nt["color"], italic=nt.get("italic", False))], "l", pt) for ln in chunk])
+    return min(top, floor) - 0.1 * EMU_IN
+
+
+def _styled_footer(s, deck, page):
+    ft, t = STYLE["footer"], THEME
+    if ft.get("band"):
+        shape(s, "Footer band", 0, ft["band"]["y"] * s.h, W, s.h - ft["band"]["y"] * s.h, fill=ft["band"]["color"])
+        s.parts.insert(0, s.parts.pop())  # behind everything
+    if ft.get("rule"):
+        r = ft["rule"]
+        line(s, "Footer rule", r.get("x0", MX / W) * W, r["y"] * s.h, r.get("x1", 1 - MX / W) * W, r["y"] * s.h,
+             r["color"], r["pt"])
+    pt = round(ft["size"] * s.h / PT * 2) / 2
+    y, h = ft["y"] * s.h, pt * LINE * PT
+    left = (deck.get("firm", "Kestrel Lane Advisory").upper() if ft.get("text", "firm") == "firm" else "")
+    if left:
+        text(s, "Footer firm", MX, y, CW * 0.5, h, [left], pt, ft["color"])
+    x1 = ft.get("page_x1", 1 - MX / W) * W
+    nw = text_w(str(page), pt) + 0.04 * EMU_IN
+    text(s, "Page number", x1 - nw, y, nw, h, [str(page)], pt, ft["color"], algn="r")
+    if ft.get("page_bar"):  # a short vertical bar beside the page number ("left": before it, else after it)
+        bx = x1 + 0.06 * EMU_IN if ft["page_bar"] != "left" else x1 - nw - 0.12 * EMU_IN
+        line(s, "Page bar", bx, y - 0.02 * EMU_IN, bx, y + h, t.get("grey", "8C8C8C"), 0.75)
 
 
 # --- football field ------------------------------------------------------------------------------------------
@@ -341,6 +497,8 @@ def _football_field(s, sl, top, bottom, horizontal_bands=False, strip=None):
     placed = [(c, ln) for (c, _), ln in zip(placed, lines)]
     for (bx, w, tier, al), ln in placed:
         color = t["primary"] if ln.get("emphasis") else t["grey_dark"]
+        if STYLE and STYLE.get("reference_line"):
+            color = STYLE["reference_line"]["emphasis_color" if ln.get("emphasis") else "color"]
         text(s, f"Line label: {ln['label']}", bx, rows_top - (tier + 1) * tier_h - 0.04 * EMU_IN, w, tier_h,
              [ln["label"], f(ln["value"])], lpt, color, bold=True, algn=al, anchor="b")
 
@@ -359,7 +517,8 @@ def _football_field(s, sl, top, bottom, horizontal_bands=False, strip=None):
     has_a = any(r.get("alt") for _, _, r in rows)
     for spt in (7, 6.5, 6):
         small = spt * LINE * PT
-        bar_h = min(0.3 * EMU_IN, pitch - (has_m + has_a) * small - 0.04 * EMU_IN)
+        bar_h = min(STYLE["bar_height"] * pitch if STYLE and STYLE.get("bar_height") else 0.3 * EMU_IN,
+                    pitch - (has_m + has_a) * small - 0.04 * EMU_IN)
         if bar_h >= 0.08 * EMU_IN:
             break
     else:
@@ -378,6 +537,8 @@ def _football_field(s, sl, top, bottom, horizontal_bands=False, strip=None):
     line(s, "Axis", x0, axis_y, x1, axis_y, t["grey"], 0.75)
 
     families = [(t["primary"], t["primary_mid"]), (t["accent"], t["accent_light"])]
+    if STYLE and STYLE.get("families"):
+        families = [tuple(c) for c in STYLE["families"]]
     y = rows_top
     foreground = []
     fam = 0
@@ -385,7 +546,9 @@ def _football_field(s, sl, top, bottom, horizontal_bands=False, strip=None):
         if not g["rows"]:
             continue
         ref = g.get("reference")
-        bar_c, mark_c = (t["grey_light"], t["grey"]) if ref else families[fam % 2]
+        bar_c, mark_c = (t["grey_light"], t["grey"]) if ref else families[fam % len(families)]
+        if ref and STYLE and STYLE.get("reference_family"):
+            bar_c, mark_c = STYLE["reference_family"]
         fam += 0 if ref else 1
         gh = pitch * len(g["rows"])
         if y > rows_top:
@@ -395,7 +558,7 @@ def _football_field(s, sl, top, bottom, horizontal_bands=False, strip=None):
             box = box[::-1]
         bpt, blines = fit(g["name"], *box, 8, 6, bold=True)
         shape(s, f"Band: {g['name']}", MX, y + 0.04 * EMU_IN, band_w, gh - 0.08 * EMU_IN,
-              fill=t["grey"] if ref else t["primary"], anchor="ctr", vert=None if horizontal_bands else "vert270",
+              fill=(bar_c if STYLE else t["grey"] if ref else t["primary"]), anchor="ctr", vert=None if horizontal_bands else "vert270",
               paras=[_p([_run(ln, bpt, t["white"], True)], "ctr", bpt) for ln in blines])
         txt_c = t["grey_dark"] if ref else t["text"]
         for r in g["rows"]:
@@ -451,8 +614,13 @@ def _football_field(s, sl, top, bottom, horizontal_bands=False, strip=None):
     # reference lines on top of the bars
     for (_, _, tier, _), ln in placed:
         emph = ln.get("emphasis")
+        color, lpt_, dash = (t["primary"] if emph else t["grey_dark"]), (1.5 if emph else 0.75), "dash"
+        if STYLE and STYLE.get("reference_line"):
+            rl = STYLE["reference_line"]
+            color = rl["emphasis_color"] if emph else rl["color"]
+            lpt_, dash = rl.get("pt", 0.75) * (1.5 if emph else 1), rl.get("dash", "dash")
         line(s, f"Line: {ln['label']}", X(ln["value"]), rows_top - tier * tier_h - 0.04 * EMU_IN, X(ln["value"]),
-             axis_y, t["primary"] if emph else t["grey_dark"], 1.5 if emph else 0.75, "dash")
+             axis_y, color, lpt_, dash)
     s.parts.extend(foreground)
     if strip:
         _strip(s, strip, X, f, axis_y + 0.04 * EMU_IN, strip_rh, k * step, lo, hi)
@@ -462,6 +630,7 @@ def _strip(s, strip, X, f, y, rh, cell_w, lo, hi):
     """Spec v2: implied metrics at given share prices, one column under each axis value (Morgan Stanley p9).
     A header row of the values replaces the tick labels; rows below, hairline rules, tinted highlight rows."""
     t, pt = THEME, 7.5
+    head_c = ((STYLE.get("table") or {}).get("header_color") or t["primary"]) if STYLE else t["primary"]
     vals = strip["values"]
     for r in strip["rows"]:
         if len(r["cells"]) != len(vals):
@@ -476,12 +645,12 @@ def _strip(s, strip, X, f, y, rh, cell_w, lo, hi):
         if style == "highlight":
             shape(s, f"Strip fill: {label}", MX, y, CW, rh, fill=t["tint"])
         lpt, ll = fit(label, label_w - 0.05 * EMU_IN, rh, pt, 6, bold=bold)
-        text(s, f"Strip label: {label}", MX + 0.05 * EMU_IN, y, label_w, rh, ll, lpt, t["primary"] if bold else t["text"],
+        text(s, f"Strip label: {label}", MX + 0.05 * EMU_IN, y, label_w, rh, ll, lpt, head_c if bold else t["text"],
              bold=bold, anchor="ctr")
         for v, c in zip(vals, cells):
             cpt, cl = fit(c, cell_w - 0.04 * EMU_IN, rh, pt, 6, bold=bold)
             text(s, f"Strip: {label} {v}" if style != "header" else f"Strip value {v}", X(v) - cell_w / 2, y, cell_w,
-                 rh, cl, cpt, t["primary"] if style == "header" else t["text"], bold=bold, algn="ctr", anchor="ctr")
+                 rh, cl, cpt, head_c if style == "header" else t["text"], bold=bold, algn="ctr", anchor="ctr")
         y += rh
         line(s, f"Strip rule {i}", MX, y, MX + CW, y, t["primary"] if style == "header" else t["grey_light"],
              1 if style == "header" else 0.5)
@@ -543,10 +712,14 @@ def _table_layout(cols, rows, w, h, my=None):
             continue
         head_h = max(len(hh) for hh in heads) * lh + 2 * CELL_MY + 0.04 * EMU_IN
         pad = 2 * CELL_MY + 0.03 * EMU_IN if my is None else 2 * my + 0.01 * EMU_IN
+        if STYLE:  # house row pitch: one-line row = row_pitch x type size
+            pad = max(STYLE["body"]["row_pitch"] * pt * PT - lh, 0.01 * EMU_IN)
         need = head_h + sum(n * lh + pad for n in lines)
         if need > h:
             continue
         spare = min((h - need) / max(len(rows), 1), 0.3 * EMU_IN - (lh + pad), 0.06 * EMU_IN)  # air, capped
+        if STYLE:
+            spare = min(spare, STYLE["body"].get("air", 0) * pt * PT)
         return pt, widths, heads, body, head_h, [n * lh + pad + max(spare, 0) for n in lines]
     return None
 
@@ -566,6 +739,9 @@ def _table_panel(s, p, x, y, w, h, v2=False):
     if lay is None:
         raise ValueError(f"table {p.get('title')!r} does not fit its panel ({len(rows)} rows, {len(cols)} columns)")
     pt, widths, heads, body, head_h, row_hs = lay
+    tb = (STYLE or {}).get("table") or {}
+    if STYLE:
+        my = round(max(min(row_hs) - pt * LINE * PT, 0) / 2)
     for sp in spanners:  # spec v2: a bold label over a group of columns with a rule under it (Premium Paid, ...)
         left = x + sum(widths[:sp["from"]])
         sw = sum(widths[sp["from"]:sp["to"] + 1])
@@ -575,10 +751,13 @@ def _table_panel(s, p, x, y, w, h, v2=False):
              y + lh + 0.03 * EMU_IN, t["primary"], 0.75)
     y += span_h
     al = lambda a: {"left": "l", "right": "r", "center": "ctr"}[a]
-    dark = (t["primary"], 1)
+    dark = tuple(tb.get("header_rule") or (t["primary"], 1))
     trs = [{"h": head_h, "cells": [
-        {"paras": [_p([_run(ln, pt, t["primary"], True)], al(align[j]), pt) for ln in heads[j]],
-         "bottom": dark} for j in range(len(cols))]}]
+        {"paras": [_p([_run(ln, pt, tb.get("header_color") or t["primary"], True)], al(align[j]), pt) for ln in heads[j]],
+         "bottom": dark, **({"fill": tb["header_fill"]} if tb.get("header_fill") else {})} for j in range(len(cols))]}]
+    rule = lambda k, d: tuple(tb[k]) if tb.get(k) else (None, 0) if k in tb else d  # null in a profile: no rule
+    row_rule, last_rule = rule("row_rule", (t["grey_light"], 0.5)), rule("last_rule", (t["grey"], 0.75))
+    hil_rule = rule("highlight_rule", None)
     for i, (r, cells, rh) in enumerate(zip(rows, body, row_hs)):
         sub, hil = r.get("style") == "subtotal", r.get("style") == "highlight"
         last = i == len(rows) - 1
@@ -586,8 +765,9 @@ def _table_panel(s, p, x, y, w, h, v2=False):
             {"paras": [_p([_run(ln, pt, t["text"], sub or hil)], al(align[j]) if not (j and _is_num(c))
                           else "r", pt) for ln in cells[j]],
              "fill": t["tint"] if hil else None,
-             "top": dark if sub and not (i and rows[i - 1].get("style") == "subtotal") else None,
-             "bottom": (t["grey_light"], 0.5) if not last else (t["grey"], 0.75)}
+             "top": (dark if sub and not (i and rows[i - 1].get("style") == "subtotal")
+                     else hil_rule if hil else None),
+             "bottom": last_rule if last else hil_rule if hil and hil_rule and hil_rule[0] else row_rule}
             for j, c in enumerate(r["cells"])]})
     table(s, f"Table: {p.get('title', '')}", x, y, widths, trs)
     return y + head_h + sum(row_hs)
@@ -620,9 +800,13 @@ def _labelled_panel(s, p, x, y, w, h):
 def _panel_title(s, p, x, y, w):
     if not p.get("title"):
         return y
-    tpt, tl = fit(p["title"], w, 2 * 10 * LINE * PT, 10, 8, bold=True)
+    size, color, bold = 10, THEME["accent"], True
+    if STYLE and STYLE.get("panel_title"):
+        pt_ = STYLE["panel_title"]
+        size, color, bold = round(pt_["size"] * s.h / PT * 2) / 2, pt_["color"], pt_.get("bold", True)
+    tpt, tl = fit(p["title"], w, 2 * size * LINE * PT, size, size - 2, bold=bold)
     th = len(tl) * tpt * LINE * PT
-    text(s, f"Panel title: {p['title']}", x, y, w, th, tl, tpt, THEME["accent"], bold=True)
+    text(s, f"Panel title: {p['title']}", x, y, w, th, tl, tpt, color, bold=bold)
     return y + th + 0.08 * EMU_IN
 
 
@@ -633,6 +817,7 @@ def _grid_panel(s, p, x, y, w, h):
     t = THEME
     cols, rows = p["columns"], p["rows"]
     base = p.get("base") or [len(rows) // 2, len(cols) // 2]
+    base_fill = ((STYLE.get("grid") or {}).get("base_fill", t["tint"])) if STYLE else t["tint"]
     band_w = 0.22 * EMU_IN
     tx, tw = x + band_w + 0.04 * EMU_IN, w - band_w - 0.04 * EMU_IN
     for pt in [BODY_PT - k * 0.5 for k in range(int((BODY_PT - BODY_FLOOR) * 2) + 1)]:
@@ -659,7 +844,7 @@ def _grid_panel(s, p, x, y, w, h):
     for i, r in enumerate(rows):
         last = (t["grey"], 0.75) if i == len(rows) - 1 else (t["grey_light"], 0.5)
         trs.append({"h": rh, "cells": [cell(r["label"], True, "r", bottom=last)] + [
-            cell(c, [i, j] == list(base), "ctr", bottom=last, fill=t["tint"] if [i, j] == list(base) else None)
+            cell(c, [i, j] == list(base), "ctr", bottom=last, fill=base_fill if [i, j] == list(base) else None)
             for j, c in enumerate(r["cells"])]})
     table(s, f"Grid: {p.get('title', '')}", tx, y, [lw] + [cw] * len(cols), trs)
 
@@ -821,6 +1006,7 @@ def _tables(s, sl, top, bottom, column_fallback=False, v2=False):
 
 def _slide_xml(sl, deck, page, h, horizontal_bands=False, column_fallback=False, v2=False):
     s = _Slide(h)
+    s.deck = deck
     top = _header(s, sl)
     bottom = _notes(s, sl) - 0.12 * EMU_IN
     if sl["layout"] == "football_field":
@@ -866,20 +1052,29 @@ _EMPTY_TREE = ('<p:cSld{name}><p:spTree><p:nvGrpSpPr><p:cNvPr id="1" name=""/><p
 _CT = "application/vnd.openxmlformats-officedocument."
 
 
-def render(spec: dict, out: Path, size=(1600, 900), *, horizontal_bands=False, column_fallback=False) -> None:
+def render(spec: dict, out: Path, size=(1600, 900), *, horizontal_bands=False, column_fallback=False,
+           style=None) -> None:
     """Writes `spec` (slide spec v1 or v2) as a native .pptx at `out`, width 12192000 EMU and the aspect ratio of
     `size` (pixels; default 16:9). Raises ValueError if content cannot fit.
     horizontal_bands opts into the experimental football-field layout for short groups; column_fallback into a
     tall-panel-beside-a-stack layout for tables slides that fit neither side by side nor stacked.
     Spec v2 adds, and only v2 honours: a football-field `strip`, table `spanners`, `grid` and `bullets` panels and
-    panel `row`s (docs/design/slide-spec.md). A v1 spec renders exactly as before, whatever extra keys it carries."""
+    panel `row`s (docs/design/slide-spec.md). A v1 spec renders exactly as before, whatever extra keys it carries.
+    style: a house-style profile (dict, JSON path, or bundled slug in firm_memory/styles; docs/design/house-style.md)
+    that overrides THEME, margins, type sizes, row pitch, heading, notes and footer. None draws the default house."""
     h = round(W * size[1] / size[0])
     if spec.get("spec") not in (1, 2):
         raise ValueError("expected slide spec v1 or v2")
     deck = spec.get("deck") or {}
     v2 = spec["spec"] == 2
-    slides = [_slide_xml(sl, deck, i, h, horizontal_bands, column_fallback, v2) for i, sl in enumerate(spec["slides"], 1)]
-    write_package(slides, deck, h, out)
+    saved = _use_style(load_style(style), h) if style is not None else None
+    try:
+        slides = [_slide_xml(sl, deck, i, h, horizontal_bands, column_fallback, v2)
+                  for i, sl in enumerate(spec["slides"], 1)]
+        write_package(slides, deck, h, out)
+    finally:
+        if saved:
+            globals().update(saved)
 
 
 def write_package(slides, deck, h, out, pictures=()):

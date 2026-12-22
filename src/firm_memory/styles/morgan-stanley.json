@@ -1,0 +1,124 @@
+{
+ "slug": "morgan-stanley",
+ "schema": 1,
+ "measured_from": [
+  "0001140361-25-035726 ex16-cii slide9",
+  "slide18",
+  "slide19"
+ ],
+ "font": "Arial",
+ "font_observed": "grotesque sans, Arial/Helvetica class (two-storey a, horizontal terminals); title set with wide letter spacing",
+ "margin": 0.056,
+ "palette": {
+  "primary": "0058A0",
+  "primary_mid": "2F7FC0",
+  "accent": "1E90C8",
+  "accent_light": "9CC8E8",
+  "tint": "C3E8F8",
+  "text": "000000",
+  "grey_dark": "404040",
+  "grey": "8C8C8C",
+  "grey_light": "A8A8A8",
+  "grey_faint": "E9E9E9"
+ },
+ "families": [
+  [
+   "3CC0A0",
+   "2A8F78"
+  ]
+ ],
+ "reference_family": [
+  "0058A0",
+  "C08040"
+ ],
+ "logo": {
+  "x": 0.056,
+  "y": 0.067,
+  "w": 0.115,
+  "h": 0.022,
+  "text": "firm",
+  "color": "000000"
+ },
+ "tag": null,
+ "rules": [
+  {
+   "y": 0.109,
+   "x0": 0.056,
+   "x1": 0.944,
+   "color": "A8A8A8",
+   "pt": 0.75
+  }
+ ],
+ "title": {
+  "size": 0.036,
+  "bold": true,
+  "italic": false,
+  "color": "000000",
+  "case": "as-is",
+  "top": 0.125,
+  "x": 0.057,
+  "max_lines": 2
+ },
+ "subtitle": {
+  "size": 0.024,
+  "bold": true,
+  "italic": false,
+  "color": "1E90C8",
+  "gap": 0.006
+ },
+ "content_top": 0.21,
+ "body": {
+  "size": 0.0129,
+  "row_pitch": 1.5,
+  "air": 0
+ },
+ "table": {
+  "header_color": "000000",
+  "header_rule": [
+   "000000",
+   0.75
+  ],
+  "row_rule": [
+   "404040",
+   0.5
+  ],
+  "last_rule": [
+   "000000",
+   0.75
+  ],
+  "header_fill": null
+ },
+ "panel_title": {
+  "size": 0.017,
+  "bold": true,
+  "color": "3A8DB8"
+ },
+ "notes": {
+  "size": 0.0098,
+  "color": "404040",
+  "italic": false,
+  "run_on": false,
+  "columns": 2,
+  "bottom": 0.925
+ },
+ "footer": {
+  "rule": {
+   "y": 0.926,
+   "color": "A8A8A8",
+   "pt": 0.75
+  },
+  "band": null,
+  "text": "firm",
+  "y": 0.936,
+  "size": 0.0135,
+  "color": "000000",
+  "page_bar": false
+ },
+ "reference_line": {
+  "color": "6A6A9A",
+  "emphasis_color": "A02020",
+  "pt": 0.75,
+  "dash": "dash"
+ },
+ "bar_height": 0.65
+}
