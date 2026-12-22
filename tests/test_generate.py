@@ -376,3 +376,47 @@ def test_clean_fill_drops_admissions_boilerplate_and_one_row_boxes():
     assert [c["text"] for c in out["commentary"]] == ["Premiums measured to the unaffected date."]
     assert out["assumptions"] == [] and [f["text"] for f in out["footnotes"]] == ["Selected deals since 2015."]
     assert len(fill["commentary"]) == 2  # input untouched
+
+
+# --- HOR-r3 dense compose: fill beside a strip or reference group; re-plan after a copy removal ------------------
+def test_add_fill_side_puts_commentary_and_assumptions_beside_a_strip_or_reference_group():
+    from firm_memory.generate import add_fill
+    for extra in ({"strip": {"values": []}}, {"groups": [{"name": "Ref", "reference": True, "rows": []}]}):
+        ff = dict({"layout": "football_field", "title": "Summary", "groups": [{"name": "A", "rows": []}]}, **extra)
+        assert "side" not in add_fill(ff, FILL)  # default unchanged
+        out = add_fill(ff, FILL, side=True)
+        kinds = [(p["kind"], p["row"]) for p in out["side"]["panels"]]
+        assert kinds == [("bullets", 1), ("labelled", 2)] and out["side"]["at"] == "right"
+        assert out["side"]["panels"][1]["rows"][0]["cells"] == ["Consideration", "All cash"]
+    own = {"layout": "football_field", "title": "S", "groups": [], "side": {"at": "right", "width": 0.3, "panels": [
+        {"title": "Notes", "kind": "bullets", "rows": [{"cells": ["x"]}], "row": 1}]}}
+    out = add_fill(own, FILL, side=True)  # an own column is kept, the fill stacks under it
+    assert [p["title"] for p in out["side"]["panels"]] == ["Notes", "Methodology", "Selection criteria"]
+
+
+def test_short_firm_only_in_source_and_notes():
+    from firm_memory.generate import short_firm
+    sl = {"layout": "tables", "title": "Kestrel Lane Advisory analysis", "source": "Source: Kestrel Lane Advisory analysis",
+          "footnotes": ["Kestrel Lane Advisory estimates."], "panels": []}
+    out = short_firm(sl)
+    assert out["source"] == "Source: Kestrel Lane analysis" and out["footnotes"] == ["Kestrel Lane estimates."]
+    assert out["title"] == sl["title"] and sl["source"].endswith("Advisory analysis")
+    assert short_firm({"layout": "tables", "panels": []}) == {"layout": "tables", "panels": []}
+
+
+def test_replan_tries_layouts_in_order_until_enough_picks():
+    from firm_memory.generate import replan
+    runs = []
+
+    def compose(sl):
+        runs.append(sl["t"])
+        return {"picked": [0] * sl["n"]}
+    opts = [("clean", {"t": "a", "n": 0}), ("short name", {"t": "b", "n": 1}), ("fill", {"t": "c", "n": 3}),
+            ("never", {"t": "d", "n": 4})]
+    tag, res = replan(opts, compose, need=2)
+    assert (tag, len(res["picked"]), runs) == ("fill", 3, ["a", "b", "c"])
+    runs.clear()
+    tag, res = replan(opts[:2], compose, need=2)  # none reaches 2: the most picks, earliest on ties
+    assert (tag, len(res["picked"])) == ("short name", 1)
+    tag, res = replan([("x", {"t": "x", "n": 0})], compose)
+    assert tag == "x" and res["picked"] == []

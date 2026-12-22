@@ -240,13 +240,21 @@ def check_fill(fill: dict, facts: str, slide: dict) -> list[str]:
     return probs
 
 
-def add_fill(slide: dict, fill: dict) -> dict:
-    """`slide` with the fill drawn in fields the renderer already has; the input is not changed."""
+def add_fill(slide: dict, fill: dict, side: bool = False) -> dict:
+    """`slide` with the fill drawn in fields the renderer already has; the input is not changed. With `side` (opt-in,
+    HOR-r3), a football field takes the commentary and the assumption box in a right column even beside a strip or
+    a reference group, stacked under any column of its own (compose(dense=True) keeps that column)."""
     import copy
     out = copy.deepcopy(slide)
     com = [{"cells": [c["text"]]} for c in fill.get("commentary") or []]
     asm = [{"cells": [a["label"], a["value"]]} for a in fill.get("assumptions") or []]
-    if out.get("layout") == "football_field":
+    if out.get("layout") == "football_field" and side:
+        add = ([{"title": fill.get("commentary_title") or "Methodology", "kind": "bullets", "rows": com}] if com else []) + (
+            [{"title": fill.get("assumptions_title") or "Key assumptions", "kind": "labelled", "rows": asm}] if asm else [])
+        if add:
+            col = out.setdefault("side", {"at": "right", "width": 0.28, "panels": []})
+            col["panels"] = [dict(p, row=i) for i, p in enumerate(col["panels"] + add, 1)]
+    elif out.get("layout") == "football_field":
         free = not out.get("strip") and not out.get("side") and not any(g.get("reference") for g in out.get("groups", []))
         if com and free:
             out["side"] = {"at": "right", "width": 0.28, "panels": [
@@ -263,6 +271,30 @@ def add_fill(slide: dict, fill: dict) -> dict:
         src = [n for n in old if n.lower().startswith("source:")]
         out["footnotes"] = [n for n in old if n not in src] + notes + src
     return out
+
+
+def short_firm(slide: dict, firm: str = "Kestrel Lane Advisory", short: str = "Kestrel Lane") -> dict:
+    """`slide` with the firm's short name in its source line and footnotes, where the long name can break fit
+    (HOR-r2: 21 characters against 11 for 'the Advisor'); the input is not changed."""
+    out = dict(slide)
+    if isinstance(out.get("source"), str):
+        out["source"] = out["source"].replace(firm, short)
+    if out.get("footnotes"):
+        out["footnotes"] = [n.replace(firm, short) if isinstance(n, str) else n for n in out["footnotes"]]
+    return out
+
+
+def replan(options, compose, need: int = 2):
+    """Re-plan after a copy removal (HOR-r3): compose each (tag, slide) option in order and stop at the first with at
+    least `need` picks; else the option with the most picks (the earliest on ties). Returns (tag, compose result)."""
+    best = None
+    for tag, sl in options:
+        res = compose(sl)
+        if len(res["picked"]) >= need:
+            return tag, res
+        if best is None or len(res["picked"]) > len(best[1]["picked"]):
+            best = (tag, res)
+    return best
 
 
 def make_fill(slide: dict, facts: str, ask, tries: int = 2) -> tuple[dict, list[str]]:
