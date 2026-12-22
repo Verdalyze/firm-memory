@@ -606,3 +606,17 @@ def test_style_bar_height_highlight_rules_and_grid_base_fill(tmp_path):
          "rows": [{"label": "9%", "cells": ["1", "2"]}, {"label": "10%", "cells": ["3", "4"]}], "row": 1}]})
     gx = _slide(_styled(tmp_path, style, grid, "g.pptx"), 1)
     assert 'val="E3EEF8"' not in gx.split('name="Grid: g"')[1]
+
+
+def test_default_and_styled_renders_in_parallel_threads_do_not_leak_style(tmp_path):
+    from concurrent.futures import ThreadPoolExecutor
+    want = tmp_path / "solo.pptx"
+    render(EXAMPLE, want)
+
+    def job(i):
+        p = tmp_path / f"{i}.pptx"
+        render(EXAMPLE, p, style="morgan-stanley" if i % 2 else None)
+        return p
+    with ThreadPoolExecutor(8) as ex:
+        outs = list(ex.map(job, range(16)))
+    assert all(_slide(p, 1) == _slide(want, 1) for p in outs[::2])

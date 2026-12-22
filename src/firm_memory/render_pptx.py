@@ -36,6 +36,7 @@ import re
 import shutil
 import subprocess
 import tempfile
+import threading
 import zipfile
 from pathlib import Path
 from xml.sax.saxutils import escape as esc
@@ -289,7 +290,7 @@ def load_style(style):
 
 def _use_style(st, h):
     """Points the module's house constants at profile `st` for slide height `h`; returns the old values.
-    shortcut: swaps module globals, so concurrent renders in one process would clash; upgrade to a passed context then."""
+    Callers hold _RENDER_LOCK (render does), so concurrent renders never see another render's style."""
     keys = ("STYLE", "THEME", "MX", "CW", "TITLE_PT", "TITLE_FLOOR", "SUB_PT", "SUB_FLOOR", "BODY_PT", "BODY_FLOOR",
             "NOTE_PT", "NOTE_FLOOR", "CELL_MY")
     saved = {k: globals()[k] for k in keys}
@@ -1052,7 +1053,15 @@ _EMPTY_TREE = ('<p:cSld{name}><p:spTree><p:nvGrpSpPr><p:cNvPr id="1" name=""/><p
 _CT = "application/vnd.openxmlformats-officedocument."
 
 
-def render(spec: dict, out: Path, size=(1600, 900), *, horizontal_bands=False, column_fallback=False,
+_RENDER_LOCK = threading.Lock()  # a style swaps module globals: every render, styled or not, runs alone
+
+
+def render(spec: dict, out: Path, *args, **kwargs) -> None:
+    with _RENDER_LOCK:
+        return _render(spec, out, *args, **kwargs)
+
+
+def _render(spec: dict, out: Path, size=(1600, 900), *, horizontal_bands=False, column_fallback=False,
            style=None) -> None:
     """Writes `spec` (slide spec v1 or v2) as a native .pptx at `out`, width 12192000 EMU and the aspect ratio of
     `size` (pixels; default 16:9). Raises ValueError if content cannot fit.
