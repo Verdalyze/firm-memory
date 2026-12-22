@@ -658,7 +658,8 @@ def _reflow_notes(paras, x0, x1, cols, gap, lead, nt, page_h):
     for pt in [NOTE_PT - k * 0.5 for k in range(int((NOTE_PT - NOTE_FLOOR) * 2) + 1)]:
         hw = max((text_w(lab, pt) for lab, _ in split if lab), default=0)
         hw = hw + 0.08 * EMU_IN if hw else 0
-        for n in range(1, cols + 1):
+        lays = {}
+        for n in range(cols, 0, -1):
             cw = (x1 - x0 - gap * (n - 1)) / n
             wrapped = [_wrap(t, pt, cw - hw) for _, t in split]
             if not all(wrapped):
@@ -670,9 +671,12 @@ def _reflow_notes(paras, x0, x1, cols, gap, lead, nt, page_h):
                 if chunks[-1] and len(chunks[-1]) + len(b) > target and len(chunks) < n:
                     chunks.append([])
                 chunks[-1].extend(b)
-            h = max(map(len, chunks)) * pt * lead * PT
-            if h <= nt.get("max_h", 0.16) * page_h:
-                return h, pt, chunks, cw, hw
+            lays[n] = (max(map(len, chunks)) * pt * lead * PT, pt, chunks, cw, hw)
+        # fewer columns only when no taller than the profile's count (HOR-r1 D1: a taller block shrinks the body)
+        ok = [n for n in sorted(lays) if lays[n][0] <= nt.get("max_h", 0.16) * page_h
+              and (cols not in lays or lays[n][0] <= lays[cols][0] + 1)]
+        if ok:
+            return lays[ok[0]]
     raise ValueError("footnotes and source do not fit above the footer")
 
 

@@ -690,7 +690,8 @@ def _boxes(xml, prefix="Notes"):
 def test_notes_reflow_uses_one_column_when_it_fits_and_never_splits_a_paragraph(tmp_path):
     style = copy.deepcopy(STYLE)
     style["notes"].update(run_on=False, columns=2)
-    short = _notes_spec(["Note: market data as of 18 December 2024; premiums are to the unaffected price of $4.91."])
+    short = _notes_spec(["Note: market data as of 18 December 2024; premiums are to the unaffected price of $4.91, "
+                         "adjusted for rumours within one month or confirmed sale processes within six months."])
     assert len(_boxes(_slide(_styled(tmp_path, style, short, "a.pptx"), 1))) == 2   # today: split over 2 columns
     style["notes"]["reflow"] = True
     assert list(_boxes(_slide(_styled(tmp_path, style, short, "b.pptx"), 1))) == ["Notes"]
@@ -702,6 +703,8 @@ def test_notes_reflow_uses_one_column_when_it_fits_and_never_splits_a_paragraph(
     for i in range(1, 13):                                                 # each note whole in one box
         assert sum(f"word{i}x0" in b[4] and f"word{i}x5" in b[4] for b in boxes.values()) == 1
     assert sum("more0" in b[4] and "more29" in b[4] for b in boxes.values()) == 1
+    style["notes"]["max_h"] = 0.16                                         # 1 column fits, but is taller than 2:
+    assert len(_boxes(_slide(_styled(tmp_path, style, _notes_spec(paras), "d.pptx"), 1))) == 2   # keep 2 (D1)
 
 
 def test_notes_reflow_keeps_notes_inside_the_body_margin(tmp_path):
