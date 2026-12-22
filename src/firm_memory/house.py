@@ -57,9 +57,15 @@ def variants(task, refs, k, ask, *, out, pack=None, proxy_text=None, floor=None,
     b = profile["body"]
     capacity = int((profile["notes"]["bottom"] - profile.get("content_top", 0.15)) / (b["size"] * b["row_pitch"]))
 
+    no_subtitle = "This profile has no subtitle slot. Move any substantive qualifications into the body or notes and set subtitle to an empty string."
+
     def probe(spec):
         probs = [f"do not name {n} anywhere on the slide; it is prepared by {FIRM}: {t!r}"
                  for t in sm._strings(spec.get("slides", [])) for n in forbid if n.lower() in t.lower()]
+        if not spec.get("slides"):
+            return ["Provide a slide in the slides list."]
+        if not profile.get("subtitle") and any(str(sl.get("subtitle") or "").strip() for sl in spec["slides"]):
+            probs.append(no_subtitle)
         try:
             rp.render(dict(spec, deck=dict(spec.get("deck") or {}, firm=FIRM)), out / "probe.pptx", size,
                       style=profile)
@@ -69,6 +75,8 @@ def variants(task, refs, k, ask, *, out, pack=None, proxy_text=None, floor=None,
                          "to the notes, headers and panel titles included)")
         return probs
 
+    if not profile.get("subtitle"):
+        pack = (pack or "") + "\n\n" + no_subtitle
     if forbid:  # said up front, so the repair round is not spent on it
         pack = (pack or "") + (f"\n\nNever write the name of a real bank or adviser ({', '.join(forbid)}) on the "
                                f"slide; it is prepared by {FIRM}. Cite the company's proxy statement instead.")

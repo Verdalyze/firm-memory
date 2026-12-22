@@ -42,3 +42,28 @@ def test_variants_are_rendered_scored_and_ranked(tmp_path):
         assert isinstance(v["style_pct"], float) and 0 <= v["gap"] <= 1
         assert v["numbers"] == vs[0]["numbers"] > 40
     assert [v["rank_key"] for v in vs] == sorted((v["rank_key"] for v in vs), reverse=True)
+
+
+def test_unrenderable_subtitle_is_repaired_or_reported(tmp_path, monkeypatch):
+    refs = _refs(tmp_path)
+    profile = house.se.renderable(house.se.extract(refs), base="neutral")
+    profile.pop("subtitle", None)
+    monkeypatch.setattr(house.se, "renderable", lambda *args, **kwargs: profile)
+    missing = house.variants(TASK, refs, 1, None, out=tmp_path / "empty", spec={"spec": 2}, render_png=False)
+    assert missing["problems"] and not missing["variants"]
+    draft = json.loads(json.dumps(SPEC))
+    draft["slides"][0]["subtitle"] = "Includes contingent consideration"
+    saved = house.variants(TASK, refs, 1, None, out=tmp_path / "saved", spec=draft, render_png=False)
+    assert not saved["variants"] and "subtitle" in saved["problems"][0]
+    prompts = []
+    repaired = json.loads(json.dumps(SPEC))
+    repaired["slides"][0].pop("subtitle", None)
+    repaired["slides"][0]["panels"][0]["title"] = "Includes contingent consideration"
+    answers = iter([draft, repaired])
+    result = house.variants(TASK, refs, 1, lambda p: prompts.append(p) or json.dumps(next(answers)),
+                            out=tmp_path / "retry", render_png=False)
+    assert "no subtitle" in prompts[0] and "no subtitle" in prompts[1]
+    assert not result["problems"] and result["variants"]
+    import zipfile
+    with zipfile.ZipFile(result["variants"][0]["pptx"]) as deck:
+        assert b"Includes contingent consideration" in deck.read("ppt/slides/slide1.xml")
