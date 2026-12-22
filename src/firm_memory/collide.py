@@ -3,8 +3,7 @@ text, and dark text on a dark shape it does not belong to. Text extents come fro
 renderer fits with, and only the band between baseline and cap top counts as ink, so a rule under a label's
 descenders is not a strike. A text box with its own fill drawn after a line knocks the line out (banks do this).
 
-shortcut: table cells (graphicFrame) and rotated text are not checked; add them if a table ever shares a slot with
-chart lines."""
+Limitations: skips table cells (graphicFrame), rotated text, transformed groups and ring slice fills."""
 import xml.etree.ElementTree as ET
 
 from .render_pptx import LINE, PT, text_w
@@ -63,12 +62,31 @@ def _hit(a, b):
     return a[0] < b[2] and b[0] < a[2] and a[1] < b[3] and b[1] < a[3]
 
 
+def _slide_shapes(tree):
+    """Yield in paint order, descending only into renderer groups using slide coordinates."""
+    for el in tree:
+        if el.tag != f"{_P}grpSp":
+            yield el
+            continue
+        xf = el.find(f"{_P}grpSpPr/{_A}xfrm")
+        if xf is None or xf.get("rot", "0") != "0" or any(
+                xf.get(k, "0") not in ("0", "false") for k in ("flipH", "flipV")):
+            continue
+        off, ext, origin, size = (xf.find(_A + k) for k in ("off", "ext", "chOff", "chExt"))
+        if any(part is None for part in (off, ext, origin, size)):
+            continue
+        if (off.attrib == origin.attrib and ext.attrib == size.attrib
+                and {"x", "y"} <= off.attrib.keys() and {"cx", "cy"} <= ext.attrib.keys()
+                and int(ext.get("cx")) > 0 and int(ext.get("cy")) > 0):
+            yield from _slide_shapes(el)
+
+
 def collisions(slide_xml):
     """[(kind, text shape, other shape)], kind "line" (a line strikes text), "text" (text on text) or "fill" (dark
     text on another shape's dark fill). Empty when the slide is clean."""
     tree = ET.fromstring(slide_xml).find(f"{_P}cSld/{_P}spTree")
     texts, lines, fills = [], [], []
-    for z, el in enumerate(tree):
+    for z, el in enumerate(_slide_shapes(tree)):
         name = el.find(f".//{_P}cNvPr")
         name = name.get("name") if name is not None else ""
         if el.tag == f"{_P}sp":
@@ -77,7 +95,8 @@ def collisions(slide_xml):
             inks = _inks(el)
             if inks:
                 texts.append((z, name, inks, fill))
-            if fill and _dark(fill):
+            # Ring slices share the outer square, including the empty centre.
+            if fill and _dark(fill) and sppr.find(f"{_A}prstGeom[@prst='blockArc']") is None:
                 x, y, w, h = _xfrm(sppr)
                 fills.append((z, name, (x, y, x + w, y + h)))
         elif el.tag == f"{_P}cxnSp":
