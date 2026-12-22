@@ -66,3 +66,26 @@ def test_expansion_cap(tmp_path, monkeypatch):
     monkeypatch.setattr("firm_memory.chart_range.MAX_CHARS", 4)
     with pytest.raises(ValueError, match="oversized"):
         read_range(_book(tmp_path), "Inputs", "B2:C3")
+
+
+@pytest.mark.parametrize("ref", ["B3:C3", "C3:D3", "A1:D4", "D4:A1"])
+def test_rejects_merged_selection_even_when_covered_cells_store_values(tmp_path, ref):
+    path = _book(tmp_path, extra=f'<mergeCells><mergeCell ref="{ref}"/></mergeCells>')
+    with pytest.raises(ValueError):
+        read_range(path, "Inputs", "B2:C3")
+
+
+def test_accepts_neighboring_merges_and_formulas(tmp_path):
+    path = _book(tmp_path, extra='<mergeCells><mergeCell ref="D2:F4"/></mergeCells>',
+                 prior='<row r="1"><c r="A1"><f t="array" ref="A1:A5">1</f></c></row>')
+    assert read_range(path, "Inputs", "B2:C3")[1][1] == "0.75"
+
+
+@pytest.mark.parametrize("value", [
+    '<c r="C3"><v>0.75</v><v>0.25</v></c>',
+    '<c r="C3" t="inlineStr"><is><t>0.75</t></is><is><t>0.25</t></is></c>',
+    '<c r="C3" t="inlineStr"><is><t>0.75</t></is><v>0.25</v></c>',
+])
+def test_rejects_multiple_payloads_in_one_cell(tmp_path, value):
+    with pytest.raises(ValueError):
+        read_range(_book(tmp_path, value=value), "Inputs", "B2:C3")

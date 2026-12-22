@@ -23,6 +23,8 @@ def _point(ref):
 
 def _literal(cell, strings):
     kind = cell.get("t", "n")
+    if len(cell.findall(XN + "v")) + len(cell.findall(XN + "is")) != 1:
+        raise ValueError("Expected a single cell payload")
     raw = cell.findtext(XN + "v", "")
     if kind == "s" and raw.isdecimal() and int(raw) < len(strings):
         return _text(strings[int(raw)])
@@ -53,14 +55,19 @@ def _read(zf, sheet, first, last):
         if int(col.get("min", "1")) <= c2 and c1 <= int(col.get("max", "16384")):
             if _ON(col.get("hidden")) or float(col.get("width", "1")) <= 0:
                 raise ValueError("Hidden chart column")
-    # An array formula may be anchored outside the range and cache results inside it.
-    for formula in root.iter(XN + "f"):
-        if ref := formula.get("ref"):
-            start, _, end = ref.partition(":")
-            a, b = _point(start)
-            x, y = _point(end or start)
-            if a <= r2 and r1 <= x and b <= c2 and c1 <= y:
-                raise ValueError("Formula intersects chart range")
+    # Merges and array formulas can leave stored values under covered cells.
+    for node in root.iter():
+        if node.tag not in (XN + "f", XN + "mergeCell"):
+            continue
+        if node.tag == XN + "f" and "ref" not in node.attrib:
+            continue
+        start, sep, end = node.get("ref", "").partition(":")
+        a, b = _point(start)
+        x, y = _point(end) if sep else (a, b)
+        if a > x or b > y:
+            raise ValueError("Reversed worksheet reference")
+        if a <= r2 and r1 <= x and b <= c2 and c1 <= y:
+            raise ValueError("Formula or merge intersects chart range")
     strings = next((zf.xml(t).findall(XN + "si") for k, t in rels.values() if k == "sharedStrings"), [])
     values, count = {}, 0
     for row in root.findall(f"{XN}sheetData/{XN}row"):
