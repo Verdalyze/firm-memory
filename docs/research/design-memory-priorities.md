@@ -25,3 +25,12 @@ The four experiments share material. A successful title check cannot independent
 - [Preference lineage](preference-lineage.md) recovered all twelve synthetic evidence sets when the latest revision was resolved and every required ancestor was checked. Direct-source filtering recovered six. This experiment does not establish production access control.
 
 Next, test those decisions together on unrelated books with actual removals, title changes and conflicting evidence. Measure how many erroneous observations survive through to a suggested rule, including all abstentions and the review burden. No policy from this round has been enabled in production.
+
+## Integrated checks
+
+1. [Heading style and retrieval](type-role.md). Style accepted 770 of 1,395 wrong candidate pairs. Using it before retrieval introduced a sixth false match. Use typography for presentation after establishing the analytical task independently.
+2. [Date, method and endpoint bindings](utz-swap-probe.md). Counting financial values cannot detect rearrangement. Keep each endpoint bound to its own date, method and side, including the displayed labels.
+3. [Cross-edition reconciliation](revision-basis.md). Two books can disagree about one observation date. A faithful reconstruction can therefore be unsafe as an unqualified historical fact. Preserve each edition and return the discrepancy.
+4. [Derived memory](design-cache.md). A cache can show the right profile while citing evidence that has been withdrawn. Check exact contributing evidence, source versions and dependency edges as well as approval and permission changes.
+
+All four are offline diagnostics. The next evaluation should independently change the visible heading, financial basis and source permissions while keeping the layout constant. Require the agent to identify the specific unsupported use before suggesting any historical evidence.

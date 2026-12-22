@@ -4,6 +4,10 @@ Exploratory R08 transfer, one page. The generator saw the reference. Exclude thi
 
 [Citi's July 19, 2026 Project Stellar book](https://www.sec.gov/Archives/edgar/data/1739566/000119312526362085/d75151dex9916cxxv.htm) appears in Utz Brands' August 24 Schedule 13E3. The local packet maps all 21 pages and retains the filed wording and original image hashes. Output page 1 maps to image g75151ex16cxxvp12g1.jpg, printed page 12. The June 19 committee heading uses June 18 prices. July 17 supplies the second observation.
 
+## Cross-edition warning
+
+A [later audit](revision-basis.md) found that the July comparison prints $4.50 for the June public-company low. Both June exhibits give $5.20. The local reconstruction follows July. Cite the applicable edition and flag the difference when comparing dates.
+
 ## What changed
 
 The first export obscured benchmark rules inside the bars. The second places the price labels immediately above their rules and marks each crossing in white. The shared scale preserves the narrowing DCF range and the identical 52-week intervals. The July transaction price sits just inside the DCF high, with $0.55 of headroom versus $1.40 for June's proposal. Median diamonds identify the analyst revision separately from the change in the low target.
