@@ -141,3 +141,25 @@ No real bank's name, logo or mark is drawn. The probe rejects any bank name in t
 - Real-page number counts come from the corpus's model-written transcription.
 - Swarm A's held-out evaluation was not re-run after the title change. That change only drops candidates that start within 0.5% of the top edge, and its tests are green.
 - One sample per task. The run-1 specs for 5 tasks were made before the up-front no-names line. They passed the same probe.
+
+## Blind external review (added after Codex froze its verdicts, codex-037)
+
+Codex did one visual pass after reading these notes, so it isn't blind and isn't used for scoring. Two further OpenAI contexts judged blind (A and B). The key was revealed after the freeze. These are model judgments, not human ones.
+
+| Blind | Variant | G (this doc) | Codex pass | A | B |
+|---|---|---|---|---|---|
+| 780 | Leerink DCF v1 | near | reject | reject | near |
+| 170 | Leerink DCF v2 | near | near | near | accept |
+| 669 | Leerink DCF v3 | near | near | near | accept |
+| 619 | Evercore DCF v1 | near | near | accept | near |
+| 783 | Centerview FF v1 | reject | reject | near | near |
+| 662 | Centerview FF v2 | near | reject | reject | reject |
+| 849 | Moelis FF v1 | **reject** | accept | accept | accept |
+| 907 | Moelis FF v2 | accept | near | accept | accept |
+| 205 | Macquarie FF v1 | near | near | accept | near |
+
+**Reading**
+- **No outright rejects.** No variant is rejected by both blind judges.
+- **Moelis FF:** both variants are accepted by both blind judges. That is the only task with two distinct acceptable variants.
+- **G's verdict reversed:** G rejected Moelis v1 (the style-% top pick); all three external reviewers accept it. So the claim above that "style % ranking picked the wrong variant on both football fields" holds for Centerview at most, not for Moelis. The ranking question stays open for wave 2 J.
+- **Shared defects:** markers or lines crossing numbers (662, 783) and poor width allocation (780) are named by both blind judges. That is renderer work, already assigned.
