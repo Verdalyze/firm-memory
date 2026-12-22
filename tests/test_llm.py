@@ -135,3 +135,16 @@ def test_extract_html_takes_the_last_complete_document_when_the_reply_repeats_it
              "The file write didn't come back with a result. I'll write it again.\n"
              "<!DOCTYPE html><html><body>final</body></html>")
     assert extract_html(reply) == "<!DOCTYPE html><html><body>final</body></html>"
+
+
+def test_ask_accepts_the_fable_id_and_reports_usage_when_asked(monkeypatch, tmp_path):
+    import json, subprocess, types
+    from firm_memory import llm
+    out = json.dumps({"result": "ok", "modelUsage": {"claude-fable-5-2": {}}, "total_cost_usd": 0.5,
+                      "usage": {"input_tokens": 10, "output_tokens": 20, "cache_read_input_tokens": 3}})
+    monkeypatch.setattr(subprocess, "run", lambda *a, **k: types.SimpleNamespace(stdout=out, stderr="", returncode=0))
+    used = []
+    assert llm.ask("hi", tmp_path, "claude-fable-5-2", usage=used) == "ok"
+    assert used == [{"model": "claude-fable-5-2", "input_tokens": 10, "output_tokens": 20,
+                     "cache_read_input_tokens": 3, "cache_creation_input_tokens": 0, "cost_usd": 0.5}]
+    assert llm.ask("hi", tmp_path, "claude-fable-5-2") == "ok"  # default path unchanged

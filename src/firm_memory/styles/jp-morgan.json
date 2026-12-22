@@ -6,8 +6,8 @@
   "img006",
   "img007"
  ],
- "font": "Arial",
- "font_observed": "grotesque sans, Arial/Helvetica class, regular-weight title (independent fit: Arial 24.5pt regular)",
+ "font": {"title": "Arial", "body": "Arial"},
+ "font_observed": "Arial (wave 3 N: Arial/Helvetica class on title and italic subtitle; independent fit Arial 24.5pt regular)",
  "margin": 0.047,
  "palette": {
   "primary": "001A40",

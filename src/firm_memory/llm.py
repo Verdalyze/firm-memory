@@ -17,8 +17,9 @@ def lockdown_cmd(prompt: str, model: str, tools: str = "Read") -> list[str]:
             "--strict-mcp-config", "--setting-sources", "", "--output-format", "json"]
 
 
-def ask(prompt: str, cwd: Path, model: str, timeout: int = 300, tools: str = "Read") -> str:
-    """Run the prompt in `cwd`; return the `result` text (raw stdout+stderr if the CLI did not emit JSON)."""
+def ask(prompt: str, cwd: Path, model: str, timeout: int = 300, tools: str = "Read", usage: list | None = None) -> str:
+    """Run the prompt in `cwd`; return the `result` text (raw stdout+stderr if the CLI did not emit JSON).
+    usage (opt-in): gets one dict per call (model, token counts, cost in USD as the CLI reports them)."""
     for attempt in range(4):  # the claude binary can vanish for seconds while it auto-updates
         try:
             r = subprocess.run(lockdown_cmd(prompt, model, tools), cwd=cwd, capture_output=True, text=True,
@@ -36,6 +37,10 @@ def ask(prompt: str, cwd: Path, model: str, timeout: int = 300, tools: str = "Re
     used = list((data or {}).get("modelUsage") or {})
     if model.startswith("claude-") and model not in used:  # a pinned id must be the model that answered
         raise ModelCallError(f"asked for {model} but {used or 'no model'} answered; aliases may have moved")
+    if usage is not None and data:
+        u = data.get("usage") or {}
+        usage.append({"model": model, **{k: u.get(k, 0) for k in ("input_tokens", "output_tokens",
+                      "cache_read_input_tokens", "cache_creation_input_tokens")}, "cost_usd": data.get("total_cost_usd", 0)})
     result = data.get("result", "") if data is not None else r.stdout + r.stderr
     if result.strip().lower().startswith(("you've hit your", "you have hit your")):
         raise ModelCallError("Claude usage limit reached; resume after the limit resets")

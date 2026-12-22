@@ -146,3 +146,114 @@ def build_deck(root: Path, accession: str, start: str, end: str, pack: str | Non
     atomic_write(out / "timing.json", json.dumps({"slides": timing, "total_seconds": total, "model": model,
                                                   "accession": accession}, indent=2).encode())
     return {"pdf": out / "deck.pdf", "slides": timing, "total_seconds": total}
+
+
+# --- choosing one variant per page for the whole deck (wave 4 R: docs/research/protocols/R-rhythm.md) ------------
+
+FORMS = ("table", "chart", "football_field", "bridge", "text", "mixed")
+_CHARTS = {"columns", "line", "ring", "timeline"}
+# Fitted on the fit half of 12 real fairness books (docs/research/2026-12-23-wave4-r-rhythm.md): share of consecutive
+# analysis pages with the same form, and the 95th percentile run of one form.
+TARGET_SAME = 0.511
+RUN_CAP = 5
+WEIGHTS = {"same": 0.02, "repeat": 0.03, "run": 0.05}
+REPEAT = 0.8  # layout IoU at or above which a page repeats the previous page's arrangement
+
+
+def form_of(slide) -> str:
+    """Form class of a slide spec: football_field, bridge, mixed (a chart and a table), chart, table or text."""
+    if slide.get("layout") == "football_field":
+        return "football_field"
+    kinds = {p.get("kind") for p in slide.get("panels", []) + [p for k in ("side", "below")
+                                                               for p in (slide.get(k) or {}).get("panels", [])]}
+    if "bridge" in kinds:
+        return "bridge"
+    chart, table = bool(kinds & _CHARTS), bool(kinds & {"table", "labelled", "grid"})
+    return "mixed" if chart and table else "chart" if chart else "table" if table else "text"
+
+
+def _iou(a, b):
+    ix = min(a[0] + a[2], b[0] + b[2]) - max(a[0], b[0])
+    iy = min(a[1] + a[3], b[1] + b[3]) - max(a[1], b[1])
+    inter = max(ix, 0) * max(iy, 0)
+    return inter / (a[2] * a[3] + b[2] * b[3] - inter or 1)
+
+
+def layout_iou(A, B) -> float:
+    """Area-weighted IoU of best-matched (x, y, w, h) boxes, averaged over both directions (1 = same arrangement)."""
+    if not A or not B:
+        return float(not A and not B)
+    one = lambda X, Y: sum(max(_iou(x, y) for y in Y) * x[2] * x[3] for x in X) / sum(x[2] * x[3] for x in X)
+    return (one(A, B) + one(B, A)) / 2
+
+
+def sig_boxes(sig) -> list:
+    """The block boxes of a compose.signature, for layout_iou."""
+    return [b[2] for b in sig.get("blocks", [])]
+
+
+def _step(pages, i, a, b):
+    """(same form, repeat penalised) for the transition into page i from candidate a to candidate b."""
+    ca, cb = pages[i - 1]["candidates"][a], pages[i]["candidates"][b]
+    rep = not pages[i].get("parallel") and layout_iou(ca["boxes"], cb["boxes"]) >= REPEAT
+    return ca["form"] == cb["form"], rep
+
+
+def objective(pages, picks, target=TARGET_SAME, weights=WEIGHTS, cap=RUN_CAP) -> float:
+    """Deck score of one pick per page: page scores, less the rhythm terms (same-form transitions away from
+    target x (n - 1), non-parallel layout repeats, pages beyond a run of `cap` of one form)."""
+    total, same, run = pages[0]["candidates"][picks[0]]["score"], 0, 1
+    for i in range(1, len(pages)):
+        s, rep = _step(pages, i, picks[i - 1], picks[i])
+        same, run = same + s, run + 1 if s else 1
+        total += pages[i]["candidates"][picks[i]]["score"] - weights["repeat"] * rep - weights["run"] * (run > cap)
+    if target is not None:
+        total -= weights["same"] * abs(same - target * (len(pages) - 1))
+    return total
+
+
+def choose(pages, target=TARGET_SAME, weights=WEIGHTS, cap=RUN_CAP) -> list[int]:
+    """One candidate index per page maximising `objective`, by dynamic programming over pages with state
+    (candidate, same-form transitions so far, current run length). pages: [{"candidates": [{"score", "form",
+    "boxes"}], "parallel": bool (same content as the page before: no repeat penalty)}]."""
+    states = {(k, 0, 1): (c["score"], None) for k, c in enumerate(pages[0]["candidates"])}
+    back = [states]
+    for i in range(1, len(pages)):
+        nxt = {}
+        for (a, same, run), (v, _) in states.items():
+            for b, cb in enumerate(pages[i]["candidates"]):
+                s, rep = _step(pages, i, a, b)
+                key = (b, same + s, min(run + 1, cap + 1) if s else 1)
+                val = v + cb["score"] - weights["repeat"] * rep - weights["run"] * (key[2] > cap)
+                if key not in nxt or val > nxt[key][0]:
+                    nxt[key] = (val, (a, same, run))
+        states = nxt
+        back.append(states)
+    end = lambda k: states[k][0] - (weights["same"] * abs(k[1] - target * (len(pages) - 1)) if target is not None else 0)
+    key, picks = max(states, key=end), []
+    for i in range(len(pages) - 1, -1, -1):
+        picks.append(key[0])
+        key = back[i][key][1]
+    return picks[::-1]
+
+
+def greedy(pages) -> list[int]:
+    """Each page's best-scoring candidate, chosen alone (the baseline)."""
+    return [max(range(len(p["candidates"])), key=lambda k: p["candidates"][k]["score"]) for p in pages]
+
+
+def rhythm(forms, repeats, parallel) -> dict:
+    """Rhythm of one deck: forms per page; repeats and parallel per transition (page i-1 to i)."""
+    n = max(len(forms) - 1, 1)
+    runs, k = [], 1
+    for a, b in zip(forms, forms[1:]):
+        if a == b:
+            k += 1
+        else:
+            runs.append(k)
+            k = 1
+    runs.append(k)
+    np_ = [r for r, p in zip(repeats, parallel) if not p]
+    return {"same_form_rate": sum(a == b for a, b in zip(forms, forms[1:])) / n, "runs": runs,
+            "repeat_nonparallel": [sum(np_), len(np_)],
+            "same_form_and_repeat": sum(a == b and r for a, b, r in zip(forms, forms[1:], repeats)) / n}
