@@ -130,7 +130,8 @@ Claude Desktop (`claude_desktop_config.json`; `"command"` may need the full path
     {"mcpServers": {"firm-memory": {"command": "uv", "args": ["--directory", "/path/to/firm-memory", "run", "firm-memory", "serve", "--firm", "NAME", "--library", "/path/to/library.json"]}}}
 
 - For an original exhibit, call `work_brief` with `{"topic":"pricing","stage":"design","mode":"independent"}`. Repeat for evidence, analysis and review. Design and review return verified house rules when available. The agent chooses the visual from the current evidence. This call does not fetch example pages or exemplars.
-- Tools: `work_brief`, `house_standard`, `rules`, `exemplars`, `visual_types`, `visual_type`. A new approval is served on the next call, with no restart. `--library` is optional; without it the visual tools say none is configured.
+- For optional public geometry, call `layout_examples` with e.g. `{"role":"peer_table","canvas":"wide"}`. The [source ledger](docs/research/layout-examples.md) explains the available roles. This works offline without a library. Empty filters return all examples.
+- Tools: `layout_examples`, `work_brief`, `house_standard`, `rules`, `exemplars`, `visual_types`, `visual_type`. A new approval is served on the next call, with no restart. `--library` is optional; without it `visual_types` and `visual_type` report no library.
 
 ## Step 7: sync from SharePoint (optional)
 Mirror every saved version of the PowerPoint, Word and Excel files in a SharePoint folder, then learn from them. The connector is read-only, and tokens live in memory only.

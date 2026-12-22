@@ -50,12 +50,23 @@ Reply with the Markdown pack only."""
 
 
 def excluded_ciks(root: Path) -> set[str]:
-    rows = {r["accession"]: r["cik"] for r in map(json.loads, (Path(root) / "edgar/manifest.jsonl").read_text().splitlines())}
-    out = set()
+    """Exclude all issuers connected to a benchmark through shared filings."""
+    issuers, filings = defaultdict(set), defaultdict(set)
+    for row in map(json.loads, (Path(root) / "edgar/manifest.jsonl").read_text().splitlines()):
+        issuers[row["accession"]].add(row["cik"])
+        filings[row["cik"]].add(row["accession"])
+    pending = set()
     for t in tasks.load_tasks(root):
-        if t["accession"] not in rows:
+        if t["accession"] not in issuers:
             raise ValueError(f"task {t['id']}: accession {t['accession']} not in manifest; cannot exclude its company")
-        out.add(rows[t["accession"]])
+        pending.add(t["accession"])
+    out = set()
+    while pending:
+        accession = pending.pop()
+        for cik in issuers.pop(accession, ()):
+            if cik not in out:
+                out.add(cik)
+                pending.update(filings[cik])
     return out
 
 

@@ -218,3 +218,5 @@ That is within the typeface tolerance.
   do that and sit in dev.
 - No re-run of `house.variants` with `fidelity_version=2` end to end (no generator calls were spent).
 - The bank-level ceilings and floors in E's table were not recomputed under v2.
+
+> Typeface control re-run on corrected renders (requirement 3 still fails; published numbers reproduce exactly): `docs/research/2026-12-23-fontfix-corrections.md`.
