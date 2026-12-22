@@ -149,3 +149,7 @@ Each implication uses the GLOSSARY terms and gives what to build and what result
 40. Tufte, E. R. (1983; 2nd ed. 2001). *The Visual Display of Quantitative Information*. Graphics Press. https://www.edwardtufte.com/book/the-visual-display-of-quantitative-information/
 
 *Limits:* volume, issue and page numbers come from the standard citations; the matched records confirmed authors, year, title and DOI. Kalyuga et al. (2003): Semantic Scholar showed a reprint DOI (10.4018/...), so we link the open-access copy and leave the journal DOI out. Not covered: art-connoisseurship studies beyond Leder et al., and typography-specific legibility research. Both deserve a follow-up search.
+
+## Erratum, 22 December (after Codex's duplicate-invariance probe, docs/research/kestrel-memory.md)
+
+Prototype or template aggregation (H3 and implication 3) must count one vote per independent lineage, meaning each (matter, deliverable, page lineage). It must never count one vote per row. Exact copies of one graded edit raised `sum_grade` from 1.9 to 21.9 and displaced a distinct exemplar without adding any matter support. Before any pooling, H3 needs a lineage-aware control.
