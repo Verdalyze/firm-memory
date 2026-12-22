@@ -723,3 +723,19 @@ def test_notes_hang_puts_labels_in_their_own_column(tmp_path):
     assert "Source:" not in text_ and "(1)" not in text_ and text_.startswith("Public filings.")
     assert tx == lx + lw and ty == ly and tx + tw <= round(0.9 * 12192000) + 1
     assert spec["slides"][0]["footnotes"][0][6:] .split()[0] in text_
+
+
+def test_head_widths_give_spare_width_to_a_long_header_before_shrinking_type(tmp_path):
+    cols = ["Company"] + [f"'2{i}E EV / EBITDA" for i in range(8)] + ["'25A/E EBITDA less Capex (% of Sales)"]
+    rows = [{"cells": ["Mister Car Wash (Management Projections)"] + ["12.2x"] * 9}] * 6
+    spec = _v2({"layout": "tables", "title": "Comps", "panels": [{"title": "t", "kind": "table", "columns": cols, "rows": rows}]})
+    style = copy.deepcopy(STYLE)
+    style["body"]["size"] = 0.02                                   # 11pt on a 540pt slide
+    style["fit"] = {"body": 0.5, "header_lines": 2}
+
+    def sizes(st, name):
+        tbl = re.search(r'name="Table: t".*?</a:tbl>', _slide(_styled(tmp_path, st, spec, name), 1), re.S).group(0)
+        return {int(v) / 100 for v in re.findall(r'sz="(\d+)"', tbl)}
+    assert max(sizes(style, "even.pptx")) < 11                    # spare spread evenly: the long header needs 3 lines
+    style["fit"]["head_widths"] = True
+    assert sizes(style, "head.pptx") == {11}

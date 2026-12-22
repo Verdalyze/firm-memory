@@ -1288,9 +1288,24 @@ def _natural(cols, rows, pt):
     return out
 
 
+def _head_room(cols, pt, nat, tw, limit):
+    """Opt-in (HOR-r1): `nat` widened, from the spare `tw - sum(nat)`, just enough for each header that would wrap
+    past `limit` lines at its natural width (0.02in steps), in column order while spare lasts."""
+    nat, spare, step = list(nat), tw - sum(nat), 0.02 * EMU_IN
+    for j, c in enumerate(cols):
+        extra = 0
+        while len(_wrap(c, pt, nat[j] + extra - 2 * CELL_MX, True) or [0] * 99) > limit and extra + step <= spare:
+            extra += step
+        if len(_wrap(c, pt, nat[j] + extra - 2 * CELL_MX, True) or [0] * 99) <= limit:
+            nat[j] += extra
+            spare -= extra
+    return nat
+
+
 def _table_layout(cols, rows, w, h, my=None):
     """Font size, column widths, wrapped header and body cells, header and row heights; the first
     (label) column wraps to 3 lines when the numbers need the room."""
+    ft = (STYLE or {}).get("fit") or {}
     for pt in [BODY_PT - k * 0.5 for k in range(int((BODY_PT - BODY_FLOOR) * 2) + 1)]:
         lh = pt * (_TIGHT or LINE) * PT
         nat = _natural(cols, rows, pt)
@@ -1304,6 +1319,8 @@ def _table_layout(cols, rows, w, h, my=None):
         mw = ((STYLE or {}).get("table") or {}).get("max_width")  # wave 4 Z: the house's typical table width
         if mw:
             tw = min(tw, max(sum(nat), mw * CW))
+        if ft.get("head_widths"):  # opt-in (HOR-r1): spare width first to headers that would wrap past the limit
+            nat = _head_room(cols, pt, nat, tw, ft.get("header_lines", 2))
         widths = [n + (tw - sum(nat)) / len(nat) for n in nat]
         heads = [_wrap(c, pt, cw - 2 * CELL_MX, True) for c, cw in zip(cols, widths)]
         body = [[_wrap(c, pt, (tw if sec else cw) - 2 * CELL_MX - (_ind() if j == 0 and r.get("_ratio") else 0),
