@@ -30,3 +30,7 @@ The regression check first failed on the baseline with all three markers in the 
 ## Design implications
 
 Protect the local store as raw deal material. Carry slide visibility through ingestion and exclude hidden content from examples and comments by default. Keep free text out of optional model prompts. Offer a rules-only approval and serving path that also omits exemplars. Repeat these paired controls after any policy change. This trace covers one production path with synthetic fields, without testing live providers, SharePoint sync, arbitrary files or tenant isolation.
+
+## Hidden-slide retest
+
+The reader now records hidden slides. A version comparison marks an edit if either side is hidden. Local rules can still use the edit counts, while exemplar selection skips that edit. The hidden partial-list control failed before this change. In the six-condition rerun all four hidden cases had zero marker hits in review HTML and both approved read tools. Both visible partial-list controls still contained the unlisted title in approved examples. That residual exposure needs local review. A hidden flag does not redact the source or local JSONL. Existing stores require re-ingestion and a new draft and approval. Earlier exports remain unchanged.

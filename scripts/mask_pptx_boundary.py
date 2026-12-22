@@ -84,7 +84,7 @@ def trace(root, hidden, complete_names, model):
     for tool in tools:
         if tool['name'] in ('house_standard','exemplars'):
             body = tool['fn']({})
-            assert '[CLIENT]' in body
+            assert ('[CLIENT]' in body) == (not hidden)
             result[tool['name']] = hits(body)
     return result
 

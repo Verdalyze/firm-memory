@@ -144,3 +144,5 @@ Mirror every saved version of the PowerPoint, Word and Excel files in a SharePoi
 ## Non-valuation exhibits
 
 [Build an editable pipeline funnel and revenue coverage chart](docs/research/2026-12-21-pipeline-study.md) from a reviewed sales export. [Check visual coverage](docs/research/2026-12-21-exhibit-depth.md) against a reference page before comparing style.
+
+PowerPoint edits involving a hidden slide still count toward local rules. Fresh ingestion flags them so new drafts omit their text from examples. Previously ingested stores need re-ingestion and a new draft and approval for this protection. Earlier exports remain unchanged. Check visible examples and tracked edits for unlisted names before approval.

@@ -94,6 +94,8 @@ def _slide(zf, index, part):
     rels = zf.rels(part)
     tree = root.find(f"{P}cSld/{P}spTree")
     s = {"index": index, "title": "", "runs": [], "shapes": [], "tables": [], "charts": [], "notes": "", "text": ""}
+    if root.get("show", "1").strip().lower() in ("0", "false", "off"):
+        s["hidden"] = True
     lines = []
     def visit(el):
         nonlocal lines

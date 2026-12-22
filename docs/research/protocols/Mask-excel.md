@@ -26,3 +26,5 @@ A separate in-memory parser probe marks one demo sheet very hidden, marks a row 
 * A count-only projection over an exact dictionary retains zero of nine strings. Unrecognized formats collapse to an other bucket. This does not protect against inference from counts, nor does it establish that hidden rows belong in the profile.
 
 For a design-only workflow, test a local vocabulary of approved format transitions on held-out workbooks. Exclude comments and literals from any transmitted profile, preserve visibility metadata to filter hidden content before counting, and measure format coverage separately from privacy. A count alone cannot express the direction of a reviewer edit.
+
+The optional comment simulation above preserves the pre-6b5e7b6 baseline. The revised CLI sends only known categories and counts. The spreadsheet study uses the old prompt builder directly for comparison. See the sibling Word and PowerPoint reports for intercepted CLI tests.
