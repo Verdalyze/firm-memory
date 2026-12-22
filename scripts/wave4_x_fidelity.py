@@ -410,6 +410,114 @@ def summarise(res):
     return out
 
 
+# --- recomputation of waves G, L, Q, T and N under v1 and v2 ------------------------------------------------------
+
+def recompute():
+    import wave2_g_pipeline as g
+    import wave3_l_fit as l
+    import wave4_q_teardown as q
+    import wave4_t_generator as t
+    E_SCALE = json.loads((ROOT / "firm-memory-fidelity/validation.json").read_text())["scale"]
+    P = fv.pool(CORPUS)
+    jobs = []  # (wave, key, label, png, published v1 or None)
+    for key in g.TASKS:
+        r = json.loads((WAVES["G"] / key / "result.json").read_text())
+        jobs.append(("G", key, "real", WAVES["G"] / key / "real.jpg", r["real"].get("style_pct")))
+        jobs += [("G", key, f"v{i}", v["png"], v.get("style_pct")) for i, v in enumerate(r["variants"], 1)]
+    for key in l.TASKS:
+        if (WAVES["L"] / key / "result.json").exists():
+            r = json.loads((WAVES["L"] / key / "result.json").read_text())
+            jobs.append(("L", key, "real", WAVES["L"] / key / "real.jpg", r["real"].get("style_pct")))
+            jobs += [("L", key, f"v{i}", v["png"], v.get("style_pct")) for i, v in enumerate(r["variants"], 1)
+                     if r["valid"]]
+    for arm in "abc":
+        for key in t.KEYS:
+            r, _, d = t.final(arm, key)
+            if r and r["valid"] and r["variants"]:
+                jobs.append(("T", key, arm, r["variants"][0]["png"], r["variants"][0].get("style_pct")))
+    for mode in ("before", "after"):
+        diff = json.loads((WAVES["Q"] / f"diff-{mode}.json").read_text())
+        for key, r in diff.items():
+            if r.get("style_pct") is not None:
+                jobs.append(("Q", key, mode, WAVES["Q"] / key / f"{mode}.png", r["style_pct"]))
+                jobs.append(("Q", key, "real", WAVES["Q"] / key / "real.jpg", r["real_style_pct"]))
+    n_pub = json.loads((ROOT / "firm-memory-wave3-n/fid/CITI14.json").read_text())
+    for key in ("CITI14", "CV-FF", "MQ-FF", "KR-PREC"):
+        pub = json.loads((ROOT / f"firm-memory-wave3-n/fid/{key}.json").read_text()) if key else n_pub
+        for mode in ("before", "after"):
+            jobs.append(("N", key, mode, ROOT / f"firm-memory-wave3-n/{key}-{mode}.png",
+                         (pub.get(f"{key}-{mode}.png") or {}).get("pct")))
+    jobs = list({(w, k, lab, str(png)): pub for w, k, lab, png, pub in jobs}.items())
+    frames = {(w, k): wave_refs(w, k) for (w, k, *_), _ in jobs}
+    F = feature_cache({p for (*_, png), _ in jobs for p in [png]} | {r for refs, *_ in frames.values() for r in refs}
+                      | {p for b in P for p, *_ in P[b]})
+    v1 = lambda a, b: fd.style_distance(a, b, E_SCALE)
+    v2 = lambda a, b: fd.style_distance(a, b, fd.SCALE_V2, version=2)
+    spans = {}
+    rows = []
+    for (w, k, lab, png), pub in sorted(jobs):
+        refs_p, bank, _ = frames[w, k]
+        refs = [F[r] for r in refs_p if F.get(r)]
+        row = {"wave": w, "key": k, "label": lab, "png": png, "published": pub}
+        for name, d in (("v1", v1), ("v2", v2)):
+            if (w, k, name) not in spans:
+                spans[w, k, name] = span(refs, fv.floor_set(P, F, bank), d)
+            row[name] = round(pct(F[png], refs, spans[w, k, name], d), 1) if F.get(png) else None
+        rows.append(row)
+    (OUT / "recompute.json").write_text(json.dumps({"rows": rows, "spans": {"|".join(k): v for k, v in spans.items()}},
+                                                   indent=1))
+    for r in rows:
+        print(f"{r['wave']} {r['key']:10} {r['label']:6} pub {r['published']!s:>6} v1 {r['v1']!s:>6} v2 {r['v2']!s:>6}")
+
+
+def flips():
+    """The headline numbers of each wave from recompute.json, v1 (as recomputed) beside v2."""
+    import wave2_g_pipeline as g
+    import wave4_q_teardown as q
+    import wave4_t_generator as t
+    rows = json.loads((OUT / "recompute.json").read_text())["rows"]
+    at = lambda w, k, lab, v: next((r[v] for r in rows if (r["wave"], r["key"], r["label"]) == (w, k, lab)), None)
+    out = {}
+    for v in ("v1", "v2"):
+        o = out[v] = {}
+        # G: ranking (style % / 100 + compose score) on the two-survivor football fields, medians
+        for key in ("CV-FF", "MO-FF", "LE-DCF"):
+            r = json.loads((WAVES["G"] / key / "result.json").read_text())
+            ranked = sorted(((at("G", key, f"v{i}", v) / 100 + x["compose_score"], f"v{i}", x["family"])
+                             for i, x in enumerate(r["variants"], 1)), reverse=True)
+            o[f"G {key} rank"] = [(lab, fam, round(k, 3)) for k, lab, fam in ranked]
+        o["G LE-DCF v1 vs real"] = (at("G", "LE-DCF", "v1", v), at("G", "LE-DCF", "real", v))
+        o["G variants median"] = median(r[v] for r in rows if r["wave"] == "G" and r["label"] != "real")
+        o["G real median"] = median(r[v] for r in rows if r["wave"] == "G" and r["label"] == "real")
+        o["L variants median"] = median(r[v] for r in rows if r["wave"] == "L" and r["label"] != "real")
+        o["L real median"] = median(r[v] for r in rows if r["wave"] == "L" and r["label"] == "real")
+        o["L LE-FF"] = at("L", "LE-FF", "v1", v)
+        both = [k for k in q.PAGES if at("Q", k, "before", v) is not None and at("Q", k, "after", v) is not None]
+        for name, keys in (("13", both), ("test", [k for k in both if k in q.TEST])):
+            o[f"Q {name} before/after/real median"] = (len(keys), *(round(median(at("Q", k, m, v) for k in keys), 1)
+                                                                  for m in ("before", "after", "real")))
+        o["Q CV-COMPS real/before/after"] = [at("Q", "CV-COMPS", m, v) for m in ("real", "before", "after")]
+        o["Q CV-PREC real/before/after"] = [at("Q", "CV-PREC", m, v) for m in ("real", "before", "after")]
+        o["Q pages after > before"] = sum(at("Q", k, "after", v) > at("Q", k, "before", v) for k in both)
+        o["Q pages after < before"] = sum(at("Q", k, "after", v) < at("Q", k, "before", v) for k in both)
+        st = {}
+        for arm in "abc":
+            for key in t.KEYS:
+                r, _, _ = t.final(arm, key)
+                st[arm, key] = None if r is None else (at("T", key, arm, v) if r["valid"] and r["variants"] else 0)
+        for arm in "abc":
+            o[f"T {arm} valid-only median"] = median(x for k in t.KEYS if (x := st[arm, k]))
+        for arm in "bc":
+            keys = [k for k in t.KEYS if st["a", k] is not None and st[arm, k] is not None]
+            o[f"T {arm}-a style boot"] = (len(keys), t.boot([st[arm, k] - st["a", k] for k in keys]))
+        o["T critic a->c"] = {k: (at("T", k, "a", v), at("T", k, "c", v)) for k in ("LE-FF", "LE-PREC", "MQ-PREC", "EV-COMPS")}
+        o["T 4-task b vs a"] = {k: (at("T", k, "a", v), at("T", k, "b", v)) for k in ("LE-PREC", "KR-PREC2", "LE-FF", "MQ-SUM")}
+        o["N before->after"] = {k: (at("N", k, "before", v), at("N", k, "after", v)) for k in ("CITI14", "CV-FF", "MQ-FF", "KR-PREC")}
+    (OUT / "flips.json").write_text(json.dumps(out, indent=1))
+    for k in out["v1"]:
+        print(f"{k}\n   v1 {out['v1'][k]}\n   v2 {out['v2'][k]}")
+
+
 if __name__ == "__main__":
     cmd = sys.argv[1]
     if cmd == "faces":
@@ -427,6 +535,10 @@ if __name__ == "__main__":
             out[name] = r
         (OUT / f"validate-{'-'.join(which)}.json").write_text(json.dumps(out, indent=1, default=str))
         verdict(out)
+    elif cmd == "recompute":
+        recompute()
+    elif cmd == "flips":
+        flips()
     elif cmd == "explore":  # dev only: v1 and the design candidates
         data = load(("dev",))
         E_SCALE = json.loads((ROOT / "firm-memory-fidelity/validation.json").read_text())["scale"]
