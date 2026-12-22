@@ -31,6 +31,12 @@ def projection(path):
     return table
 
 
+def amount(text):
+    if not re.fullmatch(r"\$?(?:[0-9]+|[0-9]{1,3}(?:,[0-9]{3})+)", text):
+        raise ValueError("Expected an unsigned integer amount")
+    return int(text.removeprefix("$").replace(",", ""))
+
+
 def audit(table, receipts):
     """One status per receipt. A repeated case-free margin cannot identify either case."""
     dates = [re.sub(r"\(\d+\)$", "", date) for date in table[0][1:]]
@@ -56,12 +62,16 @@ def audit(table, receipts):
     seen = set()
 
     def check(receipt):
-        note = re.fullmatch(r"(?:(Company Case|SC) )?((?:2H )?\d{4}E)(?: (revenue growth|(?:Adjusted )?(?:EBITDA )?margin))?",
+        note = re.fullmatch(r"(?:(Company Case|SC) )?((?:2H )?\d{4}E)(?: (revenue growth|(?:(?:Adjusted )?EBITDA )?margin))?",
                             receipt["note"])
-        formula = receipt["formula"].replace(",", "").replace(" ", "")
-        growth = re.fullmatch(r"\((\d+)/(\d+)-1\)\*100", formula)
-        operands = growth or re.fullmatch(r"(\d+)/(\d+)\*100", formula)
+        formula = re.sub(r"\s*([()/*-])\s*", r"\1", receipt["formula"].strip())
+        growth = re.fullmatch(r"\(([0-9,]+)/([0-9,]+)-1\)\*100", formula)
+        operands = growth or re.fullmatch(r"([0-9,]+)/([0-9,]+)\*100", formula)
         if not note or not operands:
+            return "unsupported"
+        try:
+            inputs = tuple(map(amount, operands.groups()))
+        except ValueError:
             return "unsupported"
         case, date, role = note.groups()
         if role and (role == "revenue growth") != bool(growth):
@@ -76,14 +86,24 @@ def audit(table, receipts):
         if growth and date.startswith("2H "):
             return "unsupported"
         base = f"{int(date[:4]) - 1}E" if growth else date
-        numerator = "Total Revenue" if growth else ("Adjusted EBITDA" if not case else "EBITDA")
+        if growth:
+            numerator = "Total Revenue"
+        elif role and role.endswith("EBITDA margin"):
+            numerator = role.removesuffix(" margin")
+        else:
+            candidates = {"Adjusted EBITDA", "EBITDA"}.intersection(rows)
+            if len(candidates) > 1:
+                return "ambiguous"
+            if not candidates:
+                return "mismatch"
+            numerator, = candidates
         try:
-            a = int(rows[numerator][date].replace(",", "").lstrip("$"))
-            b = int(rows["Total Revenue"][base].replace(",", "").lstrip("$"))
+            a = amount(rows[numerator][date])
+            b = amount(rows["Total Revenue"][base])
             cell = rows[metric][date]
         except (KeyError, ValueError):
             return "mismatch"
-        if not b or (a, b) != tuple(map(int, operands.groups())):
+        if not b or (a, b) != inputs:
             return "mismatch"
         pct = ((Decimal(a) / b - bool(growth)) * 100).quantize(Decimal(".1"), rounding=ROUND_HALF_UP)
         expected = f"({-pct}%)" if pct < 0 else f"{pct}%"

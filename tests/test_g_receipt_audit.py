@@ -62,3 +62,44 @@ def test_adjusted_margin_is_bound_to_single_case():
     assert audit(table, [receipt]) == ["explicit"]
     table[-1][1] = "30.1%"
     assert audit(table, [receipt]) == ["mismatch"]
+
+
+@pytest.mark.parametrize("bad", ["10.0%", "($10.0)", "(10.0)", "(10.0x)"])
+def test_formula_rejects_sign_and_unit_changes_even_when_receipt_matches_cell(bad):
+    table = deepcopy(TABLE)
+    table[2][2] = bad
+    assert audit(table, [dict(GROWTH, value=bad)]) == ["mismatch"]
+
+
+@pytest.mark.parametrize("bad", ["600%", "(600)", "-600", "$$600", "6,00", "6_00"])
+def test_ebitda_input_must_be_a_well_formed_amount(bad):
+    table = deepcopy(TABLE)
+    table[6][2] = bad
+    assert audit(table, [MARGIN]) == ["mismatch"]
+
+
+def test_malformed_formula_cannot_be_repaired_into_valid_evidence():
+    for formula in ("60 0/1200*100", "6,00/1200*100"):
+        assert audit(TABLE, [dict(MARGIN, formula=formula)]) == ["unsupported"]
+    assert audit(TABLE, [dict(MARGIN, formula="600 / 1,200 * 100")]) == ["explicit"]
+
+
+def test_adjusted_and_plain_ebitda_are_not_interchangeable():
+    assert audit(TABLE, [dict(MARGIN, note="SC 2027E Adjusted EBITDA margin")]) == ["mismatch"]
+    adjusted = [["", "2027E"], ["Total Revenue", "1200"], ["Adjusted EBITDA", "600"], ["% margin", "50.0%"]]
+    assert audit(adjusted, [dict(MARGIN, note="2027E EBITDA margin")]) == ["mismatch"]
+
+
+def test_a_corrupted_case_does_not_resolve_an_unlabelled_receipt():
+    shared = dict(note="2026E EBITDA margin", formula="300/1000*100", value="30.0%")
+    table = deepcopy(TABLE)
+    for row in (4, 7):
+        table[row][1] = "$30.0"
+        assert audit(table, [MARGIN, shared, GROWTH])[1] == "ambiguous"
+        table[row][1] = "30.0%"
+
+
+def test_generic_margin_abstains_when_two_ebitda_rows_exist():
+    table = deepcopy(TABLE)
+    table.insert(7, ["Adjusted EBITDA", "300", "600"])
+    assert audit(table, [MARGIN]) == ["ambiguous"]
