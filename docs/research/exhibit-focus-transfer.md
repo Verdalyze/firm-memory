@@ -46,3 +46,24 @@ The reusable diagnostic runs with `uv run --no-project --with pymupdf python scr
 ### Final geometry readback
 
 Using the selected PDF's filled vector rectangles and the last column in each plot as scale anchor, checked the relative heights of 18 revenue segments, six spend bars, 21 acquisition contributions and 36 vehicle shares. The first model normalized revenue segment sums to printed totals. Its maximum discrepancy of $0.054m exceeded a $0.05m diagnostic cutoff. The revenue plot actually draws the rounded components directly. The vintage plot allocates each published total proportionately, and the mix plots normalize each market-year to 100%. After specifying those distinct conventions all 81 heights agree to within 0.001 in the respective chart units. This is a post hoc consistency check. It cannot test absolute scale and does not resolve underlying rounding differences.
+
+## Reduced-size reading test
+
+An exploratory follow-up after selection. Each of nine fresh OpenAI reader contexts received one pair of rendered JPEGs and the six questions below, with no original files or keys. One pass used 816 × 459, two used 480 × 270. Direct rendering from the PDF with PyMuPDF at width / 960 and JPEG quality 94. Archived locally under readers. No resizing by the reader was requested. The smaller repeat followed an observed difference. Treat the contexts as related model reads, not independent participants.
+
+1. 2031E total and 2027 vintage contribution ($144m and $33m).
+2. Increase in 2028 vintage between 2029 and 2031 ($6m).
+3. Do displayed 2030 parts add to the reported total? No, $110m vs $109m.
+4. UK premium share less US in 2024 and 2027 (18 and 14 percentage points).
+5. Smallest gap year (2027).
+6. Non-US volume shares for 2026 in US and UK (49% and 65%).
+
+C means fully correct with no stated uncertainty. U includes tentative right or wrong answers and withheld values. W means a wrong answer without stated uncertainty. This coding is retrospective.
+
+| Pair | 816 | 480 first | 480 repeat |
+|---|---|---|---|
+| E matrix and G paired bars | CCCCCC | CCCUCU | CCCUCC |
+| F labels inside stacks and H paired bars | CCCCCC | UUUWCC | UUUWCC |
+| I aligned table plus stacks and J gap row | CCCCCC | CCCCCC | CCCCCC |
+
+Both 480 readers of F tentatively reported $32m for the $33m vintage. Both H readers gave 16 rather than 18 points in 2024. Counting tentative numerical guesses as correct where applicable gives 6 and 5 on E/G, 2 and 3 on F/H, and 6 and 6 on I/J. The I/J readers still reported difficulty tracking the small matrix rows. The two tasks favor exact lookups and the gap row directly answers two questions. These tests cannot measure banker preference, speed, real device rendering or the value of the graph for trend reading. Preserve both the display and lookup options for independent testing on different inputs.
