@@ -248,3 +248,14 @@ def test_brief_requires_a_decision_reason_for_extra_detail(tmp_path, mode):
             assert "Link it directly to the affected figure" in brief
         else:
             assert "only if removing it" not in brief
+
+
+def test_process_brief_keeps_bidder_identity_and_conditions(tmp_path):
+    tools = serve.tools_for(tmp_path, None)
+    for stage in ("evidence", "analysis", "design", "review"):
+        brief = _call(tools, "work_brief", topic="process", stage=stage, mode="independent")
+        for phrase in ("bidder and date", "screening", "participation", "unchanged count"):
+            assert phrase in brief
+        assert "bidder columns" not in brief
+    enhance = _call(tools, "work_brief", topic="process", stage="design", mode="enhance")
+    assert "bidder columns" in enhance and "stable cohort" in enhance

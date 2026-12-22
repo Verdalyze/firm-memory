@@ -42,8 +42,11 @@ TOPICS = {
         "Align a stage funnel with the stage table, distinguishing contract value from annual revenue. Label the uncovered amount against the annual target. State whether widths encode quantities."),
     "process": (
         "Where did potential bidders leave the process?",
-        "Reconcile unique parties across stages, re-entry and withdrawals. Separate an invitation from a submitted bid and distinguish dates from deadlines.",
-        "Use a funnel for attrition with parallel bidder tracks and explicit consortium membership. Use a dated timeline when timing or re-entry is the question."),
+        "Trace offers, ranges, entries and withdrawals by bidder and date. An unchanged count can hide a new bidder. "
+        "Preserve screening criteria and distinguish invitations from bids, proposed participation from confirmed membership, "
+        "and deadlines or intended dates from completed events. Keep redacted identities separate unless the source links them.",
+        "Use a funnel for attrition within a stable cohort. For changing participants, consider dated rows with bidder columns "
+        "and conditions beside each offer. Use a timeline for timing or re-entry."),
 }
 OPTIONS = {"stage": list(STAGES), "topic": list(TOPICS), "mode": ["house", "enhance", "independent"]}
 SCHEMA = {"type": "object", "additionalProperties": False, "required": ["stage", "topic"],
