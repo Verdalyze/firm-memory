@@ -163,3 +163,5 @@ Codex did one visual pass after reading these notes, so it isn't blind and isn't
 - **Moelis FF:** both variants are accepted by both blind judges. That is the only task with two distinct acceptable variants.
 - **G's verdict reversed:** G rejected Moelis v1 (the style-% top pick); all three external reviewers accept it. So the claim above that "style % ranking picked the wrong variant on both football fields" holds for Centerview at most, not for Moelis. The ranking question stays open for wave 2 J.
 - **Shared defects:** markers or lines crossing numbers (662, 783) and poor width allocation (780) are named by both blind judges. That is renderer work, already assigned.
+
+> Wave 4 X (fidelity v2) recomputes this document's style % numbers and reports which conclusions flip: `docs/research/2026-12-23-wave4-x-fidelity-v2.md`.

@@ -124,6 +124,17 @@ SCALE = {"title_top": 0.03, "title_h": 0.01, "top_rule": 0.03, "foot_rule": 0.03
          "margin_l": 0.015, "margin_r": 0.015, "line_h": 0.004, "chroma": 0.03, "left_align": 0.1}
 
 
+# Fidelity v2 (docs/research/2026-12-23-wave4-x-fidelity-v2.md): no line height (it moves with the typeface) and no
+# rule terms (fragile at the 40%-width and 0.6%-thickness cut-offs, and shrinking a page changed them either way); adds
+# the tallest empty band, the share of body rows with ink and the last inked row above the footer zone, so a shrunken
+# or under-filled page scores lower. Spreads: the swarm E pool's IQR / 1.35 (body_bottom floored at 0.01).
+STYLE_KEYS_V2 = ("title_top", "title_h", "margin_l", "margin_r", "chroma", "left_align", "gap", "row_fill",
+                 "body_bottom")
+SCALE_V2 = {"title_top": 0.0515, "title_h": 0.0167,
+            "margin_l": 0.0333, "margin_r": 0.0333, "chroma": 0.0530, "left_align": 0.1123, "gap": 0.0244,
+            "row_fill": 0.2149, "body_bottom": 0.01}
+
+
 def _runs(flags):
     """(start, end) of each run of truthy values."""
     out, start = [], None
@@ -207,6 +218,11 @@ def features(path) -> dict:
             "palette": [v / chroma for v in hist] if chroma else [0.0] * 24,
             "left_align": top3(starts), "right_align": top3(ends),
             "rows": _profile(row_ink), "cols": _profile(col_ink),
+            # v2 fill features: ink share, rule positions, share of the body rows (15-85% of H) with any ink, and the
+            # last inked row above the footer zone (88% of H)
+            "ink": m["ink"], "rules_y": rules,
+            "body_bottom": max((y for y in range(int(0.88 * h)) if row_ink[y]), default=0) / h,
+            "row_fill": sum(1 for y in range(int(0.15 * h), int(0.85 * h)) if row_ink[y]) / max(1, int(0.7 * h)),
             **{k: m[k] for k in ("dark", "gap", "bands", "lower")}}
 
 
@@ -216,11 +232,13 @@ def _term(a, b, s):
     return min(abs(a - b) / s, 3) / 3
 
 
-def style_distance(a: dict, b: dict, scale: dict = SCALE) -> float:
+def style_distance(a: dict, b: dict, scale: dict = SCALE, version: int = 1) -> float:
     """0 = same house marks. Mean of bounded per-feature terms (|diff| / spread, capped at 3 spreads), the title
     colour (RGB distance / 441.67; 0.25 = 1) and the palette (half the L1 between hue histograms; a page with no
-    chromatic ink against one with some = 1). Body layout (where the tables and charts sit) is left out."""
-    terms = [_term(a[k], b[k], scale[k]) for k in STYLE_KEYS]
+    chromatic ink against one with some = 1). Body layout (where the tables and charts sit) is left out.
+    version=2 uses STYLE_KEYS_V2; a spread missing from `scale` comes from SCALE_V2."""
+    keys, scale = (STYLE_KEYS, scale) if version == 1 else (STYLE_KEYS_V2, {**SCALE_V2, **scale})
+    terms = [_term(a[k], b[k], scale[k]) for k in keys]
     ca, cb = a["title_rgb"], b["title_rgb"]
     if ca is None or cb is None:
         terms.append(0.0 if ca is cb else 1.0)
@@ -253,7 +271,7 @@ def progress(d: float, ceiling: float, floor: float) -> float:
     return 100 * (floor - d) / (floor - ceiling)
 
 
-def set_distance(f: dict, refs: list, scale: dict = SCALE) -> float:
+def set_distance(f: dict, refs: list, scale: dict = SCALE, version: int = 1) -> float:
     """Style distance from one page to a bank's reference set: the median over its pages."""
-    ds = sorted(style_distance(f, r, scale) for r in refs)
+    ds = sorted(style_distance(f, r, scale, version) for r in refs)
     return ds[len(ds) // 2]
