@@ -330,3 +330,11 @@ def test_balance_is_opt_in_and_a_pick_carries_the_style_it_is_drawn_in():
     p = bal["picked"][0]
     assert isinstance(p["style"], dict) and p["slide"]["frame"]
     assert "style" not in cp.compose(SHORT, style="citi", k=1, limits=dict(lim, max_band=0.9))["picked"][0]
+
+
+def test_balance_stretch_never_centres():
+    b = cp.distribute(SHORT, "citi", tighten=())
+    assert not b["step"].startswith("tighten") and not b["slide"].get("frame")
+    lim = dict(cp.RELAXED, max_stretch=9)
+    picks = cp.compose(SHORT, style="citi", k=1, limits=dict(lim, max_band=0.9), balance="stretch")["picked"]
+    assert picks and not picks[0]["slide"].get("frame")

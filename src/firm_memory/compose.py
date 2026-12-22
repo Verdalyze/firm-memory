@@ -573,7 +573,7 @@ def _no_worse(v, ref, house_pt):
             and worst(v["stretch"]) <= max(worst(ref["stretch"]), STRICT["max_stretch"]))
 
 
-def distribute(slide, style=None, size=(1056, 816), limits=BALANCE):
+def distribute(slide, style=None, size=(1056, 816), limits=BALANCE, tighten=TIGHTEN):
     """`slide` and the style to draw it in, with the page's free vertical space given out instead of left as an
     empty band (wave 5 AD). In order, stopping at the first drawing whose bands are all within `limits`:
     1. as drawn;
@@ -583,7 +583,8 @@ def distribute(slide, style=None, size=(1056, 816), limits=BALANCE):
     4. the block group is drawn in a tighter body area (TIGHTEN shares), centred between heading and notes: a gap
        between exhibits closes as the lower one moves up, and what is left is split above and below.
     A drawing is used only if it breaks no rule the first drawing kept (`_no_worse`). If none is within the limits,
-    the one with the least excess. Returns {"slide", "style" (the input or a profile dict), "m" (measure),
+    the one with the least excess. `tighten=()` skips step 4 (wave 5 AG: centring only moves the empty band under
+    the heading). Returns {"slide", "style" (the input or a profile dict), "m" (measure),
     "top" (where the content area starts: score and rule_values read bands from there), "step", "excess"}."""
     st = rp.load_style(style) if style is not None else None
     house = _house_pt(st, size)
@@ -632,7 +633,7 @@ def distribute(slide, style=None, size=(1056, 816), limits=BALANCE):
     bottom = m0["floor"] - 0.12 * rp.EMU_IN
     framed = lambda y, hh: dict(copy.deepcopy(sl0), frame={"body": [mx / rp.W, y / m0["H"], (rp.W - 2 * mx) / rp.W,
                                                                      hh / m0["H"]]})
-    for f in TIGHTEN:
+    for f in tighten:
         hh = f * (bottom - t0)
         y = t0 + (bottom - t0 - hh) / 2
         m = measure(framed(y, hh), sty0, size)
@@ -652,6 +653,11 @@ def distribute(slide, style=None, size=(1056, 816), limits=BALANCE):
     return best
 
 
+def _balanced(cand, style, size, balance):
+    """`distribute`, with balance="stretch" (wave 5 AG) leaving out the centring step."""
+    return distribute(cand, style, size, tighten=() if balance == "stretch" else TIGHTEN)
+
+
 def _advise(res, style, size):
     """Adds each pick's advisory convention findings (conventions.check on its spec and drawn XML) under "advice"."""
     from . import conventions
@@ -669,7 +675,7 @@ def compose(slide, style=None, size=(1056, 816), k=4, bank=None, min_pt=7.0, sla
     plus, under key "rejected", the count of candidates each hard constraint removed. `conventions` (opt-in, wave 5
     AA) adds each pick's advisory convention findings under "advice"; they never reject a candidate. `balance`
     (opt-in, wave 5 AD) runs `distribute` on each candidate before it is scored; a pick then carries the "style" it
-    must be drawn in."""
+    must be drawn in. balance="stretch" (wave 5 AG): the same without centring (step 4 of `distribute`)."""
     bank = bank if bank is not None else (style if isinstance(style, str) else None)
     splits = BANKS.get(bank, BANKS[None])["splits"]
     pool, rejected = [], {}
@@ -679,7 +685,7 @@ def compose(slide, style=None, size=(1056, 816), k=4, bank=None, min_pt=7.0, sla
         if key in seen:
             continue
         seen.add(key)
-        b = distribute(cand, style, size) if balance else {"slide": cand, "m": measure(cand, style, size), "top": None}
+        b = _balanced(cand, style, size, balance) if balance else {"slide": cand, "m": measure(cand, style, size), "top": None}
         cand, m = b["slide"], b["m"]
         total, terms = score(m, bank, min_pt, cand, **limits, top=b["top"])
         if total is None:
@@ -936,7 +942,7 @@ def distinct(slide, style=None, size=(1056, 816), k=4, bank=None, min_pt=7.0, sl
 
 
 def _try(cand, style, size, bank, min_pt, limits, rejected, balance=False):
-    b = distribute(cand, style, size) if balance else {"slide": cand, "m": measure(cand, style, size), "top": None}
+    b = _balanced(cand, style, size, balance) if balance else {"slide": cand, "m": measure(cand, style, size), "top": None}
     cand, m = b["slide"], b["m"]
     total, terms = score(m, bank, min_pt, cand, **limits, top=b["top"])
     if total is None:
