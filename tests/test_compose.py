@@ -249,3 +249,14 @@ def test_compose_with_min_diff_returns_no_near_duplicates():
     for i, a in enumerate(picked):
         for b in picked[i + 1:]:
             assert cp.difference(a["sig"], b["sig"])[0] >= cp.DISTINCT
+
+
+def test_strict_y1_is_opt_in_and_counts_text_inside_a_table(monkeypatch):
+    m = cp.measure(cp.candidates(MS19_LIKE)[0][1], style="morgan-stanley")
+    assert cp.score(m, "morgan-stanley", **cp.RELAXED) == cp.score(m, "morgan-stanley", **cp.RELAXED, tables=False)
+    real = cp.collide.collisions
+    monkeypatch.setattr(cp.collide, "collisions", lambda xml, tables=False: [("table", "Notes", "Table: x")] if tables else real(xml))
+    assert cp.score(m, "morgan-stanley", **cp.RELAXED)[0] is not None
+    total, why = cp.score(m, "morgan-stanley", **dict(cp.RELAXED, tables=True))
+    assert total is None and why.startswith("collision: table")
+    assert cp.CALIBRATIONS["strict"] is cp.STRICT and cp.STRICT_Y1["tables"]
