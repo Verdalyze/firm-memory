@@ -101,3 +101,12 @@ with MANIFEST a JSON list of `{"page": key, "ours_png": path, "real_png": path}`
 
 ## Results
 (appended below after the data)
+
+### Results (appended 22 December 2026, after all 190 calls were on disk)
+- 190 calls (138 main, 51 retest, 1 retry); 0 invalid replies; $13.77 reported by the CLI.
+- Primary (consensus tell count): (1) 6/10 changed pages lower — **fail**; (2) median |Δ| on identical pages 1.0 —
+  **fail**; (3) mean real 3.92 < mean ours 5.92 over 12 pages, 8/12 real pages inside our range — pass; (4) retest
+  Spearman 0.870 — pass. **Registered bar not met; the primary is not adopted as the round-3 reward.**
+- Secondary (bank_made, reported only): 8/10; median |Δ| 2.3 points; 56.3 real vs 37.3 ours; Spearman 0.929.
+- Recomputed by a separately written script from the raw replies; all numbers match.
+- Write-up: `docs/research/2026-12-23-hor-r2-graded-proxy.md`.
