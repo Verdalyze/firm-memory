@@ -182,3 +182,50 @@ def test_13e3_amendment_primary_doc_when_no_exhibit(tmp_path):
 def test_def14a_fallback_takes_earliest_after_deal_not_later_annual_proxy():
     sub = _subs([("DEF 14A", "2026-12-10", "merger", "m.htm"), ("DEF 14A", "2027-04-20", "annual", "a.htm")])
     assert pick_proxy(json.loads(sub), "2026-12-01") == ("merger", "m.htm")
+
+
+PROXY_WITH_PROJECTIONS = "\n".join([
+    "TABLE OF CONTENTS", "Unaudited Prospective Financial Information\t45", "Opinion of Bank\t50",
+    "Background of the Merger", "The board met many times. " * 20,
+    "Unaudited Prospective Financial Information",
+    "Management prepared projections, which are summarized below. " * 3,
+    "For the Year Ended December 31,", "($mm)", "2026E(1)", "2027E", "2028E",
+    "Total Revenue", "$\t", "2,636\t", "$\t", "2,858\t", "$\t", "3,109\t",
+    "Unlevered Free Cash Flow(5)", "62\t", "(9)\t", "44\t",
+    "(1) Pro forma for the Idaho Transaction.",
+    "Opinion of Bank", "Bank rendered its opinion. 12.5% to 13.5% WACC.",
+])
+
+
+def test_projections_finds_the_body_section_not_the_toc_and_rebuilds_rows():
+    from firm_memory.proxy import projections
+    got = projections(PROXY_WITH_PROJECTIONS)
+    assert got.startswith("Unaudited Prospective Financial Information")
+    assert "($mm) | 2026E(1) | 2027E | 2028E" in got
+    assert "Total Revenue | 2,636 | 2,858 | 3,109" in got
+    assert "Unlevered Free Cash Flow(5) | 62 | (9) | 44" in got
+    assert "13.5%" not in got  # stops at the next section
+    assert "Background" not in got
+
+
+def test_projections_is_bounded_and_empty_when_absent():
+    from firm_memory.proxy import projections
+    big = PROXY_WITH_PROJECTIONS.replace("Opinion of Bank", "x").replace("(1) Pro", "\n".join(
+        f"Row {i}\n1.0\t\n2.0\t" for i in range(3000)) + "\n(1) Pro")
+    assert len(projections(big, limit=4000)) <= 4000
+    assert projections("No forecasts here.\nJust prose 1 2 3.") == ""
+
+
+def test_projections_rows_join_split_negatives_and_unit_suffixes():
+    from firm_memory.proxy import _rows
+    assert _rows(["Capital Expenditures", "(249", ")", "$20.0k", "$\t", "1,234"]) == [
+        ["Capital Expenditures", "(249)", "$20.0k", "1,234"]]
+
+
+def test_projections_header_without_label_and_prose_that_starts_like_a_heading():
+    from firm_memory.proxy import projections
+    text = "\n".join(["Certain Financial Projections", "2026E", "2027E", "2028E", "Revenue", "1.0\t", "2.0\t", "3.0\t",
+                      "The Merger Agreement contains provisions that matter here", "EBITDA", "4.0\t", "5.0\t", "6.0\t",
+                      "Opinion of Bank", "9.9%"])
+    got = projections(text)
+    assert "EBITDA | 4.0 | 5.0 | 6.0" in got and "9.9%" not in got
