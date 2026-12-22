@@ -3,7 +3,9 @@ text, and dark text on a dark shape it does not belong to. Text extents come fro
 renderer fits with, and only the band between baseline and cap top counts as ink, so a rule under a label's
 descenders is not a strike. A text box with its own fill drawn after a line knocks the line out (banks do this).
 
-Limitations: skips table cells (graphicFrame), rotated text, transformed groups and ring slice fills."""
+With `tables=True` (opt-in, wave 4 Y) text ink of any other shape inside a table frame's box is a "table" collision
+(notes printed over a table). Limitations: table cells' own text is not checked, nor rotated text, transformed groups
+and ring slice fills."""
 import xml.etree.ElementTree as ET
 
 from .render_pptx import LINE, PT, text_w
@@ -81,11 +83,11 @@ def _slide_shapes(tree):
             yield from _slide_shapes(el)
 
 
-def collisions(slide_xml):
-    """[(kind, text shape, other shape)], kind "line" (a line strikes text), "text" (text on text) or "fill" (dark
-    text on another shape's dark fill). Empty when the slide is clean."""
+def collisions(slide_xml, tables=False):
+    """[(kind, text shape, other shape)], kind "line" (a line strikes text), "text" (text on text), "fill" (dark
+    text on another shape's dark fill) or, with `tables`, "table" (text inside a table frame). Empty when clean."""
     tree = ET.fromstring(slide_xml).find(f"{_P}cSld/{_P}spTree")
-    texts, lines, fills = [], [], []
+    texts, lines, fills, frames = [], [], [], []
     for z, el in enumerate(_slide_shapes(tree)):
         name = el.find(f".//{_P}cNvPr")
         name = name.get("name") if name is not None else ""
@@ -99,6 +101,10 @@ def collisions(slide_xml):
             if fill and _dark(fill) and sppr.find(f"{_A}prstGeom[@prst='blockArc']") is None:
                 x, y, w, h = _xfrm(sppr)
                 fills.append((z, name, (x, y, x + w, y + h)))
+        elif el.tag == f"{_P}graphicFrame" and tables:
+            off, ext = el.find(f"{_P}xfrm/{_A}off"), el.find(f"{_P}xfrm/{_A}ext")
+            x, y = int(off.get("x")), int(off.get("y"))
+            frames.append((name, (x, y, x + int(ext.get("cx")), y + int(ext.get("cy")))))
         elif el.tag == f"{_P}cxnSp":
             ln = el.find(f".//{_A}ln")
             if ln is None or ln.find(f"{_A}noFill") is not None:
@@ -117,4 +123,7 @@ def collisions(slide_xml):
         for zf, fn, box in fills:
             if fn != tn and any(_hit(k, box) and _dark(k[4]) for k in inks):
                 out.append(("fill", tn, fn))
+        for fn, box in frames:
+            if any(_hit(k, box) for k in inks):
+                out.append(("table", tn, fn))
     return out

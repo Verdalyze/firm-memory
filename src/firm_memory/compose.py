@@ -223,17 +223,17 @@ def read(pptx):
     return {"W": W, "H": H, "body": body, "xml": xml, "floor": min(floor) if floor else H}
 
 
-def score(m, bank=None, min_pt=7.0, slide=None, max_hole=0.10, max_stretch=2.2, max_band=0.15, max_ragged=0.15):
-    """(total, terms) for a measured candidate, or (None, reason) if a hard constraint fails. Hard constraints:
-    fit, type at or above min_pt, no table frame overlapping another block, no row of blocks leaving more than
-    max_hole of the content width empty (orphan whitespace), and no table drawn wider than max_stretch times
-    its natural width (a stretched table reads as empty columns), no empty horizontal band taller than max_band
-    of the content area, and side-by-side blocks ending within max_ragged of each other."""
-    if "error" in m:
-        return None, "does not fit: " + m["error"][:80]
-    hits = collide.collisions(m["xml"])
-    if hits:  # text struck by a line, text on text, dark text on a foreign fill (collide.py)
-        return None, f"collision: {hits[0][0]} {hits[0][1]!r} / {hits[0][2]!r}"
+def rule_values(m, slide=None, bank=None, tables=False):
+    """Every hard-rule measure of a measured candidate, none of them stopping at the first failure (wave 4 Y):
+    "error" (fit), "hits" (collide.collisions; `tables` adds text inside a table frame), "stretch" [(frame width,
+    natural width, title)] per table panel in panel order, "min_pt", "overlaps" [(frame, block)], "hole", "band",
+    "ragged" (fractions as `score` reads them), plus the soft terms' inputs under "soft". Geometry is None when the
+    slide does not render or has no body."""
+    v = {"error": m.get("error"), "hits": [], "stretch": [], "min_pt": None, "overlaps": [], "hole": None, "band": None,
+         "ragged": None, "soft": None}
+    if v["error"] is not None:
+        return v
+    v["hits"] = collide.collisions(m["xml"], tables=True) if tables else collide.collisions(m["xml"])
     W, H, body = m["W"], m["H"], m["body"]
     if slide is not None:
         panels = slide.get("panels", []) + [p for k in ("side", "below") for p in (slide.get(k) or {}).get("panels", [])]
@@ -242,12 +242,9 @@ def score(m, bank=None, min_pt=7.0, slide=None, max_hole=0.10, max_stretch=2.2, 
                 continue
             f = next((e for e in body if e[0] == "graphicFrame" and e[1] == f"Table: {p.get('title', '')}"), None)
             if f and f[6]:
-                nat = sum(rp._natural(p["columns"], p["rows"], min(f[6])))
-                if f[4] > max_stretch * nat:
-                    return None, f"stretched table {p.get('title')!r}: {f[4] / nat:.1f}x its natural width"
+                v["stretch"].append((f[4], sum(rp._natural(p["columns"], p["rows"], min(f[6]))), p.get("title")))
     sizes = [s for e in body for s in e[6]]
-    if sizes and min(sizes) < min_pt:
-        return None, f"type {min(sizes):g} pt below {min_pt:g}"
+    v["min_pt"] = min(sizes) if sizes else None
     frames = [e for e in body if e[0] == "graphicFrame"]
     boxes = [e for e in body if e[0] != "cxnSp"]
     for f in frames:
@@ -257,7 +254,9 @@ def score(m, bank=None, min_pt=7.0, slide=None, max_hole=0.10, max_stretch=2.2, 
             ox = min(f[2] + f[4], e[2] + e[4]) - max(f[2], e[2])
             oy = min(f[3] + f[5], e[3] + e[5]) - max(f[3], e[3])
             if ox > 0.01 * W and oy > 0.01 * H:
-                return None, f"{f[1]!r} overlaps {e[1]!r}"
+                v["overlaps"].append((f[1], e[1]))
+    if not body or not boxes:
+        return v
     x0 = min(e[2] for e in body)
     x1 = max(e[2] + e[4] for e in body)
     y0 = min(e[3] for e in body)
@@ -274,14 +273,10 @@ def score(m, bank=None, min_pt=7.0, slide=None, max_hole=0.10, max_stretch=2.2, 
         for j in range(max(c, 0), min(d, ny - 1) + 1):
             for i in range(max(a, 0), min(b, nx - 1) + 1):
                 occ[j][i] = True
-    filled = sum(map(sum, occ)) / (nx * ny)
     band = run = 0
     for row in occ:
         run = 0 if any(row) else run + 1
         band = max(band, run)
-    left = sum(sum(r[: nx // 2]) for r in occ)
-    right = sum(sum(r[nx // 2:]) for r in occ)
-    target = 1 - BANKS.get(bank, BANKS[None])["empty"]
     # ragged: blocks whose tops line up (same row) should end together
     blocks = frames + _chart_block(body, x0, y0) + _bullet_blocks(body)
     rag = 0.0
@@ -291,7 +286,13 @@ def score(m, bank=None, min_pt=7.0, slide=None, max_hole=0.10, max_stretch=2.2, 
                 continue  # a commentary column may end early; text columns are ragged by nature
             if _beside(a, b) and abs((a[3] + a[5]) - (b[3] + b[5])) > 0.02 * H:
                 rag = max(rag, abs((a[3] + a[5]) - (b[3] + b[5])) / (y1 - y0))
-    # orphan whitespace: in each row of blocks (blocks beside each other), the widest unused run of the width
+    v.update(hole=_hole(blocks, x0, x1), band=band / ny, ragged=rag,
+             soft={"occ": occ, "blocks": blocks, "frames": frames, "x0": x0, "x1": x1})
+    return v
+
+
+def _hole(blocks, x0, x1):
+    """Orphan whitespace: in each row of blocks (blocks beside each other), the widest unused run of the width."""
     hole = 0.0
     for a in blocks:
         mates = sorted((b for b in blocks if b is a or _beside(a, b)), key=lambda e: e[2])
@@ -300,12 +301,44 @@ def score(m, bank=None, min_pt=7.0, slide=None, max_hole=0.10, max_stretch=2.2, 
             hole = max(hole, (b[2] - edge) / (x1 - x0) - 0.04)  # a gutter of up to 4% is normal
             edge = max(edge, b[2] + b[4])
         hole = max(hole, (x1 - edge) / (x1 - x0))
+    return hole
+
+
+def score(m, bank=None, min_pt=7.0, slide=None, max_hole=0.10, max_stretch=2.2, max_band=0.15, max_ragged=0.15,
+          min_type=None, tables=False):
+    """(total, terms) for a measured candidate, or (None, reason) if a hard constraint fails. Hard constraints:
+    fit, type at or above min_pt, no table frame overlapping another block, no row of blocks leaving more than
+    max_hole of the content width empty (orphan whitespace), and no table drawn wider than max_stretch times
+    its natural width (a stretched table reads as empty columns), no empty horizontal band taller than max_band
+    of the content area, and side-by-side blocks ending within max_ragged of each other. `min_type` (a calibration's
+    type floor) overrides min_pt; `tables` also counts text printed inside a table frame as a collision (wave 4 Y)."""
+    v = rule_values(m, slide, bank, tables)
+    if v["error"] is not None:
+        return None, "does not fit: " + v["error"][:80]
+    hits = v["hits"]
+    if hits:  # text struck by a line, text on text, dark text on a foreign fill (collide.py)
+        return None, f"collision: {hits[0][0]} {hits[0][1]!r} / {hits[0][2]!r}"
+    for fw, nat, title in v["stretch"]:
+        if fw > max_stretch * nat:
+            return None, f"stretched table {title!r}: {fw / nat:.1f}x its natural width"
+    min_pt = min_pt if min_type is None else min_type
+    if v["min_pt"] is not None and v["min_pt"] < min_pt:
+        return None, f"type {v['min_pt']:g} pt below {min_pt:g}"
+    if v["overlaps"]:
+        return None, f"{v['overlaps'][0][0]!r} overlaps {v['overlaps'][0][1]!r}"
+    hole, band, rag = v["hole"], v["band"], v["ragged"]
     if hole > max_hole:
         return None, f"orphan whitespace: {hole:.0%} of a row empty"
-    if band / ny > max_band:
-        return None, f"orphan band: {band / ny:.0%} of the content height empty"
+    if band > max_band:
+        return None, f"orphan band: {band:.0%} of the content height empty"
     if rag > max_ragged:
         return None, f"ragged bottoms: {rag:.0%} of the content height"
+    occ, blocks, frames, x0, x1 = (v["soft"][k] for k in ("occ", "blocks", "frames", "x0", "x1"))
+    nx, ny = len(occ[0]), len(occ)
+    filled = sum(map(sum, occ)) / (nx * ny)
+    left = sum(sum(r[: nx // 2]) for r in occ)
+    right = sum(sum(r[nx // 2:]) for r in occ)
+    target = 1 - BANKS.get(bank, BANKS[None])["empty"]
     # edges off a 12-column grid of the house content width
     gx0, gw = x0, x1 - x0
     unit = gw / 12
@@ -314,10 +347,10 @@ def score(m, bank=None, min_pt=7.0, slide=None, max_hole=0.10, max_stretch=2.2, 
     splits = BANKS.get(bank, BANKS[None])["splits"]
     lefts = sorted({round((e[2] - x0) / gw, 2) for e in blocks if e[2] - x0 > 0.1 * gw})
     split_d = min((min(abs(l - s) for s in splits) for l in lefts), default=0.0) if lefts else 0.0
-    terms = {"hole": max(hole, 0.0), "fill": abs(filled - target), "band": band / ny, "ragged": rag, "grid": sum(off) / len(off),
+    terms = {"hole": max(hole, 0.0), "fill": abs(filled - target), "band": band, "ragged": rag, "grid": sum(off) / len(off),
              "balance": abs(left - right) / max(left + right, 1), "split": min(split_d * 4, 1.0)}
-    total = 1 - sum(WEIGHTS[k] * v for k, v in terms.items()) / sum(WEIGHTS.values())
-    return total, {**terms, "filled": filled, "min_pt": min(sizes) if sizes else None}
+    total = 1 - sum(WEIGHTS[k] * t for k, t in terms.items()) / sum(WEIGHTS.values())
+    return total, {**terms, "filled": filled, "min_pt": v["min_pt"]}
 
 
 def _beside(a, b):

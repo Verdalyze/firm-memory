@@ -64,3 +64,18 @@ def test_every_oracle_renders_without_text_collisions(tmp_path, key):
     out = tmp_path / f"{key}.pptx"
     rp.render({"spec": 2, "deck": sd.rc.DECK, "slides": [build()]}, out, SIZES[style], style=style)
     assert collisions(_slide(out, 1)) == []
+
+
+def _grid(s):
+    cell = {"paras": ['<a:p><a:r><a:rPr lang="en-US" sz="1000"/><a:t>8.6x</a:t></a:r></a:p>']}
+    rp.table(s, "Table: Comps", 800_000, 900_000, [1_500_000, 1_500_000], [{"h": 300_000, "cells": [cell, cell]}] * 3)
+
+
+def test_notes_printed_over_a_table_collide_only_when_tables_are_checked():
+    """Wave 4 Y: KR-COMPS2 (wave 4 P grid) passed strict with its notes printed over a table: cells are skipped."""
+    notes = lambda s: rp.text(s, "Notes", 900_000, 1_300_000, 2_500_000, 200_000, ["Source: company filings."], 8)
+    below = lambda s: rp.text(s, "Notes", 900_000, 2_000_000, 2_500_000, 200_000, ["Source: company filings."], 8)
+    assert collisions(_xml(_grid, notes)) == []                        # default: unchanged (earlier results reproduce)
+    assert collisions(_xml(_grid, notes), tables=True) == [("table", "Notes", "Table: Comps")]
+    assert collisions(_xml(notes, _grid), tables=True) == [("table", "Notes", "Table: Comps")]   # under it too
+    assert collisions(_xml(_grid, below), tables=True) == []          # notes under the table are fine
