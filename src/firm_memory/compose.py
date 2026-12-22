@@ -223,13 +223,14 @@ def read(pptx):
     return {"W": W, "H": H, "body": body, "xml": xml, "floor": min(floor) if floor else H}
 
 
-def rule_values(m, slide=None, bank=None, tables=False):
+def rule_values(m, slide=None, bank=None, tables=False, top=None):
     """Every hard-rule measure of a measured candidate, none of them stopping at the first failure (wave 4 Y):
     "error" (fit), "hits" (collide.collisions; `tables` adds text inside a table frame), "stretch" [(frame width,
     natural width, title)] per table panel in panel order, "min_pt", "overlaps" [(frame, block)], "hole", "band",
     "ragged" (fractions as `score` reads them), "bands" [(position, top, height)] (`_bands`), plus the soft terms'
     inputs under "soft". Geometry is None when the
-    slide does not render or has no body."""
+    slide does not render or has no body. `top` (wave 5 AD): the content area starts there, not at the first block,
+    so space pushed under the heading shows as a "lead" band."""
     v = {"error": m.get("error"), "hits": [], "stretch": [], "min_pt": None, "overlaps": [], "hole": None, "band": None,
          "ragged": None, "soft": None, "bands": []}
     if v["error"] is not None:
@@ -260,7 +261,7 @@ def rule_values(m, slide=None, bank=None, tables=False):
         return v
     x0 = min(e[2] for e in body)
     x1 = max(e[2] + e[4] for e in body)
-    y0 = min(e[3] for e in body)
+    y0 = min(e[3] for e in body) if top is None else min(top, min(e[3] for e in body))
     y1 = max(max(e[3] + e[5] for e in boxes), m["floor"] - 0.02 * H)  # empty space above the notes counts
     # occupancy on a 48 x 32 grid of the content box; lines count as their own thin strip
     nx, ny = 48, 32
@@ -323,7 +324,7 @@ def _hole(blocks, x0, x1):
 
 
 def score(m, bank=None, min_pt=7.0, slide=None, max_hole=0.10, max_stretch=2.2, max_band=0.15, max_ragged=0.15,
-          min_type=None, tables=False, max_mid=None, max_tail=None):
+          min_type=None, tables=False, max_mid=None, max_tail=None, top=None):
     """(total, terms) for a measured candidate, or (None, reason) if a hard constraint fails. Hard constraints:
     fit, type at or above min_pt, no table frame overlapping another block, no row of blocks leaving more than
     max_hole of the content width empty (orphan whitespace), and no table drawn wider than max_stretch times
@@ -331,8 +332,9 @@ def score(m, bank=None, min_pt=7.0, slide=None, max_hole=0.10, max_stretch=2.2, 
     of the content area, and side-by-side blocks ending within max_ragged of each other. `min_type` (a calibration's
     type floor) overrides min_pt; `tables` also counts text printed inside a table frame as a collision (wave 4 Y).
     `max_mid` (with `max_tail`) replaces max_band by a position-aware limit: a gap with a block below it may not
-    exceed max_mid, space above the notes may not exceed max_tail (wave 5 AA, calibration GAP)."""
-    v = rule_values(m, slide, bank, tables)
+    exceed max_mid, space above the notes may not exceed max_tail (wave 5 AA, calibration GAP). `top`: as rule_values
+    (a page `distribute` moved down is measured from where its content area starts)."""
+    v = rule_values(m, slide, bank, tables, top)
     if v["error"] is not None:
         return None, "does not fit: " + v["error"][:80]
     hits = v["hits"]
@@ -534,21 +536,140 @@ GAP = dict(STRICT, max_mid=0.10, max_tail=0.39)  # shape limits: pixel fit on re
 CALIBRATIONS = {"strict": STRICT, "y1": STRICT_Y1, "gap": GAP}
 
 
+# Wave 5 AD (docs/research/protocols/AD-balance.md): instead of rejecting a page with empty space, give the space out
+# the way a banker would. Opt-in: `distribute`, and `compose / distinct (..., balance=True)`.
+BALANCE = {"max_lead": 0.20, "max_mid": 0.17, "max_tail": 0.20}  # wave 5 AA's suggested limits (shape)
+JUSTIFY = (0.5, 0.75, 1.0, 1.5, 2.0, 3.0)  # em a table row may stretch; 3 = Morgan Stanley's own (swarm D), the most measured
+TIGHTEN = (0.9, 0.8, 0.7, 0.6)  # share of the body area a short page's block group is drawn in, centred
+
+
+def _excess(bands, lim):
+    """How far a page's empty bands run over the limits (0 = within all of them)."""
+    return sum(max(0.0, h - lim.get("max_" + pos, 1.0)) for pos, _, h in bands)
+
+
+def _house_pt(st, size):
+    """The house body size in pt for a profile dict (None: the default house)."""
+    if st is None:
+        return rp.BODY_PT
+    h = round(rp.W * size[1] / size[0])
+    return round(st["body"]["size"] * h / rp.PT * 2) / 2
+
+
+def _no_worse(v, ref, house_pt):
+    """A redrawn page may not break a rule its first drawing kept: no new collision (text inside a table counts),
+    no smaller or over-house type, no new orphan whitespace, ragged bottoms, stretched table or overlap."""
+    if v["error"] is not None or v["soft"] is None:
+        return False
+    sizes = [x for e in v["soft"]["frames"] for x in e[6]]
+    if sizes and max(sizes) > house_pt:
+        return False
+    if ref is None or ref["error"] is not None:
+        return not v["hits"]
+    worst = lambda xs: max((fw / nat for fw, nat, _ in xs if nat), default=0.0)
+    return (len(v["hits"]) <= len(ref["hits"]) and (v["min_pt"] or 0) >= (ref["min_pt"] or 0)
+            and len(v["overlaps"]) <= len(ref["overlaps"])
+            and v["hole"] <= max(ref["hole"], STRICT["max_hole"]) and v["ragged"] <= max(ref["ragged"], STRICT["max_ragged"])
+            and worst(v["stretch"]) <= max(worst(ref["stretch"]), STRICT["max_stretch"]))
+
+
+def distribute(slide, style=None, size=(1056, 816), limits=BALANCE):
+    """`slide` and the style to draw it in, with the page's free vertical space given out instead of left as an
+    empty band (wave 5 AD). In order, stopping at the first drawing whose bands are all within `limits`:
+    1. as drawn;
+    2. the body runs down to the page's own notes (profile `fit.frame`), so type the frame shrank can grow back,
+       never above the house size;
+    3. table and grid rows stretch into spare height (`body.justify`), up the JUSTIFY ladder;
+    4. the block group is drawn in a tighter body area (TIGHTEN shares), centred between heading and notes: a gap
+       between exhibits closes as the lower one moves up, and what is left is split above and below.
+    A drawing is used only if it breaks no rule the first drawing kept (`_no_worse`). If none is within the limits,
+    the one with the least excess. Returns {"slide", "style" (the input or a profile dict), "m" (measure),
+    "top" (where the content area starts: score and rule_values read bands from there), "step", "excess"}."""
+    st = rp.load_style(style) if style is not None else None
+    house = _house_pt(st, size)
+    first = measure(slide, style, size)
+    top = None if first.get("error") or not first["body"] else min(e[3] for e in first["body"])
+    ref = rule_values(first, slide, None, True, top)
+    tries = [("as drawn", slide, style)]
+    if st is not None:
+        for j in (None,) + tuple(j for j in JUSTIFY if j > (st["body"].get("justify") or 0)):
+            s2 = copy.deepcopy(st)
+            s2["fit"] = {**(s2.get("fit") or {}), "frame": "notes"}
+            if j:
+                s2["body"]["justify"] = j
+            tries.append(("notes" if j is None else f"justify {j:g}", slide, s2))
+    best = None
+
+    def judge(step, sl, sty, m, top_):
+        nonlocal best
+        v = rule_values(m, sl, None, True, top_)
+        if step != "as drawn" and not _no_worse(v, ref, house):
+            return False
+        x = _excess(v["bands"], limits) if v["error"] is None else None
+        if x is not None and (best is None or best["excess"] is None or x < best["excess"] - 1e-9):
+            best = {"slide": sl, "style": sty, "m": m, "top": top_, "step": step, "excess": round(x, 4)}
+        elif best is None:
+            best = {"slide": sl, "style": sty, "m": m, "top": top_, "step": step, "excess": None}
+        return x == 0
+
+    for step, sl, sty in tries:
+        m = first if step == "as drawn" else measure(sl, sty, size)
+        if m.get("error"):
+            if step == "as drawn":
+                judge(step, sl, sty, m, None)
+                continue
+            if first.get("error"):
+                break  # the roomiest frame does not fit either: nothing further down the ladder will
+            continue
+        t = top if top is not None else min(e[3] for e in m["body"])
+        if judge(step, sl, sty, m, t):
+            return best
+    if best is None or best["excess"] in (None, 0) or best["slide"].get("frame"):
+        return best
+    sl0, sty0, m0, t0 = best["slide"], best["style"], best["m"], best["top"]
+    st0 = rp.load_style(sty0) if sty0 is not None else None
+    mx = round(st0.get("margin", 0.057) * rp.W) if st0 else rp.MX
+    bottom = m0["floor"] - 0.12 * rp.EMU_IN
+    framed = lambda y, hh: dict(copy.deepcopy(sl0), frame={"body": [mx / rp.W, y / m0["H"], (rp.W - 2 * mx) / rp.W,
+                                                                     hh / m0["H"]]})
+    for f in TIGHTEN:
+        hh = f * (bottom - t0)
+        y = t0 + (bottom - t0 - hh) / 2
+        m = measure(framed(y, hh), sty0, size)
+        if m.get("error"):
+            break
+        # centre what was drawn: blocks rarely fill their box, so split the space left above and below evenly
+        boxes = [e for e in m["body"] if e[0] != "cxnSp"]
+        lead, tail = min(e[3] for e in boxes) - t0, m["floor"] - 0.02 * m["H"] - max(e[3] + e[5] for e in boxes)
+        y = max(t0, y + (tail - lead) / 2)
+        sl, m2 = framed(y, hh), None
+        if abs(tail - lead) > 0.005 * m["H"]:
+            m2 = measure(sl, sty0, size)
+        if m2 is None or m2.get("error"):
+            sl, m2 = framed(t0 + (bottom - t0 - hh) / 2, hh), m
+        if judge(f"tighten {f:g}", sl, sty0, m2, t0):
+            break
+    return best
+
+
 def _advise(res, style, size):
     """Adds each pick's advisory convention findings (conventions.check on its spec and drawn XML) under "advice"."""
     from . import conventions
     for p in res["picked"]:
-        p["advice"] = conventions.check(slide=p["slide"], xml=measure(p["slide"], style, size).get("xml"), style=style)
+        p["advice"] = conventions.check(slide=p["slide"], xml=measure(p["slide"], p.get("style", style), size).get("xml"),
+                                       style=p.get("style", style))
     return res
 
 
 def compose(slide, style=None, size=(1056, 816), k=4, bank=None, min_pt=7.0, slack=0.15, min_dist=0.12, limits=STRICT,
-            min_diff=None, conventions=False):
+            min_diff=None, conventions=False, balance=False):
     """Up to k diverse, valid layouts for `slide`, best first: [{"slide", "family", "score", "terms", "desc",
     "opts" (render options it needs)}]. With `min_diff` (e.g. DISTINCT), a pick must also be at least that far,
     by `difference`, from every other pick: no near-duplicates a reader would call one layout.
     plus, under key "rejected", the count of candidates each hard constraint removed. `conventions` (opt-in, wave 5
-    AA) adds each pick's advisory convention findings under "advice"; they never reject a candidate."""
+    AA) adds each pick's advisory convention findings under "advice"; they never reject a candidate. `balance`
+    (opt-in, wave 5 AD) runs `distribute` on each candidate before it is scored; a pick then carries the "style" it
+    must be drawn in."""
     bank = bank if bank is not None else (style if isinstance(style, str) else None)
     splits = BANKS.get(bank, BANKS[None])["splits"]
     pool, rejected = [], {}
@@ -558,14 +679,16 @@ def compose(slide, style=None, size=(1056, 816), k=4, bank=None, min_pt=7.0, sla
         if key in seen:
             continue
         seen.add(key)
-        m = measure(cand, style, size)
-        total, terms = score(m, bank, min_pt, cand, **limits)
+        b = distribute(cand, style, size) if balance else {"slide": cand, "m": measure(cand, style, size), "top": None}
+        cand, m = b["slide"], b["m"]
+        total, terms = score(m, bank, min_pt, cand, **limits, top=b["top"])
         if total is None:
             reason = terms.split(" ")[0] if not terms.startswith("does") else "fit"
             rejected[reason] = rejected.get(reason, 0) + 1
             continue
         pool.append({"slide": cand, "family": fam, "score": round(total, 4), "terms": terms,
-                     "desc": descriptor(fam, m), "opts": m["opts"], **({"sig": signature(m)} if min_diff else {})})
+                     "desc": descriptor(fam, m), "opts": m["opts"], **({"sig": signature(m)} if min_diff else {}),
+                     **({"style": b["style"]} if balance else {})})
     pool.sort(key=lambda c: -c["score"])
     picked = pool[:1]
     while pool and len(picked) < k:
@@ -768,7 +891,7 @@ def archetypes(sig, slide):
 
 
 def distinct(slide, style=None, size=(1056, 816), k=4, bank=None, min_pt=7.0, slack=0.25, min_diff=None,
-             limits=STRICT, wide=False, conventions=False):
+             limits=STRICT, wide=False, conventions=False, balance=False):
     """Up to k strict-valid layouts of `slide` that a reader sees as different (`difference` >= min_diff, default
     DISTINCT, to every other pick), best first. Candidates are compose's arrangements of the slide as written and
     of each other visual form of its numbers (`redrawn`). After the best, each pick is the one that adds the most
@@ -776,7 +899,7 @@ def distinct(slide, style=None, size=(1056, 816), k=4, bank=None, min_pt=7.0, sl
     key row, the second pick gets one when the content has a result row and it stays valid.
     Returns compose's dict; each pick also carries "sig", "form" ("as written" or the redraw) and "archetypes".
     With `wide` (opt-in, wave 4 V): the wider redraws of `redrawn(wide=True)`, a page form (table, chart, mixed, ...)
-    not yet picked ranks before new archetypes, and a Median row may be the key row."""
+    not yet picked ranks before new archetypes, and a Median row may be the key row. `balance`: as compose."""
     min_diff = DISTINCT if min_diff is None else min_diff
     bank = bank if bank is not None else (style if isinstance(style, str) else None)
     splits = BANKS.get(bank, BANKS[None])["splits"]
@@ -787,7 +910,7 @@ def distinct(slide, style=None, size=(1056, 816), k=4, bank=None, min_pt=7.0, sl
             if key in seen:
                 continue
             seen.add(key)
-            c = _try(cand, style, size, bank, min_pt, limits, rejected)
+            c = _try(cand, style, size, bank, min_pt, limits, rejected, balance)
             if c:
                 pool.append(dict(c, family=fam, form=form))
     pool.sort(key=lambda c: -c["score"])
@@ -803,24 +926,26 @@ def distinct(slide, style=None, size=(1056, 816), k=4, bank=None, min_pt=7.0, sl
                                              len(c["archetypes"] - have), c["score"])))
     if len(picked) >= 2 and not any("key row" in p["archetypes"] for p in picked):
         kr = key_row(picked[1]["slide"], median=wide)
-        c = kr and _try(kr, style, size, bank, min_pt, limits, {})
+        c = kr and _try(kr, style, size, bank, min_pt, limits, {}, balance)
         if c:
-            picked[1] = dict(picked[1], **{x: c[x] for x in ("slide", "score", "terms", "desc", "opts", "sig")},
+            picked[1] = dict(picked[1], **{x: c[x] for x in ("slide", "score", "terms", "desc", "opts", "sig") + (
+                ("style",) if balance else ())},
                              archetypes=picked[1]["archetypes"] | {"key row"})
     res = {"picked": picked, "pool": len(pool), "rejected": rejected}
     return _advise(res, style, size) if conventions else res
 
 
-def _try(cand, style, size, bank, min_pt, limits, rejected):
-    m = measure(cand, style, size)
-    total, terms = score(m, bank, min_pt, cand, **limits)
+def _try(cand, style, size, bank, min_pt, limits, rejected, balance=False):
+    b = distribute(cand, style, size) if balance else {"slide": cand, "m": measure(cand, style, size), "top": None}
+    cand, m = b["slide"], b["m"]
+    total, terms = score(m, bank, min_pt, cand, **limits, top=b["top"])
     if total is None:
         reason = terms.split(" ")[0] if not terms.startswith("does") else "fit"
         rejected[reason] = rejected.get(reason, 0) + 1
         return None
     sig = signature(m)
     return {"slide": cand, "score": round(total, 4), "terms": terms, "desc": descriptor("", m), "opts": m["opts"],
-            "sig": sig, "archetypes": archetypes(sig, cand)}
+            "sig": sig, "archetypes": archetypes(sig, cand), **({"style": b["style"]} if balance else {})}
 
 
 # --- wider redraws (opt-in, wave 4 V: docs/research/protocols/V-forms.md) --------------------------------------

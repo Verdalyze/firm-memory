@@ -99,9 +99,9 @@ def pix():
 
 
 # --- rule values of a rendered slide ----------------------------------------------------------------------------
-def values(m, slide, tables=True):
-    """Compact rule values (registered measures) of a measured slide."""
-    v = cp.rule_values(m, slide, None, tables)
+def values(m, slide, tables=True, top=None):
+    """Compact rule values (registered measures) of a measured slide; `top` as compose.rule_values (wave 5 AD)."""
+    v = cp.rule_values(m, slide, None, tables, top)
     if v["error"] is not None:
         return {"fit": v["error"][:120]}
     st = [(fw / nat, t) for fw, nat, t in v["stretch"] if nat]
