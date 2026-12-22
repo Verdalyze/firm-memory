@@ -288,3 +288,38 @@ def test_notes_that_would_cover_the_page_number_fail_loudly(tmp_path):
     slide = dict(EXAMPLE["slides"][1], footnotes=["A long note that runs on. " * 30] * 2)
     with pytest.raises(ValueError, match="notes do not fit"):
         render(_v2(slide), tmp_path / "n.pptx", style=style)
+
+
+# --- wave 2 H ---------------------------------------------------------------------------------------------------
+
+LONG_TITLE = "Select Inpatient Rehabilitation and Long-Term Acute Care Precedent Transactions"
+
+
+def _gs_header(tmp_path, title, style="goldman-sachs"):
+    slide = {"layout": "tables", "title": title, "subtitle": "($ in millions) | LTM EV / EBITDA", "panels": [BUILD],
+             "footnotes": [], "source": "P"}
+    out = tmp_path / "h.pptx"
+    render(_v2(slide), out, (1100, 849), style=style)
+    xml = _slide(out, 1)
+    return xml, _shape(xml, "Title"), _shape(xml, "Subtitle"), _shape(xml, "Header rule 0")
+
+
+def _sz(xml, name):
+    return int(re.search(rf'name="{re.escape(name)}".*?sz="(\d+)"', xml, re.S).group(1))
+
+
+def test_a_two_line_title_never_pushes_the_subtitle_onto_the_header_rule(tmp_path):
+    xml, (_, ty, _, th), (_, sy, _, sh), (_, ry, _, _) = _gs_header(tmp_path, LONG_TITLE)
+    assert sy + sh < ry                                     # subtitle clear of the rule
+    one, *_ = _gs_header(tmp_path, "Discounted Cash Flow Analysis")
+    assert 0 < _sz(one, "Title") - _sz(xml, "Title") <= 400  # shrinks, within the style's 4 pt floor
+
+
+def test_a_header_that_cannot_shrink_enough_moves_the_rule_down(tmp_path):
+    import json
+    from firm_memory.render_pptx import STYLES
+    style = json.loads((STYLES / "goldman-sachs.json").read_text())
+    style["rules"][0]["y"] = 0.15                           # no title size fits above this rule
+    xml, _, (_, sy, _, sh), (_, ry, _, _) = _gs_header(tmp_path, LONG_TITLE, style)
+    assert sy + sh < ry and ry > 0.15 * 9_427_000
+    assert _frame(xml, "Table: Build")[1] > ry

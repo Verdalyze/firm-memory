@@ -353,20 +353,53 @@ def _styled_header(s, sl):
     """Profile heading: fixed rules, a reserved logo block (fictional firm name or blank), an optional tag,
     the title at the measured cap-top, then the subtitle; returns where content may start."""
     st, t = STYLE, THEME
+    hd, sub = st["title"], st.get("subtitle")
+    x = hd.get("x", st.get("margin", 0.057)) * W
+    w = hd.get("x1", 1 - st.get("margin", 0.057)) * W - x
+    bdg = _title_badge(s, sl, x, TITLE_PT)
+    if bdg:
+        w, x = w - (bdg[1] - x), bdg[1]
+    title = _case(sl["title"], hd.get("case"))
+    top = hd["top"] * s.h
+    # a rule under the heading (Goldman) is never crossed: the title shrinks within its floor, else the rule moves down
+    under = [r["y"] * s.h for r in st.get("rules") or [] if r["y"] * s.h > top]
+    limit = min(under) - 0.004 * s.h if under else None
+
+    def layout(pt):
+        lines = fit(title, w, hd.get("max_lines", 2) * TITLE_PT * LINE * PT, pt, pt, hd.get("bold", True))[1]
+        y = top - _ASC * pt * PT + len(lines) * pt * LINE * PT
+        sub_ = None
+        if sl.get("subtitle") and sub:
+            y += sub.get("gap", 0) * s.h
+            spt, sl_ = fit(_case(sl["subtitle"], sub.get("case")), w, sub.get("max_lines", 1) * SUB_PT * LINE * PT,
+                           SUB_PT, SUB_FLOOR, sub.get("bold", False))
+            sub_ = (y, spt, sl_)
+            y += len(sl_) * spt * LINE * PT
+        return pt, lines, sub_, y
+
+    first = fit(title, w, hd.get("max_lines", 2) * TITLE_PT * LINE * PT, TITLE_PT, TITLE_FLOOR, hd.get("bold", True))[0]
+    head = layout(first)
+    if limit is not None and head[3] > limit:
+        for pt in [first - k * 0.5 for k in range(1, int((first - TITLE_FLOOR) * 2) + 1)]:
+            if layout(pt)[3] <= limit:
+                head = layout(pt)
+                break
+    shift = max(head[3] - limit, 0) if limit is not None else 0  # the header band grows
     for i, r in enumerate(st.get("rules") or []):
-        line(s, f"Header rule {i}", r["x0"] * W, r["y"] * s.h, r["x1"] * W, r["y"] * s.h, r["color"], r["pt"])
+        ry = r["y"] * s.h + (shift if r["y"] * s.h > top else 0)
+        line(s, f"Header rule {i}", r["x0"] * W, ry, r["x1"] * W, ry, r["color"], r["pt"])
     lg = st.get("logo")
     if lg:  # the bank's mark is never drawn: the block stays blank or carries the deck's (fictional) firm name
-        x, y, w, h = lg["x"] * W, lg["y"] * s.h, lg["w"] * W, lg["h"] * s.h
+        lx, ly, lw, lh = lg["x"] * W, lg["y"] * s.h, lg["w"] * W, lg["h"] * s.h
         name = (getattr(s, "deck", None) or {}).get("firm", "Kestrel Lane Advisory") if lg.get("text", "firm") else ""
         paras = None
         if name:
             try:
-                fpt, fl = fit(name, w, h, max(h / PT / LINE, 6), 5, bold=True)
+                fpt, fl = fit(name, lw, lh, max(lh / PT / LINE, 6), 5, bold=True)
                 paras = [_p([_run(ln, fpt, lg.get("color", t["text"]), True)], lg.get("align", "l"), fpt) for ln in fl]
             except ValueError:
                 pass  # too small for the name: the block stays blank
-        shape(s, "Logo block", x, y, w, h, paras=paras, anchor="ctr")
+        shape(s, "Logo block", lx, ly, lw, lh, paras=paras, anchor="ctr")
     tg = st.get("tag")
     if tg:
         tpt = round(tg["size"] * s.h / PT * 2) / 2
@@ -374,30 +407,16 @@ def _styled_header(s, sl):
         shape(s, "Tag", tg["x1"] * W - tw, tg["y"] * s.h, tw, tpt * LINE * PT, paras=[
             _p([_run(tg["text"], tpt, tg["color"]).replace(' dirty="0"', f' spc="{tg.get("spacing", 0)}" dirty="0"')],
                "r", tpt)])
-    hd = st["title"]
-    x = hd.get("x", st.get("margin", 0.057)) * W
-    w = hd.get("x1", 1 - st.get("margin", 0.057)) * W - x
-    bdg = _title_badge(s, sl, x, TITLE_PT)
-    if bdg:
-        w, x = w - (bdg[1] - x), bdg[1]
-    title = _case(sl["title"], hd.get("case"))
-    pt, lines = fit(title, w, hd.get("max_lines", 2) * TITLE_PT * LINE * PT, TITLE_PT, TITLE_FLOOR, hd.get("bold", True))
-    y = hd["top"] * s.h - _ASC * pt * PT
-    h = len(lines) * pt * LINE * PT
-    text(s, "Title", x, y, w, h, lines, pt, hd["color"], bold=hd.get("bold", True), italic=hd.get("italic", False),
-         title=True)
+    pt, lines, sub_, y = head
+    text(s, "Title", x, top - _ASC * pt * PT, w, len(lines) * pt * LINE * PT, lines, pt, hd["color"],
+         bold=hd.get("bold", True), italic=hd.get("italic", False), title=True)
     if bdg:  # centred on the first line's capitals
-        _badge(s, sl["badge"], bdg[0] + bdg[2] / 2, hd["top"] * s.h + 0.358 * pt * PT, bdg[2], _family(sl["badge"]))
-    y += h
-    sub = st.get("subtitle")
-    if sl.get("subtitle") and sub:
-        y += sub.get("gap", 0) * s.h
-        spt, sl_ = fit(_case(sl["subtitle"], sub.get("case")), w, sub.get("max_lines", 1) * SUB_PT * LINE * PT,
-                       SUB_PT, SUB_FLOOR, sub.get("bold", False))
-        text(s, "Subtitle", x, y, w, len(sl_) * spt * LINE * PT, sl_, spt, sub["color"], bold=sub.get("bold", False),
+        _badge(s, sl["badge"], bdg[0] + bdg[2] / 2, top + 0.358 * pt * PT, bdg[2], _family(sl["badge"]))
+    if sub_:
+        sy, spt, sl_ = sub_
+        text(s, "Subtitle", x, sy, w, len(sl_) * spt * LINE * PT, sl_, spt, sub["color"], bold=sub.get("bold", False),
              italic=sub.get("italic", False))
-        y += len(sl_) * spt * LINE * PT
-    return max(y + 0.1 * EMU_IN, st.get("content_top", 0) * s.h)
+    return max(y + 0.1 * EMU_IN, st.get("content_top", 0) * s.h + shift)
 
 
 def _styled_notes(s, sl):
