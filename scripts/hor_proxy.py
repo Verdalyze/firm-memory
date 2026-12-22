@@ -467,6 +467,7 @@ def reward(pairs_dir, config="r1"):
 # --- HOR-r2 graded tell-count scorer (docs/research/protocols/HOR-r2-graded-proxy.md) --------------------------------
 OUT2 = ROOT / "firm-memory-hor" / "r2-graded-proxy"
 CAP2 = 300  # registered budget for HOR-r2 model calls
+JUDGES = 5  # judges per image since HOR-r3 (r2 used 3)
 TELL_TAGS = ("labels and text", "notes and footnotes", "placeholder or wrong content", "type and fonts", "table style",
              "chart design", "colours", "spacing and alignment", "density and fill", "rules and lines", "other")
 PROMPT_TELLS = (
@@ -483,11 +484,14 @@ PROMPT_TELLS = (
 # lowest title or subtitle line of any version, down to the page bottom (or above a footer row that holds only marks).
 CROPS = {
     "CITI-PREM": (0.155, 1.0), "CV-COMPS": (0.225, 1.0), "CV-DCF": (0.175, 1.0), "CV-PREC": (0.135, 1.0),
-    "EV-PREM": (0.13, 0.915), "GS-DCF": (0.20, 1.0), "GS-FF": (0.205, 1.0), "GS-PREC": (0.20, 1.0),
-    "JPM-COMPS": (0.155, 1.0), "JPM-DCF": (0.197, 1.0), "JPM-FF": (0.165, 1.0), "KR-COMPS": (0.188, 1.0),
-    "MO-DCF": (0.108, 1.0), "MO-PREM": (0.108, 1.0), "MS-DCF": (0.17, 0.935), "MS-FF": (0.197, 0.935),
+    "EV-PREM": (0.13, 0.915), "GS-DCF": (0.20, 1.0), "GS-FF": (0.205, 1.0), "GS-PREC": (0.155, 1.0),
+    "JPM-COMPS": (0.168, 1.0), "JPM-DCF": (0.197, 1.0), "JPM-FF": (0.165, 1.0), "KR-COMPS": (0.188, 1.0),
+    "MO-DCF": (0.108, 1.0), "MO-PREM": (0.108, 1.0), "MS-DCF": (0.17, 0.935), "MS-FF": (0.162, 0.935),
     "MS-PREC": (0.20, 0.935),
 }
+# r3 changes (HOR-r3 protocol): r2 used GS-PREC 0.20 (cut our unit subtitle), MS-FF 0.197 (clipped two real chart
+# labels) and JPM-COMPS 0.155 (left a sliver of our subtitle). GS-PREC and MS-FF now start under the title and keep the
+# subtitle line; JPM-COMPS starts under its subtitle.
 DEFAULT_CROP = (0.15, 1.0)  # pages with no registered crop
 # Real-only marks the board-4 masks did not cover, erased on the real page (page fractions).
 EXTRA_REAL_MARKS = {"GS-FF": [(0.045, 0.29, 0.09, 0.68)]}  # the A-D badge circles left of the methodology rows
@@ -649,13 +653,28 @@ def page_score(recs):
             "raw_tells": [len(r["tells"]) for r in ok]}
 
 
+def connector_marks(xml, W, H, pad=0.003):
+    """Boxes of our mark lines (connectors named Logo* / Page*, e.g. the page bar), padded by `pad` of the page on
+    every side: a line's own box has zero width, so r2 left its stroke on the page."""
+    out = []
+    for sp in re.findall(r"<p:cxnSp>.*?</p:cxnSp>", xml, re.S):
+        if not re.search(r'name="(Logo|Page)[^"]*"', sp):
+            continue
+        x, y = map(int, re.search(r'<a:off x="(-?\d+)" y="(-?\d+)"/>', sp).groups())
+        w, h = map(int, re.search(r'<a:ext cx="(\d+)" cy="(\d+)"/>', sp).groups())
+        out.append((x / W - pad, y / H - pad, (x + w) / W + pad, (y + h) / H + pad))
+    return out
+
+
 def _our_marks(png):
-    """Our logo / page-number / Kestrel footer boxes, read from the pptx beside the png (if any)."""
+    """Our logo / page-number / page-bar / Kestrel footer boxes, read from the pptx beside the png (if any)."""
     pptx = Path(png).with_suffix(".pptx")
     if not pptx.exists():
         return []
     import wave5_ag_board as bd
-    return bd.our_boxes(pptx)
+    from firm_memory import compose as cp
+    m = cp.read(pptx)
+    return bd.our_boxes(pptx) + connector_marks(m["xml"], m["W"], m["H"])
 
 
 def _real_marks(key):
@@ -663,13 +682,20 @@ def _real_marks(key):
     return [b for b in bd.MASKS.get(key, [])] + EXTRA_REAL_MARKS.get(key, [])
 
 
-def score_images(items, out_dir, judges=3, run="r1", model=MODEL, ledger=None, cap=CAP2):
-    """items [(id, prepared image)] -> {id: page_score}; logs under out_dir/panel/<run>/; resumable."""
+def score_images(items, out_dir, judges=JUDGES, run="r1", model=MODEL, ledger=None, cap=CAP2, prior=()):
+    """items [(id, prepared image)] -> {id: page_score}; logs under out_dir/panel/<run>/; resumable. `prior`: earlier
+    panel folders whose replies on a byte-identical image are copied in instead of new calls (marked "reused")."""
     out_dir = Path(out_dir)
     (out_dir / "panel" / run).mkdir(parents=True, exist_ok=True)
     (OUT2 / "tmp").mkdir(parents=True, exist_ok=True)
     ledger = ledger or out_dir / "calls.jsonl"
     jobs = [(iid, img, out_dir / "panel" / run / f"{iid}-j{j}.json") for iid, img in items for j in range(judges)]
+    old = prior_replies(prior) if prior else {}
+    for iid, img, f in jobs:
+        got = old.get(_h(img), [])
+        j = int(f.stem.rsplit("-j", 1)[1])
+        if not f.exists() and j < len(got):
+            f.write_text(json.dumps({**got[j], "reused": True}, indent=1))
     todo = [jb for jb in jobs if not jb[2].exists()]
     print(len(todo), "calls to make", flush=True)
     with ThreadPoolExecutor(6) as ex:
@@ -681,7 +707,7 @@ def score_images(items, out_dir, judges=3, run="r1", model=MODEL, ledger=None, c
     return res
 
 
-def tells_manifest(manifest, out_dir, judges=3, run="r1"):
+def tells_manifest(manifest, out_dir, judges=JUDGES, run="r1", prior=()):
     """Round-3 entry point. manifest: JSON list of {page, ours_png, real_png} (optional: crop [top, bottom], erase_ours,
     erase_real as lists of page-fraction boxes). Writes out_dir/scores.json {page: {ours: score, real: score, gap}}.
     Our marks are read from ours_png's sibling .pptx when present; the real page's from the registered board-4 boxes."""
@@ -701,7 +727,7 @@ def tells_manifest(manifest, out_dir, judges=3, run="r1"):
             items.append((f"{key}-real", r))
         elif key in DROP_REAL:
             meta[key]["real_dropped"] = DROP_REAL[key]
-    res = score_images(items, out_dir, judges=judges, run=run, ledger=out_dir / "calls.jsonl", cap=None)
+    res = score_images(items, out_dir, judges=judges, run=run, ledger=out_dir / "calls.jsonl", cap=None, prior=prior)
     out = {k: {**meta[k], "ours": res[f"{k}-ours"], "real": res.get(f"{k}-real")} for k in meta}
     for v in out.values():
         if v["real"] and v["real"]["tells"] is not None and v["ours"]["tells"] is not None:
@@ -773,16 +799,125 @@ def r2_score():
     print(json.dumps(out, indent=1))
 
 
-if __name__ == "__main__" and len(sys.argv) > 1 and sys.argv[1] in ("tells", "r2stage", "r2panel", "r2score"):
+# --- HOR-r3 bank-made reward (docs/research/protocols/HOR-r3-bankmade-reward.md) -------------------------------------
+OUT3 = ROOT / "firm-memory-hor" / "r3-bankmade-reward"
+CAP3 = 500  # registered budget for HOR-r3 model calls, all runs
+PROC_RE = re.compile(
+    r"\b(crop\w*|eras\w*|mask\w*|artifact\w*|artefact\w*|residu\w*|smudg\w*|patch\w*"
+    r"|stray (?:short |thin |grey |gray |vertical )*(?:line|mark|stroke|tick|bar)"
+    r"|(?:isolated|orphan\w*|lone|unexplained|random|floating) (?:short |thin |grey |gray |vertical )*(?:line|mark|stroke|tick)"
+    r"|cut off at the (?:top|edge)|clipped at the top)", re.I)
+
+
+def processing_tell(what):
+    """True when a tell's text points at our image processing (erase or crop residue), not at the page itself."""
+    return bool(PROC_RE.search(str(what)))
+
+
+def proc_judges(recs):
+    """Number of valid judges on one image that list at least one image-processing tell."""
+    return sum(any(processing_tell(t["what"]) for t in r["tells"]) for r in recs if not r.get("invalid"))
+
+
+def prior_replies(dirs):
+    """{image sha: [valid replies]} from earlier panel logs, so a byte-identical prepared image is not re-judged."""
+    out = {}
+    for d in dirs:
+        for f in sorted(Path(d).rglob("*.json")):
+            try:
+                r = json.loads(f.read_text())
+            except (ValueError, OSError):
+                continue
+            if isinstance(r, dict) and r.get("sha") and not r.get("invalid") and "tells" in r:
+                out.setdefault(r["sha"], []).append(r)
+    return out
+
+
+def bars3(main, retest, changed=CHANGED, identical=IDENTICAL, need_changed=7, proc_pages=0):
+    """The five registered r3 bars on {image id: mean bank_made} (higher = more bank-like)."""
+    allk = list(changed) + list(identical)
+    d = {k: main[f"{k}-after"] - main[f"{k}-before"] for k in allk}
+    keys = [k for k in allk if f"{k}-real" in main]
+    real, ours = [main[f"{k}-real"] for k in keys], [main[f"{k}-after"] for k in keys]
+    diff = [a - b for a, b in zip(real, ours)]
+    r = {"a spearman": spearman([main[f"{k}-after"] for k in allk], [retest[f"{k}-after"] for k in allk]),
+         "b identical median |d|": median([abs(d[k]) for k in identical]),
+         "c changed rose": [sum(d[k] > 0 for k in changed), len(changed)],
+         "d mean real": sum(real) / len(real), "d mean ours": sum(ours) / len(ours),
+         "d mean real - mean ours": sum(diff) / len(diff), "d ci95": bootstrap(diff), "d n": len(keys),
+         "e pages with a processing tell from >= 2 judges": proc_pages,
+         "saturated": all(v >= 90 for v in real) and all(main[f"{k}-after"] <= 10 for k in allk)}
+    r["a pass"] = r["a spearman"] >= 0.85
+    r["b pass"] = r["b identical median |d|"] <= 3.0
+    r["c pass"] = r["c changed rose"][0] >= need_changed
+    r["d pass"] = r["d mean real - mean ours"] >= 10 and r["d ci95"][0] > 0
+    r["e pass"] = proc_pages <= 3
+    r["all pass"] = all(r[f"{i} pass"] for i in "abcde") and not r["saturated"]
+    r["deltas"] = d
+    return r
+
+
+def r3_stage():
+    """The r2 validation sets, prepared again with the r3 fixes (full page-bar box, MS-FF and GS-PREC crops)."""
+    import wave4_q_teardown as q
+    d = OUT3 / "stage"
+    d.mkdir(parents=True, exist_ok=True)
+    for key in CHANGED + IDENTICAL:
+        for arm in ("before", "after"):
+            png = R1T / "pages" / key / arm / "best.png"
+            prepare(png, d / f"{key}-{arm}.jpg", CROPS[key], _our_marks(png))
+        if key not in DROP_REAL:
+            prepare(q.OUT / key / "real.jpg", d / f"{key}-real.jpg", CROPS[key], _real_marks(key))
+    print(len(list(d.glob("*.jpg"))), "images staged")
+
+
+def r3_items(which):
+    d = OUT3 / "stage"
+    keys = CHANGED + IDENTICAL
+    if which == "main":
+        return [(f"{k}-{a}", d / f"{k}-{a}.jpg") for k in keys for a in ("before", "after", "real")
+                if (d / f"{k}-{a}.jpg").exists()]
+    return [(f"{k}-after", d / f"{k}-after.jpg") for k in keys]
+
+
+def _recs(run, iid, judges=JUDGES):
+    return [json.loads((OUT3 / "panel" / run / f"{iid}-j{j}.json").read_text()) for j in range(judges)]
+
+
+def r3_score():
+    main = json.loads((OUT3 / "scores-main.json").read_text())
+    retest = json.loads((OUT3 / "scores-retest.json").read_text())
+    ours_after = [f"{k}-after" for k in CHANGED + IDENTICAL]
+    proc = {i: proc_judges(_recs("main", i)) for i in main}
+    res = bars3({k: v["bank_made"] for k, v in main.items()}, {k: v["bank_made"] for k, v in retest.items()},
+                proc_pages=sum(proc[i] >= 2 for i in ours_after))
+    res["e (exploratory) before pages with a processing tell from >= 2 judges"] = sum(
+        proc[f"{k}-before"] >= 2 for k in CHANGED + IDENTICAL)
+    res["e (exploratory) real pages with a processing tell from >= 2 judges"] = sum(
+        v >= 2 for i, v in proc.items() if i.endswith("-real"))
+    (OUT3 / "score.json").write_text(json.dumps(res, indent=1))
+    print(json.dumps(res, indent=1))
+    return res
+
+
+if __name__ == "__main__" and len(sys.argv) > 1 and sys.argv[1] in ("tells", "r2stage", "r2panel", "r2score", "r3stage", "r3panel", "r3score"):
     cmd = sys.argv[1]
-    if cmd == "tells":  # tells MANIFEST OUT_DIR [JUDGES]
-        tells_manifest(sys.argv[2], sys.argv[3], judges=int(sys.argv[4]) if len(sys.argv) > 4 else 3)
+    if cmd == "tells":  # tells MANIFEST OUT_DIR [JUDGES] [PRIOR_PANEL_DIR ...]
+        tells_manifest(sys.argv[2], sys.argv[3], judges=int(sys.argv[4]) if len(sys.argv) > 4 else JUDGES,
+                       prior=sys.argv[5:])
+    elif cmd == "r3stage":
+        r3_stage()
+    elif cmd == "r3score":
+        r3_score()
+    elif cmd == "r3panel":  # r3panel main|retest
+        res = score_images(r3_items(sys.argv[2]), OUT3, judges=JUDGES, run=sys.argv[2], cap=CAP3)
+        (OUT3 / f"scores-{sys.argv[2]}.json").write_text(json.dumps(res, indent=1))
     elif cmd == "r2stage":
         r2_stage()
     elif cmd == "r2score":
         r2_score()
-    else:  # r2panel main|retest
-        res = score_images(r2_items(sys.argv[2]), OUT2, run=sys.argv[2])
+    elif cmd == "r2panel":  # r2panel main|retest
+        res = score_images(r2_items(sys.argv[2]), OUT2, judges=3, run=sys.argv[2])
         (OUT2 / f"scores-{sys.argv[2]}.json").write_text(json.dumps(res, indent=1))
     sys.exit(0)
 
