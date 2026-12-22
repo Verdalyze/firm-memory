@@ -605,20 +605,26 @@ def _styled_notes(s, sl):
     if nt.get("run_on"):
         paras = [paras[0], " ".join(paras[1:])] if src and len(paras) > 1 else [" ".join(paras)]
     x0, x1 = nt.get("x0", STYLE.get("margin", 0.057)) * W, nt.get("x1", 1 - STYLE.get("margin", 0.057)) * W
+    if nt.get("reflow"):  # opt-in (HOR-r1): the notes end inside the body's right margin
+        x1 = min(x1, (1 - STYLE.get("margin", 0.057)) * W)
     cols, gap = nt.get("columns", 1), 0.2 * EMU_IN
-    cw = (x1 - x0 - gap * (cols - 1)) / cols
     lead = nt.get("pitch") or LINE  # opt-in (wave 5 AE): the house's notes leading, em
-    for pt in [NOTE_PT - k * 0.5 for k in range(int((NOTE_PT - NOTE_FLOOR) * 2) + 1)]:
-        wrapped = [_wrap(p, pt, cw) for p in paras]
-        if not all(wrapped):
-            continue
-        flat = [ln for w in wrapped for ln in w]
-        per = -(-len(flat) // cols)
-        if per * pt * lead * PT <= nt.get("max_h", 0.16) * s.h:
-            break
+    if nt.get("reflow") or (nt.get("hang") and not nt.get("run_on")):
+        h, pt, chunks, cw, hw = _reflow_notes(paras, x0, x1, cols, gap, lead, nt, s.h)
     else:
-        raise ValueError("footnotes and source do not fit above the footer")
-    h = per * pt * lead * PT
+        cw, hw = (x1 - x0 - gap * (cols - 1)) / cols, 0
+        for pt in [NOTE_PT - k * 0.5 for k in range(int((NOTE_PT - NOTE_FLOOR) * 2) + 1)]:
+            wrapped = [_wrap(p, pt, cw) for p in paras]
+            if not all(wrapped):
+                continue
+            flat = [ln for w in wrapped for ln in w]
+            per = -(-len(flat) // cols)
+            if per * pt * lead * PT <= nt.get("max_h", 0.16) * s.h:
+                break
+        else:
+            raise ValueError("footnotes and source do not fit above the footer")
+        h = per * pt * lead * PT
+        chunks = [[("", ln) for ln in flat[c * per:(c + 1) * per]] for c in range(cols)]
     top = nt["bottom"] * s.h - h
     rule = (STYLE.get("footer") or {}).get("rule")
     if rule and top < rule["y"] * s.h < nt["bottom"] * s.h:  # too long for below the footer rule: sit above it
@@ -630,12 +636,44 @@ def _styled_notes(s, sl):
         if nt.get("_cal") and not nt.get("_short"):  # opt-in (wave 5 AE): wrap short of the page number, as banks do
             return _styled_notes_short(s, sl, (px1 - 0.25 * EMU_IN) / W)
         raise ValueError("notes do not fit: they would cover the page number")
-    for c in range(cols):
-        chunk = flat[c * per:(c + 1) * per]
+    para = lambda ln: _p([_run(ln, pt, nt["color"], italic=nt.get("italic", False))], "l", pt, line=nt.get("pitch"))
+    for c, chunk in enumerate(chunks):
         if chunk:
-            shape(s, "Notes" if c == 0 else f"Notes {c + 1}", x0 + c * (cw + gap), top, cw, h, anchor="t", paras=[
-                _p([_run(ln, pt, nt["color"], italic=nt.get("italic", False))], "l", pt, line=nt.get("pitch")) for ln in chunk])
+            cx = x0 + c * (cw + gap)
+            sfx = "" if c == 0 else f" {c + 1}"
+            if hw:  # hanging labels in their own column, on the first line of each note
+                shape(s, "Notes labels" + sfx, cx, top, hw, h, anchor="t", paras=[para(lab) for lab, _ in chunk])
+            shape(s, "Notes" + sfx, cx + hw, top, cw - hw, h, anchor="t", paras=[para(ln) for _, ln in chunk])
     return min(top, floor) - 0.1 * EMU_IN * _AIR
+
+
+_HANG = re.compile(r"^(Sources?:|Notes?:|\(\d+\)|\d+\.|\d+\))\s+(.*)$", re.S)
+
+
+def _reflow_notes(paras, x0, x1, cols, gap, lead, nt, page_h):
+    """Opt-in (HOR-r1) notes layout: (height, pt, [[(label, line)] per column], column width, label width).
+    Columns break only between whole notes; the fewest columns (up to `cols`) that fit max_h at the largest size;
+    with `hang`, a leading label (Source:, Note:, (1), 1.) sits in a label column and its text wraps beside it."""
+    split = [(m.group(1), m.group(2)) if nt.get("hang") and (m := _HANG.match(p)) else ("", p) for p in paras]
+    for pt in [NOTE_PT - k * 0.5 for k in range(int((NOTE_PT - NOTE_FLOOR) * 2) + 1)]:
+        hw = max((text_w(lab, pt) for lab, _ in split if lab), default=0)
+        hw = hw + 0.08 * EMU_IN if hw else 0
+        for n in range(1, cols + 1):
+            cw = (x1 - x0 - gap * (n - 1)) / n
+            wrapped = [_wrap(t, pt, cw - hw) for _, t in split]
+            if not all(wrapped):
+                continue
+            blocks = [[(lab if i == 0 else "", ln) for i, ln in enumerate(w)] for (lab, _), w in zip(split, wrapped)]
+            target = -(-sum(map(len, blocks)) // n)
+            chunks = [[]]
+            for b in blocks:  # whole notes only; a new column once this one has reached its share
+                if chunks[-1] and len(chunks[-1]) + len(b) > target and len(chunks) < n:
+                    chunks.append([])
+                chunks[-1].extend(b)
+            h = max(map(len, chunks)) * pt * lead * PT
+            if h <= nt.get("max_h", 0.16) * page_h:
+                return h, pt, chunks, cw, hw
+    raise ValueError("footnotes and source do not fit above the footer")
 
 
 def _styled_notes_short(s, sl, x1):

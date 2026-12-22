@@ -669,3 +669,57 @@ def test_label_shows_value_compares_numbers_at_printed_precision():
     assert _shows("Offer: $ 16.50", "$ 16.50") and _shows("Current Share Price: $7.21", "$7.21")
     assert not _shows("Offer price", "$9.00") and not _shows("Median: 41%", "40%")
     assert _shows("Cap: $1,250", "$1,250.00") and not _shows("Top 10", "$10.50")
+
+
+def _notes_spec(footnotes, source="Public filings."):
+    spec = copy.deepcopy(EXAMPLE)
+    spec["slides"] = [dict(spec["slides"][1], footnotes=footnotes, source=source)]
+    return spec
+
+
+def _boxes(xml, prefix="Notes"):
+    """{name: (x, y, w, h, drawn text)} of the notes shapes."""
+    out = {}
+    for sp in re.findall(r"<p:sp>.*?</p:sp>", xml, re.S):
+        name = re.search(r'name="([^"]*)"', sp).group(1)
+        if name.startswith(prefix):
+            out[name] = _shape(sp, name) + (" ".join(_drawn(sp)),)
+    return out
+
+
+def test_notes_reflow_uses_one_column_when_it_fits_and_never_splits_a_paragraph(tmp_path):
+    style = copy.deepcopy(STYLE)
+    style["notes"].update(run_on=False, columns=2)
+    short = _notes_spec(["Note: market data as of 18 December 2024; premiums are to the unaffected price of $4.91."])
+    assert len(_boxes(_slide(_styled(tmp_path, style, short, "a.pptx"), 1))) == 2   # today: split over 2 columns
+    style["notes"]["reflow"] = True
+    assert list(_boxes(_slide(_styled(tmp_path, style, short, "b.pptx"), 1))) == ["Notes"]
+    paras = [f"({i}) " + " ".join(f"word{i}x{j}" for j in range(6)) for i in range(1, 13)]
+    paras[3] += " " + " ".join(f"more{j}" for j in range(30))           # one note wraps: it must not straddle columns
+    style["notes"]["max_h"] = 0.12
+    boxes = _boxes(_slide(_styled(tmp_path, style, _notes_spec(paras), "c.pptx"), 1))
+    assert len(boxes) == 2
+    for i in range(1, 13):                                                 # each note whole in one box
+        assert sum(f"word{i}x0" in b[4] and f"word{i}x5" in b[4] for b in boxes.values()) == 1
+    assert sum("more0" in b[4] and "more29" in b[4] for b in boxes.values()) == 1
+
+
+def test_notes_reflow_keeps_notes_inside_the_body_margin(tmp_path):
+    style = copy.deepcopy(STYLE)
+    style["notes"].update(run_on=False, x1=0.995, reflow=True, bottom=0.93)
+    x, y, w, h, _ = _boxes(_slide(_styled(tmp_path, style, _notes_spec(["Note: as of today."]), "m.pptx"), 1))["Notes"]
+    assert x + w <= round((1 - style["margin"]) * 12192000) + 1
+
+
+def test_notes_hang_puts_labels_in_their_own_column(tmp_path):
+    style = copy.deepcopy(STYLE)
+    style["notes"].update(run_on=False, reflow=True, hang=True)
+    spec = _notes_spec(["Note: all metrics are calendar year " + "ending December 31st " * 6,
+                        "(1) Leverage reflects balance sheet data as of Q2'25.", "(2) Unaudited."])
+    boxes = _boxes(_slide(_styled(tmp_path, style, spec, "h.pptx"), 1))
+    lx, ly, lw, lh, labels = boxes["Notes labels"]
+    tx, ty, tw, th, text_ = boxes["Notes"]
+    assert labels.split() == ["Source:", "Note:", "(1)", "(2)"]
+    assert "Source:" not in text_ and "(1)" not in text_ and text_.startswith("Public filings.")
+    assert tx == lx + lw and ty == ly and tx + tw <= round(0.9 * 12192000) + 1
+    assert spec["slides"][0]["footnotes"][0][6:] .split()[0] in text_
