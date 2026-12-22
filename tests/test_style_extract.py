@@ -186,3 +186,22 @@ def test_one_off_header_text_is_not_taken_as_a_tag(tmp_path):
     assert prof["tag"]["text"] == st["tag"]["text"]
     st = dict(st, tag=None)
     assert "tag" not in se.extract_pptx(_deck(tmp_path, st))
+
+
+def test_round_trip_reads_the_fields_wave5_ac_overfit(tmp_path):
+    """Wave 5 AF: a regular-weight panel title, a ratio indent of 0, bold subtotals in a key colour, $ kept on the
+    first and key rows next to minus negatives, and a row pitch read apart from justify."""
+    st = rp.load_style("jp-morgan")
+    st = dict(st, panel_title={"size": 0.0185, "bold": False, "color": "4A6FA5", "align": "center"},
+              table={**st["table"], "subtotal_bold": True, "key_color": "A52347", "key_fill": None, "indent": 0,
+                     "ratio_italic": True},
+              numbers={"negative": "minus", "dollar": "first_total"},
+              body={**st["body"], "row_pitch": 1.45, "justify": 0.4})
+    prof = se.extract_pptx(_deck(tmp_path, st))
+    assert prof["panel_title"]["bold"] is False and prof["panel_title"]["color"] == "4A6FA5"
+    assert prof["panel_title"]["align"] == "center"
+    tb = prof["table"]
+    assert tb["indent"] == 0 and tb["ratio_italic"] is True and tb["subtotal_bold"] is True
+    assert prof["numbers"]["dollar"] == "first_total"
+    assert abs(prof["body"]["row_pitch"] - 1.45) <= 0.05 * 1.45
+    assert abs(prof["body"]["justify"] - 0.4) <= 0.05 * 0.4

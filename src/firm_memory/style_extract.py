@@ -1151,11 +1151,12 @@ def _numbers(tables):
                 elif re.match(r"^\(?[$€£]\d", t) or re.search(r"\d[%x]\)?$", t):
                     nospace += 1
                 if re.search(r"\d", t) and "%" not in t and not t.rstrip(")").endswith("x"):
+                    lead = bool(re.match(r"^\(?[$€£]", t))   # a leading $: "-$4.2" is a negative written as is
                     if i == 0:
-                        first_dol += "$" in t
+                        first_dol += lead
                     elif not key:
                         rest_amt += 1
-                        rest_dol += "$" in t
+                        rest_dol += lead
                 m = max((p["marR"] for p in c["paras"]), default=0)
                 if not t.endswith(")"):
                     hang += m > 0
@@ -1239,7 +1240,9 @@ def _panel_titles(r, cx, cy):
         low = max(above, key=lambda e: e["y"])
         stack = [e for e in above if abs(e["y"] + e["h"] - low["y"]) <= 1 and abs(e["x"] - low["x"]) <= 1]
         title, units = (stack[0], low) if stack else (low, None)
-        if not _run0(title)["b"] and units is None:
+        # a regular-weight title is taken only when it spans the whole table (a spanner covers a group of columns)
+        if not _run0(title)["b"] and units is None and not (title["x"] <= tb["x"] + 1
+                                                             and title["x"] + title["w"] >= tb["x"] + tb["w"] - 1):
             continue
         rule = next((e for e in r["content"] if e["kind"] == "ln" and abs(e["y1"] - e["y2"]) < 1
                      and low["y"] + low["h"] <= e["y1"] <= tb["y"] and abs(e["x1"] - low["x"]) <= 1), None)
@@ -1367,7 +1370,7 @@ def extract_pptx(path) -> dict:
     if logos:
         lg = _mode(logos, key=lambda e: (round(e["x"] / cx, 3), round(e["y"] / cy, 3)))
         prof["logo"] = {"x": fx(lg["x"]), "y": fy(lg["y"]), "w": fx(lg["w"]), "h": fy(lg["h"]),
-                        "text": "firm" if _text(lg).strip() else ""}
+                        "text": "firm" if _text(lg).strip() else None}
         if _run0(lg) and _run0(lg)["color"]:
             prof["logo"]["color"] = _run0(lg)["color"]
         if _run0(lg):
@@ -1455,10 +1458,13 @@ def extract_pptx(path) -> dict:
         last, rowr, sub_b, sub_f, hil, band, ratio = [], [], [], [], [], [], []
         body_col = _mode([ru["color"] for tb in std for r in tb["rows"][1:] for c in r["cells"] for p in c["paras"]
                           for ru in p["runs"] if ru["t"].strip() and not ru["b"]])
+        # a subtotal opens with the heavy rule the header closes on (else the primary at 1 pt); a highlight row's own
+        # rule closes it too, so a top rule that the row's bottom repeats is a highlight's
+        dark = tb_out["header_rule"] or [pal.get("primary"), 1.0]
+        same_rule = lambda a, b: a[0] is not None and b[0] is not None and a[0] == b[0] and abs(a[1] - b[1]) < 0.02
         for tb in std:
             body = tb["rows"][1:]
-            prev_sub = False
-            dark_top = lambda r: r["cells"][-1]["T"][0] is not None
+            prev_sub = None
             for i, r in enumerate(body):
                 c = r["cells"][-1]
                 lab = r["cells"][0]
@@ -1468,13 +1474,18 @@ def extract_pptx(path) -> dict:
                     last.append(c["B"][:2] if c["B"][0] else ("none", 0))
                 fills = {cc["fill"] for cc in r["cells"]}
                 colr = runs_[0]["color"] if runs_ else None
+                look = (bold, colr, c["fill"])
                 is_hil = bold and ((c["fill"] and len(fills) == 1) or (colr and colr != body_col))
-                if not is_hil and (dark_top(r) or (i and prev_sub and bold)):
+                # the last row closes on the last rule instead: there a filled bold row is the highlight
+                sub_top = same_rule(c["T"], dark) and (not same_rule(c["T"], c["B"]) if i < len(body) - 1
+                                                       else not (is_hil and c["fill"] and len(fills) == 1))
+                cont = prev_sub and not c["T"][0] and look == prev_sub and not _cell_text(lab).startswith("%")
+                if sub_top or cont:
                     sub_b.append(bold)
                     sub_f.append(c["fill"] or "none")
-                    prev_sub = True
+                    prev_sub = look
                     continue
-                prev_sub = False
+                prev_sub = None
                 if is_hil:
                     hil.append((c["fill"], (runs_[0]["color"] if runs_ else None), c["T"][:2] if c["T"][0] else ("none", 0),
                                 c["B"][:2] if c["B"][0] else ("none", 0), i == len(body) - 1))
@@ -1482,7 +1493,8 @@ def extract_pptx(path) -> dict:
                 if i < len(body) - 1:
                     rowr.append(c["B"][:2] if c["B"][0] else ("none", 0))
                 band.append((i % 2, c["fill"]))
-                if lab["paras"] and lab["paras"][0]["marL"] > 0:
+                # ratio rows (% Growth, % Margin) are named by their label; their indent may be 0
+                if lab["paras"] and (lab["paras"][0]["marL"] > 0 or _cell_text(lab).startswith("%")):
                     ratio.append((lab["paras"][0]["marL"], bool(runs_) and runs_[0]["i"]))
                 ps = [ru["sz"] for ru in runs_ if ru["sz"]]
                 if ps:
@@ -1525,12 +1537,30 @@ def extract_pptx(path) -> dict:
     if bpt:
         body["size"] = em(bpt)
         conf["body.size"] = round(sum(1 for v in body_pts if v == bpt) / max(len(body_pts), 1), 2)
-        rp_ = [p for p, s_, _ in pitch if s_ == bpt]
-        if rp_:
-            body["row_pitch"] = round(min(rp_), 3)
-            ex = [p - body["row_pitch"] for p in rp_]
-            if max(ex) > 0.02:
+        # Body rows may be stretched into spare height (justify), so their pitch alone confounds the two. The header
+        # row never is: its lines, twice the cell margin and 0.04 in, where the margin is half of (row_pitch - 1.2) of
+        # the house size, floored at 0.003 in. A floored margin means a pitch at or under the 0.01 in pad floor,
+        # which draws exactly as 1.2.
+        heads = []
+        for tb in std:
+            hc = tb["rows"][0]["cells"]
+            hs = [ru["sz"] for c in hc for p in c["paras"] for ru in p["runs"] if ru["sz"] and ru["t"].strip()]
+            if hs:
+                lines_ = max(len(c["paras"]) for c in hc)
+                heads.append((tb["rows"][0]["h"] - lines_ * max(hs) * 1.2 * _PT - 0.04 * _EMU_IN) / (bpt * _PT))
+        hm = _mode(heads, key=lambda v: round(v, 2))
+        if hm is not None:
+            body["row_pitch"] = round(1.2 + hm, 3) if hm * bpt * _PT > 0.0065 * _EMU_IN else 1.2
+        elif pitch:
+            body["row_pitch"] = round(min(p for p, s_, _ in pitch if s_ == bpt), 3) if any(
+                s_ == bpt for _, s_, _ in pitch) else None
+        if body.get("row_pitch"):
+            rpv = body["row_pitch"]
+            ex = [p - (1.2 + max(rpv - 1.2, 0.01 * _EMU_IN / (s_ * _PT))) for p, s_, _ in pitch]
+            if ex and max(ex) > 0.02:
                 body["justify"] = round(max(ex), 3)
+        else:
+            body.pop("row_pitch", None)
     prof["body"] = body
     pal_text = _mode([ru["color"] for tb in std for r in tb["rows"][1:] for c in r["cells"] for p in c["paras"]
                       for ru in p["runs"] if ru["t"].strip() and not ru["b"]])
@@ -1612,6 +1642,17 @@ def extract_pptx(path) -> dict:
     xs += [t_["x"] for t_, *_ in PT_]
     if xs:
         prof["margin"] = fx(_mode(xs, key=lambda v: round(v / cx, 3)))
+    # table width cap: no table spans the content width, and the widest width recurs (natural widths vary); capped
+    # tables centred on the page mean centred tables
+    if std and "margin" in prof:
+        cw_ = (1 - 2 * prof["margin"]) * cx
+        ws = [tb["w"] / cw_ for tb in std]
+        top_w = max(ws)
+        capped = [tb for tb, w_ in zip(std, ws) if abs(w_ - top_w) <= 0.002]
+        if top_w < 0.98 and len(capped) >= 2:
+            prof.setdefault("table", {})["max_width"] = round(top_w, 3)
+            if _mode([abs(tb["x"] + tb["w"] / 2 - cx / 2) <= 0.003 * cx for tb in capped]):
+                prof["table"]["align"] = "center"
     # content top: where the body starts when that is below the heading's own end (+0.1 in)
     ct = []
     for r in roles:
@@ -1636,15 +1677,30 @@ def extract_pptx(path) -> dict:
         if len(best) * 2 >= n:
             lg = best[0]
             prof["logo"] = {"x": fx(lg["x"]), "y": fy(lg["y"]), "w": fx(lg["w"]), "h": fy(lg["h"]),
-                            "text": "firm" if _text(lg).strip() else ""}
+                            "text": "firm" if _text(lg).strip() else None}
             if _run0(lg) and _run0(lg)["color"]:
                 prof["logo"]["color"] = _run0(lg)["color"]
-    # tint: a key-row fill; else a full-width light strip fill
+    # tint: a key-row fill; else a full-width light strip fill; else the fill of text-less boxes that carry body
+    # text (cards), when no box with white text shares it
     if "tint" not in pal:
         strips = [e["fill"] for r in roles for e in r["content"] if e["kind"] == "sp" and e["fill"] and e["w"] >= 0.6 * cx
                   and not _text(e).strip() and e["h"] < 0.08 * cy and _lum(_rgb(e["fill"])) >= 180]
         if strips:
             pal["tint"] = _mode(strips)
+    if "tint" not in pal:
+        inside = lambda q, e: e["x"] <= q["x"] and q["x"] + q["w"] <= e["x"] + e["w"] and e["y"] <= q["y"] \
+            and q["y"] + q["h"] <= e["y"] + e["h"]
+        cards = {}
+        for r in roles:
+            sps = [e for e in r["content"] if e["kind"] == "sp"]
+            for e in sps:
+                if e["fill"] and not _text(e).strip() and e["prst"] == "rect" and e["w"] < 0.6 * cx:
+                    ink = [_run0(q)["color"] for q in sps if q is not e and _run0(q) and inside(q, e)]
+                    if ink:
+                        cards.setdefault(e["fill"], set()).update(ink)
+        light = [f for f, ink in cards.items() if "FFFFFF" not in ink and f != "FFFFFF"]
+        if len(light) == 1:
+            pal["tint"] = light[0]
     prof["palette"] = pal
     prof["confidence"] = conf
     return prof
