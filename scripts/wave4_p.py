@@ -36,6 +36,7 @@ L_OUT, K_SWEEP = ROOT / "firm-memory-wave3-l", ROOT / "firm-memory-wave3-k/sweep
 MODEL, BUDGET, TRIES = "claude-sonnet-5-5", 45, 3
 TASKS = [k for k in wl.TASKS if not k.startswith("GC-")]   # L's 13
 DEV = ["LE-DCF", "EV-DCF", "CV-FF", "MO-FF", "MQ-FF"]
+ARMS = ("pour", "grid", "pour2", "grid2")   # the "2" arms: re-rendered after the post-hoc fixes, reported apart
 _lock, _calls = threading.Lock(), [0]
 
 
@@ -115,13 +116,18 @@ def pour(key, src=L_OUT, arm="pour"):
     emit(key, arm, spec["slides"][0], fr, t)
 
 
-def grid(key):
+def grid(key, arm="grid"):
     """The model writes against the grid: up to TRIES attempts; layout problems are feedback until the last
-    attempt, content problems always."""
+    attempt, content problems always. Arm "grid2" (post hoc, after the fixes) reuses the valid specs of "grid"."""
     t, fr, _, _ = setup(key)
-    out = OUT / "grid" / key
+    out = OUT / arm / key
     out.mkdir(parents=True, exist_ok=True)
     prev = json.loads((out / "result.json").read_text()) if (out / "result.json").exists() else {}
+    first = OUT / "grid" / key
+    if arm != "grid" and not prev.get("valid") and (first / "result.json").exists() \
+            and json.loads((first / "result.json").read_text()).get("valid"):
+        prev = json.loads((first / "result.json").read_text())
+        shutil.copy(first / "spec.json", out / "spec.json")
     proxy = (g.CORPUS / "edgar" / t["accession"] / "proxy.txt").read_text()
     facts = sm.v2_facts(t, proxy)
     prof, size = fr["profile"], fr["size"]
@@ -170,10 +176,10 @@ def grid(key):
              "attempts": attempts or prev.get("attempts", []),
              "roles": (sm.role_warnings(spec, facts) + ft.date_warnings(spec, facts)) if spec else []}
     if spec.get("slides"):
-        emit(key, "grid", ft.tidy(spec["slides"][0], prof, b), fr, t, extra)
+        emit(key, arm, ft.tidy(spec["slides"][0], prof, b), fr, t, extra)
     else:
-        (out / "result.json").write_text(json.dumps({"key": key, "arm": "grid", **extra}, indent=1))
-        print("grid", key, "no spec", probs[:3])
+        (out / "result.json").write_text(json.dumps({"key": key, "arm": arm, **extra}, indent=1))
+        print(arm, key, "no spec", probs[:3])
 
 
 # ---------- scoring ----------
@@ -230,7 +236,7 @@ def score():
         lv = [dict(one(v["png"]), numbers=v["numbers"], family=v["family"], l_style=v.get("style_pct"))
               for v in lres["variants"]]   # rank order: first is L's top pick
         row["L"] = {"valid": bool(lv), "variants": lv}
-        for arm in ("pour", "grid"):
+        for arm in ARMS:
             p = OUT / arm / key / "result.json"
             if not p.exists():
                 continue
@@ -238,12 +244,12 @@ def score():
             a = {k: r.get(k) for k in ("pages", "log", "renders", "strict", "numbers", "calls", "valid", "problems", "roles")}
             if r.get("png"):
                 a.update(one(r["png"][0]))
-            content_ok = r.get("valid", True) if arm == "grid" else lres["valid"]
+            content_ok = r.get("valid", True) if arm.startswith("grid") else lres["valid"]
             a["strict_valid"] = bool(r.get("renders") and content_ok and not any(r.get("strict") or ["x"]))
             row[arm] = a
         rows[key] = row
         print(key, "real", row["real"]["style_pct"], "L", [v["style_pct"] for v in lv],
-              {a: (row[a].get("style_pct"), row[a]["strict_valid"]) for a in ("pour", "grid") if a in row}, flush=True)
+              {a: (row[a].get("style_pct"), row[a]["strict_valid"]) for a in ARMS if a in row}, flush=True)
     (OUT / "results.json").write_text(json.dumps(rows, indent=1))
     summary(rows)
 
@@ -255,7 +261,7 @@ def summary(rows=None):
            "L_valid_tasks": sum(r["L"]["valid"] for r in rows.values()),
            "L_top_style_median": med([r["L"]["variants"][0]["style_pct"] for r in rows.values() if r["L"]["variants"]]),
            "L_best_style_median": med([max(v["style_pct"] for v in r["L"]["variants"]) for r in rows.values() if r["L"]["variants"]])}
-    for arm in ("pour", "grid"):
+    for arm in ARMS:
         have = {k: r for k, r in rows.items() if arm in r and r[arm].get("style_pct") is not None}
         paired = [(r[arm]["style_pct"], r["L"]["variants"][0]["style_pct"], max(v["style_pct"] for v in r["L"]["variants"]))
                   for r in have.values() if r["L"]["variants"]]
@@ -270,7 +276,7 @@ def summary(rows=None):
                     "multi_page_tasks": sum((r[arm].get("pages") or 1) > 1 for r in have.values())}
     geo = {}
     for arm, pick in (("L", lambda r: r["L"]["variants"][0] if r["L"]["variants"] else None),
-                      ("pour", lambda r: r.get("pour")), ("grid", lambda r: r.get("grid")), ("real", lambda r: r["real"])):
+                      *((a, lambda r, a=a: r.get(a)) for a in ARMS), ("real", lambda r: r["real"])):
         gs = [pick(r).get("geometry") for r in rows.values() if pick(r) and pick(r).get("geometry")]
         geo[arm] = {k: med([x[k] for x in gs if x.get(k) is not None]) for k in
                     ("title_top", "title_cap", "content_top", "margin", "notes_bottom")}
@@ -361,7 +367,7 @@ def sheet():
             "<h1>Wave 4 P: real exemplar (left) | ours (right)</h1>"]
     res = json.loads((OUT / "results.json").read_text()) if (OUT / "results.json").exists() else {}
     for key in TASKS:
-        for arm in ("grid", "pour"):
+        for arm in ("grid2", "pour2", "grid", "pour"):
             p = OUT / arm / key / "result.json"
             if not p.exists():
                 continue
@@ -403,6 +409,10 @@ if __name__ == "__main__":
         each(pour, keys or TASKS)
     elif cmd == "grid":
         each(grid, keys or TASKS)
+        print("calls so far:", _calls[0])
+    elif cmd == "post":   # post hoc: the same content after the fixes found by looking at the first run
+        each(lambda k: pour(k, L_OUT, "pour2"), keys or TASKS)
+        each(lambda k: grid(k, "grid2"), keys or TASKS)
         print("calls so far:", _calls[0])
     elif cmd == "frames":
         frames()

@@ -1535,9 +1535,9 @@ def _slide_xml(sl, deck, page, h, horizontal_bands=False, column_fallback=False,
     frame = sl.get("frame") if v2 else None
     if frame:  # opt-in (wave 4 P): the body is drawn in boxes measured on a real page, not from the heading down
         bx, by, bw, bh = frame["body"]
-        top, bottom = by * s.h, (by + bh) * s.h
+        top, bottom = max(by * s.h, top), (by + bh) * s.h   # never above the heading as drawn
         if frame.get("boxes") and sl["layout"] == "tables" and not side:
-            _framed(s, sl["panels"], frame["boxes"])
+            _framed(s, sl["panels"], frame["boxes"], top)
             _footer(s, deck, page)
             return slide_xml(s)
         with _area(bx * W, bw * W):
@@ -1545,7 +1545,7 @@ def _slide_xml(sl, deck, page, h, horizontal_bands=False, column_fallback=False,
     return _slide_body(s, sl, deck, page, top, bottom, side, below, horizontal_bands, column_fallback, v2)
 
 
-def _framed(s, panels, boxes):
+def _framed(s, panels, boxes, top=0):
     """Spec v2 `frame.boxes` [{"x", "y", "w", "h" (page fractions), "panels": [indices]}]: each box's panels are
     arranged inside that box as panel rows; the page shares the smallest body size any box needed. A box that
     cannot hold its panels raises ValueError (the caller splits the content; nothing is shrunk below the floor)."""
@@ -1558,7 +1558,7 @@ def _framed(s, panels, boxes):
             if not b["panels"]:
                 continue
             with _area(b["x"] * W, b["w"] * W):
-                _panel_rows(t, [dict(panels[i]) for i in b["panels"]], b["y"] * t.h, (b["y"] + b["h"]) * t.h)
+                _panel_rows(t, [dict(panels[i]) for i in b["panels"]], max(b["y"] * t.h, top), (b["y"] + b["h"]) * t.h)
             used += _USED
         return used
 

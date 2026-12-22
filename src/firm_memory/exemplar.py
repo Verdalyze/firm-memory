@@ -115,6 +115,16 @@ def frame(page_path, refs=()) -> dict:
     for k in ("palette", "families"):   # colour needs more than one page to be the house's
         if refs and base.get(k):
             one.pop(k, None)
+    if refs:   # one page proposes, the filing vetoes: a type size far from the filing's own is a misread
+        for sec, key, tol in (("body", "size", 0.4), ("notes", "size", 0.4), ("title", "size", 0.4)):
+            v, w = (one.get(sec) or {}).get(key), base[sec].get(key)
+            if v and w and abs(v - w) > tol * w:
+                one[sec].pop(key)
+                if sec == "body":
+                    one[sec].pop("row_pitch", None)
+        nb = (one.get("notes") or {}).get("bottom")
+        if nb and abs(nb - base["notes"]["bottom"]) > 0.08:
+            one["notes"].pop("bottom")
     prof = se.renderable(one, base=base)
     boxes = [b for b in lay["boxes"] if b["kind"] != "figure" or b["w"] * b["h"] >= 0.02]
     main = max((b for b in boxes if b["pitch"] and b["kind"] == "table" and b["lines"] >= 6),
@@ -132,8 +142,8 @@ def frame(page_path, refs=()) -> dict:
     prof["table"] = tb
     mx = prof.get("margin", 0.05)
     # a rule that runs most of the width runs margin to margin; a notes block is as wide as the page allows
-    prof["rules"] = [dict(r, x0=min(r["x0"], mx), x1=max(r["x1"], 1 - mx)) if r["x1"] - r["x0"] >= 0.5 else r
-                     for r in prof.get("rules") or []]
+    prof["rules"] = [dict(r, x0=min(r["x0"], mx), x1=max(r["x1"], 1 - mx))
+                     for r in prof.get("rules") or [] if r["x1"] - r["x0"] >= 0.5]   # shorter ones are content
     notes = dict(prof["notes"], x0=min(prof["notes"].get("x0", mx), mx + 0.01), x1=1 - mx, max_h=0.2,
                  size=round(min(prof["notes"]["size"], 0.85 * size), 4))   # notes are never set larger than the body
     mark = _mark(page, m)
@@ -450,6 +460,13 @@ def pour(slide, fr, max_pages=4) -> dict:
         fr = dict(fr, profile=dict(fr["profile"], table=tb))
     style, size = fr["profile"], fr["size"]
     sl = ft.tidy(slide, style)
+    for _ in range(3):   # the heading is settled first: the notes floor is measured on a page that draws
+        bare = dict(sl, layout="tables", panels=[], footnotes=[], source="")
+        bare.pop("frame", None)
+        fixed = _heading(sl, _renders(bare, style, size)[1])
+        if not fixed:
+            break
+        sl = fixed
     sl = _clip(assign(sl, fr), _notes_floor(sl, style, size))
     fits = lambda s: _renders(s, style, size)[1] is None
     pages, log = _ladder(sl, fits, lambda s: _renders(s, style, size)[1], fr, max_pages)

@@ -155,3 +155,23 @@ def test_describe_states_each_box_as_limits():
     text = ex.describe(fr)
     assert "Box 1 (full width" in text and "Box 2 (left 40%" in text and "continuation page" in text
     assert json.dumps(ex.capacity(fr["boxes"][0], fr["profile"], SIZE))
+
+
+def test_framed_body_never_starts_above_the_heading(tmp_path):
+    fr = _frame([{"x": 0.05, "y": 0.02, "w": 0.9, "h": 0.6}])           # a box measured above where the title ends
+    sl = ex.assign(_slide(), fr)
+    out = tmp_path / "f.pptx"
+    rp.render({"spec": 2, "deck": {"firm": ex.FIRM}, "slides": [sl]}, out, SIZE, style=fr["profile"])
+    els = {e[1]: e for e in cp.elements(cp.read(out)["xml"])}
+    title = els["Title"]
+    assert min(e[3] for n, e in els.items() if n.startswith(("Panel title", "Table"))) >= title[3] + title[5]
+
+
+def test_a_long_title_is_split_before_the_notes_floor_is_measured():
+    fr = _frame([{"x": 0.05, "y": 0.25, "w": 0.9, "h": 0.68}])
+    long = "Selected Public Companies Analysis of Enterprise Value Multiples – " + "Peer Set Reviewed by the Committee " * 4
+    sl = dict(_slide(rows=4), title=long, footnotes=["(1) " + "A qualification about the basis shown. " * 6] * 3)
+    res = ex.pour(sl, fr)
+    box = res["pages"][0]["frame"]["boxes"][0]
+    assert res["ok"] and res["pages"][0]["title"] == "Selected Public Companies Analysis of Enterprise Value Multiples"
+    assert box["y"] + box["h"] < 0.9                                     # still clipped above the notes
