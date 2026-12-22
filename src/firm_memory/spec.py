@@ -385,17 +385,19 @@ def spec_prompt_v2(task: dict, pack: str | None, firm: str = "Kestrel Lane Advis
 
 
 def make_spec(task: dict, pack: str | None, ask, firm: str = "Kestrel Lane Advisory", version: int = 1,
-              proxy_text: str | None = None, probe=None) -> tuple[dict, list[str]]:
+              proxy_text: str | None = None, probe=None, tries: int = 2, history: list | None = None
+              ) -> tuple[dict, list[str]]:
     """Ask, check, and allow one repair round. Returns the spec and its remaining problems (empty = valid).
     version=2 (opt-in) adds the proxy's management projections to the facts and asks for spec v2.
     probe (opt-in): a function spec -> list of problems, e.g. a trial render, so the repair round also sees layouts
-    the renderer cannot draw."""
+    the renderer cannot draw. tries (opt-in): attempts including the first (default one repair); history (opt-in):
+    gets each attempt's problems appended, [] for the one that passed."""
     if version == 2:
         task = dict(task, facts=v2_facts(task, proxy_text))
     build = spec_prompt_v2 if version == 2 else spec_prompt
     prompt = build(task, pack, firm)
     spec, probs = {}, ["no reply"]
-    for attempt in range(2):
+    for attempt in range(tries):
         try:
             spec = llm.extract_json(ask(prompt))
             probs = check(spec, task["facts"])
@@ -405,6 +407,8 @@ def make_spec(task: dict, pack: str | None, ask, firm: str = "Kestrel Lane Advis
                 probs = probe(spec)
         except (ValueError, TypeError, AttributeError) as e:
             spec, probs = {}, [f"not a valid spec: {e}"]
+        if history is not None:
+            history.append(list(probs))
         if not probs:
             break
         prompt = (build(task, pack, firm) + "\n\nYour previous spec failed these checks; fix every one and "
