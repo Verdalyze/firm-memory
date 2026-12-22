@@ -105,3 +105,11 @@ fool-rate with a bootstrap 95% interval over pairs, so later rounds can call `re
 
 ## Results
 (appended below after the data)
+
+### Results (appended 22 December 2026, after all 246 calls were on disk)
+- Panel logs frozen before the keys were opened: board-4 logs sha256 `dbfa37e6…`, board-3 logs hashed the same way before the board-3 key was read.
+- 246 calls, 0 retries, 0 invalid replies.
+- **Primary: not met (degenerate pass).** Agreement with the owner is 14/17, which meets the bar, but the panel picks the real page on 17/17 base items and on all 120 views. The fool-rate is 0 on every item, so "miss > hit" fails (0 = 0). The registered degenerate-pass rule applies: the proxy is **not adopted** as a graded reward.
+- **Secondary: not met.** On board 3, exact agreement is 9/32, against a majority-class baseline of 17/32, with kappa 0.04.
+- **Centring:** 6 of the 8 centred pages got "fix" and 2 got "no". All 8 drew an empty-space reason from at least 2 of 3 judges. Recommendation: **keep off**.
+- Write-up: `docs/research/2026-12-23-hor-r1-owner-proxy.md`.

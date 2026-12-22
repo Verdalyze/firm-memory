@@ -274,6 +274,162 @@ def tag(reason, tags):
     return next((t for t in tags if s.startswith(t)), "other")
 
 
+# --- scoring (opens the private keys and answers; per-item rows stay in OUT) ---------------------------------------
+def _mean(xs):
+    return sum(xs) / len(xs) if xs else float("nan")
+
+
+def score_b4():
+    st = json.loads((OUT / "stage" / "b4.json").read_text())
+    key = {i["q"]: i for i in json.loads((HP / "board-4-key.json").read_text())["items"]}
+    ans = {a["q"]: a["real"] for a in json.loads((HP / "board-4-answers-1.json").read_text())}
+    views = views_b4()
+    rows = []
+    for q in st["questions"]:
+        k = key[q["q"]]
+        vs = [(to_question(p, o != q["swapped"]), c, rs) for o, p, c, rs in views[q["pair"]]]
+        ours = {"L": "R", "R": "L"}[k["real_side"]]
+        top = Counter(tag(r, PAIR_TAGS) for _, _, rs in vs for r in rs[:1]).most_common(1)[0][0]
+        rows.append({"q": q["q"], "pair": q["pair"], "kind": k["kind"], "page": k["page"], "real_side": k["real_side"],
+                     "owner": ans[q["q"]], "proxy": majority_pick([(s, c) for s, c, _ in vs]), "n_views": len(vs),
+                     "fool": fool_rate([s for s, _, _ in vs], ours), "top_reason": top})
+    (OUT / "score-b4-items.json").write_text(json.dumps(rows, indent=1))  # private: per item
+    base = [r for r in rows if r["kind"] == "base"]
+    agree = lambda rs: sum(r["proxy"] == r["owner"] for r in rs)
+    hit = [r["fool"] for r in base if r["owner"] == r["real_side"]]
+    miss = [r["fool"] for r in base if r["owner"] != r["real_side"]]
+    allv = [v for vs in views.values() for v in vs]
+    tags_all = Counter(tag(r, PAIR_TAGS) for v in allv for r in v[3])
+    tags_first = Counter(tag(v[3][0], PAIR_TAGS) for v in allv if v[3])
+    res = {
+        "base agreement": [agree(base), len(base)], "base agreement wilson": wilson(agree(base), len(base)),
+        "all agreement": [agree(rows), len(rows)],
+        "repeat agreement": [agree([r for r in rows if r["kind"] == "repeat"]), 4],
+        "attention agreement": [agree([r for r in rows if r["kind"] == "attention"]), 3],
+        "proxy accuracy vs truth (base)": [sum(r["proxy"] == r["real_side"] for r in base), len(base)],
+        "owner accuracy vs truth (base)": [sum(r["owner"] == r["real_side"] for r in base), len(base)],
+        "fool-rate owner-hit (mean, n)": [_mean(hit), len(hit)], "fool-rate owner-miss (mean, n)": [_mean(miss), len(miss)],
+        "fool-rate base mean": _mean([r["fool"] for r in base]),
+        "base items with any fooled view": sum(r["fool"] > 0 for r in base),
+        "point-biserial fool vs owner-wrong": point_biserial([r["fool"] for r in base],
+                                                             [int(r["owner"] != r["real_side"]) for r in base]),
+        "views": len(allv), "views saying L (staged)": sum(v[1] == "L" for v in allv),
+        "reason tags (all reasons)": dict(tags_all.most_common()), "reason tags (first reason)": dict(tags_first.most_common()),
+    }
+    (OUT / "score-b4.json").write_text(json.dumps(res, indent=1))
+    print(json.dumps(res, indent=1))
+    return res
+
+
+SPACE = ("empty or unbalanced space", "too sparse")
+NUM3 = {"no": 0, "fix": 1, "yes": 2}
+
+
+def _page_rows(which):
+    rows = {}
+    for d, vs in votes(which).items():
+        tags = [{tag(r, PAGE_TAGS) for r in rs} for _, rs in vs]
+        rows[d] = {"verdict": verdict([v for v, _ in vs]), "votes": [v for v, _ in vs],
+                   "space_judges": sum(bool(t & set(SPACE)) for t in tags),
+                   "band_judges": sum("empty or unbalanced space" in t for t in tags),
+                   "top_reason": Counter(tag(rs[0], PAGE_TAGS) for _, rs in vs if rs).most_common(1)[0][0] if any(rs for _, rs in vs) else "",
+                   "reasons": [rs for _, rs in vs]}
+    return rows
+
+
+def score_b3():
+    st = json.loads((OUT / "stage" / "b3.json").read_text())
+    key = {i["q"]: i for i in json.loads((HP / "board-3-key.json").read_text())["key"]}
+    ans = {a["q"]: a["v"] for a in json.loads((HP / "board-3-answers-1.json").read_text())}
+    pr = _page_rows("b3")
+    rows = []
+    for q in st["questions"]:
+        k = key[q["q"]]
+        rows.append({"q": q["q"], "page": q["page"], "first": k["repeat_of_q"] is None,
+                     "group": k["severity"] or k["kind"], "defect": k["defect"], "owner": ans[q["q"]],
+                     "proxy": pr[q["page"]]["verdict"], "votes": pr[q["page"]]["votes"], "top_reason": pr[q["page"]]["top_reason"]})
+    (OUT / "score-b3-items.json").write_text(json.dumps(rows, indent=1))  # private: per item
+
+    def stats(rs):
+        o, p = [NUM3[r["owner"]] for r in rs], [NUM3[r["proxy"]] for r in rs]
+        maj, mk = Counter(r["owner"] for r in rs).most_common(1)[0]
+        return {"n": len(rs), "exact": sum(a == b for a, b in zip(o, p)), "kappa": kappa(o, p),
+                "kappa linear": kappa(o, p, "linear"), "majority class": [maj, mk],
+                "owner dist": dict(Counter(r["owner"] for r in rs)), "proxy dist": dict(Counter(r["proxy"] for r in rs))}
+    first = [r for r in rows if r["first"]]
+    groups = {g: {"n": len(rs), "proxy not as-is": sum(r["proxy"] != "yes" for r in rs),
+                  "owner not as-is": sum(r["owner"] != "yes" for r in rs), "proxy no": sum(r["proxy"] == "no" for r in rs)}
+              for g in ("real", "clean", "mild", "strong") for rs in [[r for r in first if r["group"] == g]]}
+    allv = [v for vs in votes("b3").values() for v in vs]
+    res = {"first showing": stats(first), "all 38": stats(rows), "by group (first showing)": groups,
+           "votes": dict(Counter(v for v, _ in allv)),
+           "reason tags (all)": dict(Counter(tag(r, PAGE_TAGS) for _, rs in allv for r in rs).most_common())}
+    (OUT / "score-b3.json").write_text(json.dumps(res, indent=1))
+    print(json.dumps(res, indent=1))
+    return res
+
+
+def score_c():
+    meta = json.loads((OUT / "stage" / "c.json").read_text())
+    pr = _page_rows("c")
+    rows = {cid: {**meta[cid], **{k: v for k, v in pr[cid].items()}} for cid in meta if cid in pr}
+    (OUT / "score-c-items.json").write_text(json.dumps(rows, indent=1))
+    centred = [r for c, r in rows.items() if not c.endswith("alt")]
+    allv = [v for c in rows if not c.endswith("alt") for v in votes("c")[c]]
+    res = {"centred pages": len(centred), "verdicts": dict(Counter(r["verdict"] for r in centred)),
+           "yes or fix": sum(r["verdict"] != "no" for r in centred),
+           "pages with an empty-band reason from >= 2 of 3 judges": sum(r["band_judges"] >= 2 for r in centred),
+           "pages with an empty-band or too-sparse reason from >= 2 of 3 judges": sum(r["space_judges"] >= 2 for r in centred),
+           "alternatives (non-centred)": {c: rows[c]["verdict"] for c in rows if c.endswith("alt")},
+           "reason tags (centred, all)": dict(Counter(tag(r, PAGE_TAGS) for _, rs in allv for r in rs).most_common())}
+    (OUT / "score-c.json").write_text(json.dumps(res, indent=1))
+    print(json.dumps(res, indent=1))
+    return res
+
+
+def sheets():
+    """Contact sheets (private): board 4 pairs, board 3 pages, centring pages, each with the proxy's call."""
+    from PIL import Image, ImageDraw
+    def sheet(cells, out, cols, cw):
+        ims = []
+        for path, text in cells:
+            ims.append((Image.open(path).convert("RGB"), text))
+        ch = max(round(im.height * cw / im.width) for im, _ in ims) + 46
+        S = Image.new("RGB", (cols * (cw + 10), ((len(ims) + cols - 1) // cols) * (ch + 10)), "white")
+        dr = ImageDraw.Draw(S)
+        for i, (im, text) in enumerate(ims):
+            x, y = (i % cols) * (cw + 10), (i // cols) * (ch + 10)
+            S.paste(im.resize((cw, round(im.height * cw / im.width))), (x, y + 46))
+            for j, line in enumerate(text.split("\n")[:3]):
+                dr.text((x + 2, y + 2 + j * 14), line, fill="black")
+        S.save(out, quality=80)
+    b4 = json.loads((OUT / "score-b4-items.json").read_text())
+    st = json.loads((OUT / "stage" / "b4.json").read_text())
+    cells = []
+    for pid in sorted(st["pairs"]):
+        rs = [r for r in b4 if r["pair"] == pid]
+        r0 = rs[0]
+        L, R = Image.open(OUT / "stage" / "b4" / f"{pid}-x" / "left.jpg"), Image.open(OUT / "stage" / "b4" / f"{pid}-x" / "right.jpg")
+        both = Image.new("RGB", (L.width * 2 + 20, L.height), "white")
+        both.paste(L, (0, 0)), both.paste(R, (L.width + 20, 0))
+        p = OUT / "sheets" / f"{pid}.jpg"
+        p.parent.mkdir(parents=True, exist_ok=True)
+        both.save(p, quality=80)
+        cells.append((p, f"{pid} q{','.join(str(r['q']) for r in rs)} {r0['kind']} real={r0['real_side']} owner={r0['owner']}\n"
+                         f"proxy={r0['proxy']} fool={r0['fool']:.2f} top={r0['top_reason']}"))
+    sheet(cells[:10], OUT / "sheets" / "board4-a.jpg", 2, 900)
+    sheet(cells[10:], OUT / "sheets" / "board4-b.jpg", 2, 900)
+    b3 = [r for r in json.loads((OUT / "score-b3-items.json").read_text()) if r["first"]]
+    cells = [(OUT / "stage" / "b3" / r["page"] / "page.png", f"{r['page']} {r['group']} {r['defect'] or ''}\nowner={r['owner']} proxy={r['proxy']} {''.join(v[0] for v in r['votes'])}\n{r['top_reason']}") for r in b3]
+    sheet(cells, OUT / "sheets" / "board3.jpg", 6, 420)
+    c = json.loads((OUT / "score-c-items.json").read_text())
+    cells = [(OUT / "stage" / "c" / cid / "page.png", f"{cid} {r['content']}/{r['frame']} {r['style']} {r['arm']}\nproxy={r['verdict']} {''.join(v[0] for v in r['votes'])} band={r['band_judges']}\n{r['top_reason']}") for cid, r in c.items()]
+    import wave4_q_teardown as q
+    cells.append((q.OUT / "CV-DCF" / "real.jpg", "real page, same filing and kind as c08 (CV-DCF)\nnot judged"))
+    sheet(cells, OUT / "sheets" / "centring.jpg", 4, 560)
+    print("sheets in", OUT / "sheets")
+
+
 # --- self-play reward ---------------------------------------------------------------------------------------------
 def reward(pairs_dir, config="r1"):
     """Mean panel fool-rate over the pairs in pairs_dir, with a bootstrap 95% interval over pairs."""
@@ -315,6 +471,10 @@ if __name__ == "__main__":
         stage_b4(), stage_b3(), stage_c()
     elif cmd == "panel":
         panel(sys.argv[2])
+    elif cmd == "score":
+        score_b4(), score_b3(), score_c()
+    elif cmd == "sheets":
+        sheets()
     elif cmd == "reward":
         reward(sys.argv[2], *sys.argv[3:4])
     else:
