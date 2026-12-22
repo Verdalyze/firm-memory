@@ -65,3 +65,43 @@ def measure(path) -> dict:
             "bbox": (xs[0] / w, ys[0] / h, (xs[-1] + 1) / w, (ys[-1] + 1) / h) if total else (0, 0, 0, 0),
             "gap": gap / h, "bands": max(runs(t) for t in thirds),
             "lower": sum(row_ink[h // 2:]) / total if total else 0.0}
+
+
+def heading(path) -> dict:
+    """The page title: the topmost inked row run in the top 30% of the page, between 16% and 75% of the width (clear
+    of corner logos, badges and right-hand marks), that is taller than 1.8% of the page and inks at least a tenth of
+    that width on some row (rules and stray wordmark edges fail one test or the other). Returns its top and height
+    as fractions of page height and its core colour: the per-channel median of the darkest 30% of its ink pixels."""
+    w, h, rows, n = _load(path)
+    x0, x1 = int(0.16 * w), int(0.75 * w)
+    ink = lambda p: min(p) < 160 or max(p) - min(p) > 60
+    px = lambda x, y: (rows[y][x * n + 2], rows[y][x * n + 1], rows[y][x * n])
+    prof = [sum(ink(px(x, y)) for x in range(x0, x1)) for y in range(int(0.3 * h))]
+    runs, y = [], 0
+    while y < len(prof):
+        if prof[y]:
+            e = y
+            while e < len(prof) and prof[e]:
+                e += 1
+            if e - y > 0.018 * h and max(prof[y:e]) >= 0.1 * (x1 - x0):
+                runs.append((y, e))
+            y = e
+        else:
+            y += 1
+    if not runs:
+        return {"top": None, "height": 0.0, "color": None}
+    y0, y1 = runs[0]
+    pix = sorted((px(x, y) for y in range(y0, y1) for x in range(x0, x1) if ink(px(x, y))), key=sum)
+    core = pix[:max(1, len(pix) * 3 // 10)]
+    med = lambda c: sorted(p[c] for p in core)[len(core) // 2]
+    return {"top": y0 / h, "height": (y1 - y0) / h, "color": (med(0), med(1), med(2))}
+
+
+def heading_match(real, ours) -> dict:
+    """Title height ratio (ours / real), top offset (ours - real, fraction of page height) and core-colour distance
+    (RGB Euclidean / 441.67, 0 = same, 1 = black vs white). Says nothing about the typeface."""
+    a, b = heading(real), heading(ours)
+    if not (a["color"] and b["color"]):
+        return {"height_ratio": None, "top_diff": None, "color_dist": None}
+    return {"height_ratio": b["height"] / a["height"], "top_diff": b["top"] - a["top"],
+            "color_dist": sum((p - q) ** 2 for p, q in zip(a["color"], b["color"])) ** 0.5 / 441.67}

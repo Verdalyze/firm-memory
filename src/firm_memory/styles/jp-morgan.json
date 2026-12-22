@@ -1,0 +1,145 @@
+{
+ "slug": "jp-morgan",
+ "schema": 1,
+ "measured_from": [
+  "0001104659-26-063825 ex99-c3 img005",
+  "img006",
+  "img007"
+ ],
+ "font": "Arial",
+ "font_observed": "grotesque sans, Arial/Helvetica class, regular-weight title (independent fit: Arial 24.5pt regular)",
+ "margin": 0.047,
+ "palette": {
+  "primary": "001A40",
+  "primary_mid": "1A7A9A",
+  "accent": "1A7A9A",
+  "accent_light": "9CC8D8",
+  "tint": "D3EADB",
+  "text": "000000",
+  "grey_dark": "404040",
+  "grey": "8C8C8C",
+  "grey_light": "A8B0B0",
+  "grey_faint": "F0F0F8"
+ },
+ "families": [
+  [
+   "1A7A9A",
+   "0E5A72"
+  ],
+  [
+   "D86C24",
+   "8A4210"
+  ],
+  [
+   "001A40",
+   "000A20"
+  ],
+  [
+   "9A54A2",
+   "603070"
+  ]
+ ],
+ "reference_family": [
+  "1A7A9A",
+  "0E5A72"
+ ],
+ "logo": {
+  "x": 0.047,
+  "y": 0.957,
+  "w": 0.054,
+  "h": 0.022,
+  "text": "firm",
+  "color": "202020"
+ },
+ "tag": {
+  "text": "CONFIDENTIAL",
+  "x1": 0.953,
+  "y": 0.053,
+  "size": 0.013,
+  "color": "404040",
+  "spacing": 300
+ },
+ "rules": [
+  {
+   "y": 0.062,
+   "x0": 0.047,
+   "x1": 0.189,
+   "color": "8C6A44",
+   "pt": 2.9
+  }
+ ],
+ "title": {
+  "size": 0.0447,
+  "bold": false,
+  "italic": false,
+  "color": "2B2D33",
+  "case": "sentence",
+  "top": 0.091,
+  "x": 0.047,
+  "max_lines": 2
+ },
+ "subtitle": {
+  "size": 0.0224,
+  "bold": false,
+  "italic": true,
+  "color": "806650",
+  "gap": 0.003,
+  "max_lines": 2
+ },
+ "content_top": 0.18,
+ "body": {
+  "size": 0.0131,
+  "row_pitch": 1.2,
+  "air": 0
+ },
+ "table": {
+  "header_color": "000000",
+  "header_rule": [
+   "A8B0B0",
+   0.75
+  ],
+  "row_rule": null,
+  "last_rule": [
+   "A8B0B0",
+   0.75
+  ],
+  "header_fill": null
+ },
+ "panel_title": {
+  "size": 0.0125,
+  "bold": true,
+  "color": "000000"
+ },
+ "notes": {
+  "size": 0.012,
+  "color": "6E6E78",
+  "italic": false,
+  "run_on": true,
+  "columns": 1,
+  "bottom": 0.995,
+  "x0": 0.105,
+  "x1": 0.94,
+  "max_h": 0.12
+ },
+ "content_bottom": 0.935,
+ "footer": {
+  "rule": null,
+  "band": {
+   "y": 0.941,
+   "color": "F6F7F9"
+  },
+  "text": "none",
+  "y": 0.955,
+  "size": 0.013,
+  "color": "404040",
+  "page_x1": 0.953,
+  "page_bar": false
+ },
+ "reference_line": {
+  "color": "404040",
+  "emphasis_color": "202020",
+  "pt": 1.0,
+  "dash": "dash"
+ },
+ "bar_height": 0.6
+}
