@@ -153,3 +153,19 @@ def test_unrelated_groups_do_not_share_local_coordinates():
             return ET.fromstring(f'<p:sld xmlns:p="{P[1:-1]}" xmlns:a="{A[1:-1]}"><p:spTree><p:grpSp>{groups}</p:grpSp></p:spTree></p:sld>')
     assert review._page(Package(),'separate')['funnel_steps']==0
     assert review._page(Package(),'same')['funnel_steps']==3
+
+
+def test_numbered_office_png_resolution(tmp_path):
+    from zipfile import ZipFile
+    from tests.test_landscape import make, HEADER, ROW, PNG
+
+    (tmp_path / "aa.png").write_bytes(PNG)
+    path = make(tmp_path, HEADER + ROW, "--logos", str(tmp_path))
+    numbered = tmp_path / "office.pptx"
+    with ZipFile(path) as src, ZipFile(numbered, "w") as dest:
+        for name in src.namelist():
+            data = src.read(name)
+            if name.endswith("slide1.xml.rels"):
+                data = data.replace(b"mark1.png", b"image1.png")
+            dest.writestr(name.replace("mark1.png", "image1.png"), data)
+    assert review.mark_resolution(numbered) == review.mark_resolution(path)

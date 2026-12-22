@@ -121,7 +121,7 @@ def _mark_size(package, rels, picture):
             or fill is None or fill.attrib or R+"link" in blip.attrib):
         raise ValueError
     kind,target=rels[blip.get(R+"embed")]
-    if kind!="image" or not re.fullmatch(r"ppt/media/mark[0-9]+(?:_[0-9]+)?\.png",target):
+    if kind!="image" or not re.fullmatch(r"ppt/media/(?:mark|image)[0-9]+(?:_[0-9]+)?\.png",target):
         raise ValueError
     # Read only the PNG signature and IHDR, without decoding image data.
     with package.z.open(target) as stream:
