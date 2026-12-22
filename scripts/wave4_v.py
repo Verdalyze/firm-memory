@@ -88,7 +88,10 @@ def stats(out):
     old, new = {_fkey(r): r for r in _rows(OLD)}, {_fkey(r): r for r in _rows(out / "sweep.jsonl")}
     assert set(old) == set(new), (len(old), len(new))
     res = {}
-    for name, rows in (("wave3-K", old), ("wave4-V", new)):
+    sets = [("wave3-K", old)]
+    if (out / "base.jsonl").exists():  # wave 3 K's distinct on today's renderer (amendment V1)
+        sets.append(("K-today", {_fkey(r): r for r in _rows(out / "base.jsonl")}))
+    for name, rows in sets + [("wave4-V", new)]:
         n = lambda r: r.get("new_picks", 0)
         forms = lambda r: {cp.page_form(p["slide"]) for p in r["picks"]}
         by = defaultdict(int)
@@ -115,6 +118,10 @@ def stats(out):
     res["moved"] = {"0 -> >=1": sum(n0 == 0 and new[kk]["new_picks"] > 0 for kk, n0 in ((kk, old[kk]["new_picks"]) for kk in old)),
                     ">=1 -> 0": sum(n0 > 0 and new[kk]["new_picks"] == 0 for kk, n0 in ((kk, old[kk]["new_picks"]) for kk in old))}
     res["seconds"] = sum(r["seconds"] for r in nr)
+    if len(sets) > 1:
+        bt = sets[1][1]
+        res["moved vs K-today"] = {"0 -> >=1": sum(bt[kk]["new_picks"] == 0 and new[kk]["new_picks"] > 0 for kk in bt),
+                                   ">=1 -> 0": sum(bt[kk]["new_picks"] > 0 and new[kk]["new_picks"] == 0 for kk in bt)}
     (out / "stats.json").write_text(json.dumps(res, indent=1))
     print(json.dumps({k: {kk: vv for kk, vv in v.items() if kk not in ("zero frames by content",)} if isinstance(v, dict)
                       else v for k, v in res.items()}, indent=1))
@@ -129,8 +136,11 @@ def _cand(job):
     slide = k3.scrub(slide)
     m = cp.measure(slide, style, size)
     pptx = Path(d) / f"{name}.pptx"
-    rp.render({"spec": 2, "deck": {"firm": "Kestrel Lane Advisory"}, "slides": [slide]}, pptx, tuple(size),
-              style=style, **opts)
+    try:
+        rp.render({"spec": 2, "deck": {"firm": "Kestrel Lane Advisory"}, "slides": [slide]}, pptx, tuple(size),
+                  style=style, **opts)
+    except ValueError:  # a sweep4 pick that today's renderer refuses (e.g. its header no longer fits): not a candidate
+        return name, None, None, None
     png = rp.to_png(pptx, d, width=1200)[0]
     target = Path(d) / f"{name}.png"
     png.rename(target)
@@ -146,11 +156,12 @@ def deck_pages(out, chains=False):
     rdecks = json.loads(R_DECKS.read_text())
     old = {(r["content"], r["style"], tuple(r["size"])): r for r in _rows(OLD)}
     new = {(r["content"], r["style"], tuple(r["size"])): r for r in _rows(out / "sweep.jsonl")}
+    today = {(r["content"], r["style"], tuple(r["size"])): r for r in _rows(out / "base.jsonl")}
     jobs, plan = [], {}
     for dn, (st, z) in _frames().items():
         contents = rdecks[dn]["contents"]
         types = [pg["type"] for pg in rdecks[dn]["pages"]]
-        for pool, rows in (("old", old), ("new", new)):
+        for pool, rows in (("old", old), ("today", today), ("new", new)):
             d = out / "decks" / dn / pool
             d.mkdir(parents=True, exist_ok=True)
             pages = []
@@ -176,6 +187,10 @@ def deck_pages(out, chains=False):
         for pg in pages:
             cands = []
             for cd in pg["cands"]:
+                if any(got[(dn, pool, nm)][1] is None
+                       for nm in ([f"{cd['name']}-{m}" for m in range(2)] if "chain" in cd else [cd["name"]])):
+                    continue
+
                 def el(p, nm):
                     _, sig, png, ib = got[(dn, pool, nm)]
                     return {"score": p["score"], "form": cp.page_form(p["slide"]), "sig": sig,
@@ -187,7 +202,7 @@ def deck_pages(out, chains=False):
                 else:
                     cands.append(el(cd["pick"], cd["name"]))
             out_pages.append({"content": pg["content"], "type": pg["type"], "parallel": pg["parallel"],
-                              "candidates": cands})
+                              "candidates": cands, "dropped": len(pg["cands"]) - len(cands)})
         decks.setdefault(dn, {})[pool] = out_pages
     return decks
 
@@ -230,9 +245,26 @@ def pooled(ms):
             "mean_score": round(sum(sc) / len(sc), 4)}
 
 
-def run_decks(out, chains=False):
+def _trim(pools):
+    """Drop, from every pool alike, each page some pool has no candidate for (today's renderer refuses it), and
+    recompute the parallel flags of what is left."""
+    keep = [i for i in range(len(pools["old"])) if all(pools[p][i]["candidates"] for p in pools)]
+    out = {}
+    for p, pages in pools.items():
+        kept = [dict(pages[i]) for i in keep]
+        for n, pg in enumerate(kept):
+            pg["parallel"] = bool(n) and kept[n - 1]["type"] == pg["type"]
+        out[p] = kept
+    return out, [pools["old"][i]["content"] for i in range(len(pools["old"])) if i not in keep]
+
+
+def run_decks(out, chains=False, trim=False):
     decks = deck_pages(out, chains)
-    rep = {"decks": {}, "pooled": {}}
+    removed = {}
+    if trim:
+        for dn in decks:
+            decks[dn], removed[dn] = _trim(decks[dn])
+    rep = {"decks": {}, "pooled": {}, "pages removed": removed}
     for dn, pools in decks.items():
         rep["decks"][dn] = {}
         for pool, pages in pools.items():
@@ -240,19 +272,27 @@ def run_decks(out, chains=False):
             row = {"pages": len(pages), "picks": [len(c) for c in singles],
                    "pages >=2 variants": sum(len(c) >= 2 for c in singles),
                    "pages with a choice of form": sum(len({x["form"] for x in c}) >= 2 for c in singles),
-                   "contents": [pg["content"] for pg in pages]}
+                   "contents": [pg["content"] for pg in pages],
+                   "picks dropped (render fails today)": sum(pg["dropped"] for pg in pages),
+                   "pages with no candidate": sum(not pg["candidates"] for pg in pages)}
+            if not all(pg["candidates"] for pg in pages):
+                print(dn, pool, "has a page with no candidate; skipped")
+                rep["decks"][dn][pool] = row
+                continue
             for meth, kw in METHODS.items():
                 picks = dk.greedy(pages) if kw is None else dk.choose(pages, **kw)
                 row[meth] = measure(pages, picks)
-                if chains or pool == "old" or meth in ("greedy", "dp_amended"):
+                if chains or pool != "new" or meth in ("greedy", "dp_amended"):
                     els, _ = _flat(pages, picks)
                     r4.sheet([(e["png"], f"{n + 1}. {e['form']} ({e['variant']}) {e['score']:.3f}"
                                + (f" skel={'REP' if row[meth]['skeleton_repeats'][n - 1] else 'new'}" if n else ""), None)
-                              for n, e in enumerate(els)], out / "decks" / f"{dn}-{pool}-{meth}{'-chains' if chains else ''}.png",
+                              for n, e in enumerate(els)], out / "decks" / f"{dn}-{pool}-{meth}{'-chains' if chains else ''}{'-trim' if trim else ''}.png",
                              cols=4, cell=360)
             rep["decks"][dn][pool] = row
-    for pool in ("old", "new"):
-        rep["pooled"][pool] = {meth: pooled([rep["decks"][dn][pool][meth] for dn in decks]) for meth in METHODS}
+    for pool in ("old", "today", "new"):
+        ok = [dn for dn in decks if "greedy" in rep["decks"][dn][pool]]
+        rep["pooled"][pool] = {meth: pooled([rep["decks"][dn][pool][meth] for dn in ok]) for meth in METHODS}
+        rep["pooled"][pool]["decks"] = ok
         rep["pooled"][pool]["pages >=2 variants"] = sum(rep["decks"][dn][pool]["pages >=2 variants"] for dn in decks)
         rep["pooled"][pool]["pages with a choice of form"] = sum(rep["decks"][dn][pool]["pages with a choice of form"] for dn in decks)
         rep["pooled"][pool]["pages"] = sum(rep["decks"][dn][pool]["pages"] for dn in decks)
@@ -262,7 +302,7 @@ def run_decks(out, chains=False):
                        "score_loss": round(o["mean_score"] - n["mean_score"], 4)}
     rep["decision"]["better"] = (rep["decision"]["closer_to_held"] and rep["decision"]["skeleton_not_higher"]
                                  and rep["decision"]["score_loss"] <= 0.02)
-    name = "decks-chains.json" if chains else "decks.json"
+    name = f"decks{'-chains' if chains else ''}{'-trim' if trim else ''}.json"
     (out / name).write_text(json.dumps(rep, indent=1, default=str))
     print(json.dumps({"pooled": rep["pooled"], "decision": rep["decision"]}, indent=1))
     return rep
@@ -352,4 +392,4 @@ if __name__ == "__main__":
     elif cmd == "look":
         look(out)
     elif cmd == "decks":
-        run_decks(out, chains="--chains" in sys.argv)
+        run_decks(out, chains="--chains" in sys.argv, trim="--trim" in sys.argv)
