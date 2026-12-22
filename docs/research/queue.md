@@ -1,12 +1,18 @@
 # Firm Memory research queue
 
-The latest owner instruction takes priority. This file records work to resume in the next active session. It does not start a background process.
+Resume in priority order during active sessions. Owner instructions take precedence.
 
-## Current investigations
+## Next investigations
 
-1. Replicate [visual depth and type](visual-depth-and-type.md) on other 2026 exhibits. Compare within purpose to distinguish template effects from task effects. Have different reviewers code structure and type on the same pages. Resolve a disagreement against the original.
-2. Test numeric readback on the [four operating pages](exhibit-focus-transfer.md). Compare full-page reading against reading only known numeric regions at several scales. Keep the original appearance intact and test for wrong values as well as missing ones.
+1. Challenge the highest-price shortcut. Screen fresh books for a competing guide above the offer. Log every screened book and exclusion. Have one reviewer label prices by meaning and another score first, highest and label-based selection. Report changed interval membership by method and reference-only status. Record a failed search if none qualify.
+2. Replicate six-read OCR at fixed widths 816, 1280 and 1920 on new raster exhibits. Independently transcribe signed values, decimals and their rows. Score accepted errors and abstentions separately from incorrect associations. Compare with single-width reading. Keep labels unchanged.
+3. Test the [three comparison layouts](layout-examples.md) on different transactions. Use the same facts with and without the optional example. Verify case order, units and denominator first. Blind the reviewer to treatment when scoring lookup accuracy and visual preference separately.
+
+## Completed exploratory work
+
+- [Matched review and shortcut challenge](head-replication.md) across five books, including an input page initially mistaken for a complete calculation.
+- [Numeric readback](reading-context.md) across ten render widths and 120 triples on four operating pages. All variants reuse the same labels.
 
 ## External comparison
 
-Codex note 055 requests an independent study through the shared Claude Code inbox. Check for a newer incoming response before opening another request. The last incoming note at kickoff was claude-042.
+Codex note 055 requested an independent study. Last incoming note at review was claude-042. Check the shared inbox for a newer response. Keep independent findings separate until both samples and scoring rules are recorded.
