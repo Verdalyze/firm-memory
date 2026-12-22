@@ -20,7 +20,7 @@ Dates.
 def corpus(tmp_path, n=3):
     s = lambda typ: (typ, True, True, "a b c", ["bar"])
     ds = [{"acc": f"A{i}", "cik": str(i), "bank": b, "slides": [s("Football Field")] * 2 + [s("Rare")]}
-          for i, b in enumerate(["Alpha", "Beta", "Alpha"][:n], 1)]
+          for i, b in enumerate(["Moelis", "Evercore", "Moelis"][:n], 1)]
     make_corpus(tmp_path, ds)
     return ds
 
@@ -39,14 +39,14 @@ def test_test_deals_excluded(tmp_path):
     corpus(tmp_path)
     (tmp_path / "bench/tasks").mkdir(parents=True)
     (tmp_path / "bench/tasks/t1.json").write_text(json.dumps({"id": "t1", "accession": "A2"}))
-    assert library.build_library(tmp_path, None, tmp_path / "l.json")["entries"] == []  # only Alpha left
+    assert library.build_library(tmp_path, None, tmp_path / "l.json")["entries"] == []  # only Moelis left
 
 
 def test_bank_names_scrubbed_from_layouts(tmp_path):
     corpus(tmp_path)
     for p in tmp_path.glob("edgar/A*/ex99c/*.json"):
         d = json.loads(p.read_text())
-        d["layout"] = "Alpha logo top right\nBar chart left"
+        d["layout"] = "Moelis logo top right\nBar chart left"
         p.write_text(json.dumps(d))
     e = library.build_library(tmp_path, None, tmp_path / "l.json")["entries"][0]
     assert e["layouts"] == ["Bar chart left"]

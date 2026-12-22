@@ -82,7 +82,7 @@ def test_build_pack_rejects_split_bank_name(tmp_path):
     make_corpus(tmp_path, decks())
     ask, _ = fake_ask([f"rule {i}" for i in range(44)] + ["led by Morgan", "Stanley again"])
     with pytest.raises(ValueError, match="bank"):
-        pack.build_pack(tmp_path, "p3", ask=ask)
+        pack.build_pack(tmp_path, "p3", ask=ask, curated=False)
     assert not (tmp_path / "packs/p3.md").exists()
 
 
@@ -115,7 +115,7 @@ def fake_ask(lines):
 def test_build_pack_writes_and_scrubs(tmp_path):
     make_corpus(tmp_path, decks())
     ask, seen = fake_ask([f"rule {i}" for i in range(44)] + ["Morgan Stanley uses navy"])
-    md = pack.build_pack(tmp_path, "p1", ask=ask)
+    md = pack.build_pack(tmp_path, "p1", ask=ask, curated=False)
     assert md == tmp_path / "packs/p1.md" and "Morgan Stanley" not in md.read_text() and "```" not in md.read_text()
     meta = json.loads((tmp_path / "packs/p1.json").read_text())
     assert meta["removed_lines"] == ["Morgan Stanley uses navy"] and meta["name"] == "p1" and meta["banks_count"] == 3
@@ -127,7 +127,7 @@ def test_build_pack_rejects_short(tmp_path):
     make_corpus(tmp_path, decks())
     ask, _ = fake_ask(["a", "b"])
     with pytest.raises(ValueError):
-        pack.build_pack(tmp_path, "p2", ask=ask)
+        pack.build_pack(tmp_path, "p2", ask=ask, curated=False)
     assert not (tmp_path / "packs/p2.md").exists()
 
 
