@@ -742,3 +742,74 @@ def test_head_widths_give_spare_width_to_a_long_header_before_shrinking_type(tmp
     assert max(sizes(style, "even.pptx")) < 11                    # spare spread evenly: the long header needs 3 lines
     style["fit"]["head_widths"] = True
     assert sizes(style, "head.pptx") == {11}
+
+
+# --- HOR-r2 integrate-tells (opt-in) -------------------------------------------------------------------------------
+
+def test_marker_split_finds_footnote_markers_and_nothing_else():
+    from firm_memory.render_pptx import _markers
+    assert _markers("Terminal EBITDA (1)") == [("Terminal EBITDA ", False), ("(1)", True)]
+    assert _markers("A Recent Unaffected Range (2)(3)") == [("A Recent Unaffected Range ", False), ("(2)(3)", True)]
+    assert _markers("years of projections(7)") == [("years of projections", False), ("(7)", True)]
+    assert _markers("margin of 17.8% (6) and") == [("margin of 17.8% ", False), ("(6)", True), (" and", False)]
+    assert _markers("Share Price1") == [("Share Price", False), ("1", True)]
+    assert _markers("(+) Total Debt (as of 06/30/2026)3") == [("(+) Total Debt (as of 06/30/2026)", False), ("3", True)]
+    for plain in ("(7)", "(1.2)", "FY2025", "Q4", "Net debt", "shares. (2) Reflects", "(+) Total Debt", "$ (12)", "1H'29"):
+        assert _markers(plain) == [(plain, False)], plain
+
+
+def test_notes_superscript_draws_markers_as_raised_runs_with_the_same_text(tmp_path):
+    spec = _v2({"layout": "tables", "title": "DCF", "panels": [{"title": "Implied Share Price Build (2)", "kind": "table",
+                "columns": ["$MM", "1H'29"], "rows": [{"cells": ["Terminal EBITDA (1)", "(7)"]},
+                                                      {"cells": ["Share Price1", "$9.45"]}]}]})
+    plain = _slide(_styled(tmp_path, STYLE, spec, "p.pptx"), 1)
+    assert "baseline=" not in plain
+    style = copy.deepcopy(STYLE)
+    style["notes"]["superscript"] = True
+    xml = _slide(_styled(tmp_path, style, spec, "s.pptx"), 1)
+    raised = re.findall(r'<a:rPr [^>]*baseline="30000"[^>]*>.*?<a:t>([^<]*)</a:t>', xml)
+    assert sorted(raised) == ["(1)", "(2)", "1"]
+    assert "".join(_drawn(xml)) == "".join(_drawn(plain))               # the same characters, in the same order
+
+
+def _merge_spec():
+    spec = copy.deepcopy(EXAMPLE)
+    spec["slides"][0]["lines"].insert(1, {"label": "1M VWAP", "value": "4.92"})
+    return spec
+
+
+def test_lines_merge_draws_one_line_and_one_label_for_lines_that_read_as_one(tmp_path):
+    lines = lambda xml: re.findall(r'name="Line: ([^"]*)"', xml)
+    plain = _slide(_styled(tmp_path, STYLE, _merge_spec(), "p.pptx"), 1)
+    assert len(lines(plain)) == 4
+    style = copy.deepcopy(STYLE)
+    style["lines"] = {"merge": True}
+    xml = _slide(_styled(tmp_path, style, _merge_spec(), "m.pptx"), 1)
+    assert lines(xml) == ["Unaffected price", "Adj. unaffected", "Offer price"]
+    lab = _drawn(re.search(r'name="Line label: Unaffected price".*?</p:sp>', xml, re.S).group(0))
+    assert lab == ["Unaffected price: $4.91", "1M VWAP: $4.92"]           # each value as printed alone, never averaged
+    x = lambda name: _shape(xml, name)[0]
+    assert x("Line: Unaffected price") == _shape(plain, "Line: Unaffected price")[0]   # drawn at the lower value
+    far = copy.deepcopy(_merge_spec())
+    far["slides"][0]["lines"][1]["value"] = "5.05"                         # visibly apart: both lines stay
+    assert len(lines(_slide(_styled(tmp_path, style, far, "f.pptx"), 1))) == 4
+
+
+def test_pad_scale_shrinks_cell_padding_with_the_type_so_a_wide_table_keeps_more_type(tmp_path):
+    cols = ["Company"] + [f"'2{i}E" for i in range(10)]
+    rows = [{"cells": ["Mister Car Wash"] + ["$12,345.6"] * 10}] * 6
+    spec = _v2({"layout": "tables", "title": "Comps", "panels": [{"title": "t", "kind": "table", "row": 1, "columns": cols,
+                                                                  "rows": rows}]})
+    style = copy.deepcopy(STYLE)
+    style["body"]["size"] = 0.024
+    style["fit"] = {"body": 0.5, "calib": {"pad": 1.2}}
+
+    def drawn(st, name):
+        tbl = re.search(r'name="Table: t".*?</a:tbl>', _slide(_styled(tmp_path, st, spec, name), 1), re.S).group(0)
+        return max(int(v) / 100 for v in re.findall(r'sz="(\d+)"', tbl)), int(re.search(r'marL="(\d+)"', tbl).group(1))
+    pt0, mx0 = drawn(style, "a.pptx")
+    style["fit"]["pad_scale"] = True
+    pt1, mx1 = drawn(style, "b.pptx")
+    assert pt1 > pt0 and mx1 < mx0
+    house = round(0.024 * 540 * 2) / 2
+    assert abs(mx1 - mx0 * pt1 / house) <= 1                              # padding in proportion to the type set
