@@ -123,3 +123,20 @@ def test_hard_constraints_reject_type_below_the_floor():
     assert total is not None, why
     total, why = cp.score(m, "morgan-stanley", min_pt=40, **cp.RELAXED)
     assert total is None and "below" in why
+
+
+def test_a_side_column_can_start_below_the_first_rows(tmp_path):
+    """Citi p14: the build runs full width; the bridge sits right of the 2x2 grids under it."""
+    side = {"at": "right", "width": 0.3, "from": 2, "divider": True, "panels": [dict(TABLE, title="Bridge")]}
+    panels = [dict(TABLE, row=1)] + [dict(GRID, row=2 + i // 2, title=f"Grid {i}") for i in range(4)]
+    render(_v2({"layout": "tables", "title": "P", "panels": panels, "side": side, "footnotes": [], "source": "P"}),
+           tmp_path / "f.pptx")
+    xml = _slide(tmp_path / "f.pptx", 1)
+    tx, ty, tcols, trs = _frame(xml, "Table: Build")
+    trows = [int(v) for v in re.findall(r'<a:tr h="(\d+)"', trs)]
+    bx, by, bcols, _ = _frame(xml, "Table: Bridge")
+    gx, gy, gcols, _ = _frame(xml, "Grid: Grid 1")
+    assert sum(tcols) > 0.9 * rp.CW                                  # the build is not squeezed by the side column
+    assert by > ty + sum(trows) and bx > gx + sum(gcols)              # the bridge: under the build, right of the grids
+    dx, dy, _, _ = _shape(xml, "Side divider")
+    assert gx + sum(gcols) < dx < bx and dy > ty + sum(trows)

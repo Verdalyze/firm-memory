@@ -1211,9 +1211,10 @@ def _grid_panel(s, p, x, y, w, h):
     for pt in [BODY_PT - k * 0.5 for k in range(int((BODY_PT - BODY_FLOOR) * 2) + 1)]:
         lh = pt * LINE * PT
         rh = lh + 2 * CELL_MY + 0.06 * EMU_IN
+        least = max(STYLE["body"]["row_pitch"] * pt * PT, lh + 0.02 * EMU_IN) if STYLE else rh  # house pitch when tight
         lw = max(text_w(r["label"], pt, True) for r in rows) + 2 * CELL_MX + 0.08 * EMU_IN
         cw = max(text_w(c, pt, True) for r in rows for c in r["cells"] + cols) + 2 * CELL_MX + 0.08 * EMU_IN
-        if lw + cw * len(cols) <= tw and (len(rows) + 2) * rh <= h:
+        if lw + cw * len(cols) <= tw and (len(rows) + 2) * least <= h:
             break
     else:
         raise ValueError(f"grid {p.get('title')!r} does not fit its panel")
@@ -1411,6 +1412,56 @@ def _area(mx, cw):
         MX, CW = saved
 
 
+def _least(s, draw, total):
+    """Least height in which draw(slide, top, bottom) succeeds, found on scratch slides; None if not even `total`."""
+    def ok(hh):
+        try:
+            draw(s.trial(), 0, hh)
+            return True
+        except ValueError:
+            return False
+    if not ok(total):
+        return None
+    lo, hi = 0.0, total
+    for _ in range(18):
+        mid = (lo + hi) / 2
+        lo, hi = (lo, mid) if ok(mid) else (mid, hi)
+    return hi
+
+
+def _side_from(s, sl, side, top, bottom):
+    """Spec v2 `side` with `from` (Citi p14): panel rows before row `from` run the full width; the side column sits
+    beside the rows from there down, with an optional dashed `divider`. Heights: each block its least, plus a share
+    of the spare in proportion."""
+    vgap, gap = 0.18 * EMU_IN, 0.3 * EMU_IN
+    upper = [p for p in sl["panels"] if p.get("row", 1) < side["from"]]
+    lower = [p for p in sl["panels"] if p.get("row", 1) >= side["from"]]
+    sw = round(CW * side["width"])
+    left = side.get("at", "right") == "left"
+
+    def up(t, y0, y1):
+        _panel_rows(t, upper, y0, y1)
+
+    def down(t, y0, y1):
+        with _area(MX if left else MX + CW - sw, sw):
+            _panel_rows(t, side["panels"], y0, y1)
+        if lower:
+            with _area(MX + sw + gap if left else MX, CW - sw - gap):
+                _panel_rows(t, lower, y0, y1)
+
+    total = bottom - top - vgap
+    least = [_least(s, up, total) if upper else 0.0, _least(s, down, total)]
+    if None in least or sum(least) > total:
+        raise ValueError("panel rows and side column do not fit the slide")
+    cut = top + (least[0] + (total - sum(least)) * least[0] / sum(least) if upper else -vgap)
+    if upper:
+        up(s, top, cut)
+    down(s, cut + vgap, bottom)
+    if side.get("divider"):  # Citi: a dashed rule between the grids and the bridge
+        dx = MX + sw + gap / 2 if left else MX + CW - sw - gap / 2
+        line(s, "Side divider", dx, cut + vgap, dx, bottom, THEME["grey_dark"], 0.75, "dash")
+
+
 def _slide_xml(sl, deck, page, h, horizontal_bands=False, column_fallback=False, v2=False):
     s = _Slide(h)
     s.deck, s.v2 = deck, v2
@@ -1421,6 +1472,10 @@ def _slide_xml(sl, deck, page, h, horizontal_bands=False, column_fallback=False,
         cut = top + (bottom - top) * below["height"]
         _panel_rows(s, below["panels"], cut + 0.18 * EMU_IN, bottom)
         bottom = cut
+    if side and side.get("from") and sl["layout"] == "tables":  # v2: rows above `from` full width, the side beside the rest
+        _side_from(s, sl, side, top, bottom)
+        side = None
+        sl = dict(sl, panels=[])
     if side:  # v2: a column of panels beside the whole body (football fields: right only; their label column is fixed)
         gap = 0.3 * EMU_IN
         sw = round(CW * side["width"])
@@ -1440,7 +1495,8 @@ def _slide_xml(sl, deck, page, h, horizontal_bands=False, column_fallback=False,
         elif sl["layout"] == "football_field":
             _football_field(s, sl, top, bottom, horizontal_bands, sl.get("strip") if v2 else None, v2)
         elif sl["layout"] == "tables":
-            _tables(s, sl, top, bottom, column_fallback, v2)
+            if sl["panels"]:
+                _tables(s, sl, top, bottom, column_fallback, v2)
         else:
             raise ValueError(f"unknown layout {sl['layout']!r}")
     _footer(s, deck, page)

@@ -45,7 +45,13 @@ def ms19():
 
 
 def citi14():
-    return rc.v2("CITI14")[1]
+    """Wave 2 H: the bridge in a side column that starts under the build, beside the 2x2 grids, as on the bank's page."""
+    sl = rc.v2("CITI14")[1]
+    build, bridge, *grids = sl["panels"]
+    for i, g in enumerate(grids):
+        g["row"] = 2 + i // 2
+    return dict(sl, panels=[build] + grids,
+                side={"at": "right", "width": 0.3, "from": 2, "divider": True, "panels": [dict(bridge, row=1)]})
 
 
 # --- new oracles: one per new form ------------------------------------------------------------------------------
