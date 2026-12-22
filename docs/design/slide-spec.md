@@ -44,7 +44,9 @@ Adds five things, measured as the largest renderer gaps against real pages (docs
 - **Table `spanners`:** `[{"label": "Premium Paid", "from": 4, "to": 5}]` puts a bold label and a rule over columns 4–5 (0-based).
 - **`grid` panel:** a sensitivity grid. `{"kind": "grid", "row_header": "WACC", "col_header": "Perpetuity Growth Rate", "columns": [...], "rows": [{"label", "cells"}], "base"?: [r, c]}` draws a filled spanner, a rotated row band, and a tinted, bold base case (the centre by default).
 - **`bullets` panel:** a commentary column, one bullet per row (`{"cells": [text]}`).
-- **Panel `row`:** panels with the same `row` sit side by side and rows stack. Each row gets the least height it fits in, plus a share of the rest. Tables that do not fit at normal padding retry with dense row padding.
+- **Panel `row`:** panels with the same `row` sit side by side and rows stack. Each row gets the least height it fits in, plus a share of the rest. Tables that do not fit at normal padding retry with dense row padding. All panels in the rows share one body size: the smallest any of them needs.
+- **Slide `side`:** `{at: "left" or "right", width (share of the content width), panels, from, divider}` is a column of panels beside the body. With `from: N` (tables only) the rows before row N run full width and the side column sits beside the rows from N down (Citi p14: bridge beside the 2x2 grids); `divider: true` draws a dashed rule between them. Panels beside or below a football field use the chart's 8 pt type.
+- **Notes:** a footnote that starts "Source:" joins the source line.
 
 `spec.check` on v2 allows up to 6 panels per tables slide (v1: 3). The number rules apply to strip and grid cells like any other.
 
