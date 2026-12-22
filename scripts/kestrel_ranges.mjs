@@ -38,7 +38,7 @@ export function ranges({s,label,rule,base,dcf,model,style,none,line,pos,tab}) {
     label(first,110,y-8,229,18,9.5,black,false,'left','Assumption '+badge)
     label(second,110,y+10,229,18,9.5,black,false,'left','Basis '+badge)
     shape(title+' interval','rect',pos(x(lo),y-19,x(hi)-x(lo),38),color)
-    for(const [v,dx,align] of [[lo,-57,'right'],[hi,7,'left']]){
+    for(const [v,dx,align] of [[lo,-57,'right'],[hi,point===hi?15:7,'left']]){
       const amount=label(money(v),x(v)+dx,y-10,50,20,10,black,false,align,title+' '+align)
       amount.fill=white
     }

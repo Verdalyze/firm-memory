@@ -41,11 +41,11 @@ export function special(n,{label,tab,head,rail,base,dcf,model,style,none,line}){
         'At 12% and 2.5% growth, the terminal value accounts for 65% of enterprise value.',
         'Only the 11% discount rate and 3% growth case supports the seller’s $72 million price.'])
   head('Unlevered free cash flow forecast',342,210,792)
-  const row=(name,key)=>[name,...base.rows.map(r=>r[key].toFixed(2))]
-  tab(342,249,[222,114,114,114,114,114],29,[
+  const row=(name,key)=>[name,...base.rows.map(r=>['cap','wc'].includes(key)?'('+r[key].toFixed(2)+')':r[key].toFixed(2))]
+  tab(342,249,[222,114,114,114,114,114],25,[
    '$ in millions|2027E|2028E|2029E|2030E|2031E',
-   row('Standalone EBITDA','core'),row('Capital spending','cap'),row('Working capital investment','wc'),row('Unlevered free cash flow','fcf')
-  ],[4],10.5)
+   row('Standalone EBITDA','core'),['Operating taxes',...base.rows.map(r=>'('+((r.core-r.da)*.25).toFixed(2)+')')],row('Capital spending','cap'),row('Working capital investment','wc'),row('Unlevered free cash flow','fcf')
+  ],[5],10.5)
   const terminal=base.rows[4].fcf*1.025/.095
   label('At 2.5% growth, 2032 cash flow of '+money(base.rows[4].fcf*1.025)+' million implies a terminal value of '+money(terminal)+' million at year-end 2031.',342,399,792,46,10.5)
   head('Standalone enterprise value by discount rate and perpetual growth rate',342,455,792)
@@ -71,27 +71,30 @@ export function special(n,{label,tab,head,rail,base,dcf,model,style,none,line}){
   for(let i=1;i<=5;i++)for(let j=1;j<=9;j++){
    const c=t.getCell(i,j)
    if(j%3===2)c.text.style=style(10,black,true,'right')
-   if(j===4||j===7)c.borders={left:line('#999999',.8),right:none,top:none,bottom:none}
+   if(j===4||j===7)c.borders={left:line('#999999',.8),right:none,top:none,bottom:line('#737373',.55)}
   }
   label('PV of TV discounts the terminal value to December 2026. EV adds the present value of 2027–31 cash flows ($21.78 million at 12%). Multiples use 2026E EBITDA of $9.0 million.',342,741,792,60,10)
   return
  }
  if(n===19){
   const calendar=[
-   ['Week 1','Week 2','Week 3','Week 4'],
-   ['Finance\nJob margins and owner pay','Operations\nBranch capacity in summer','Treasury\nDebt and liquidity','Deal team\nForecast and final terms'],
-   ['Commercial\nHospital and university renewals','Procurement\nSupplier pricing',' ',' ']
+   ['Proposed meetings','Week 1','Week 2','Week 3','Week 4'],
+   ['Monday','Finance kickoff','Dispatch review','Lender call','Model review'],
+   ['Wednesday','Review key accounts','Parts pricing','Facility terms','Seller negotiations'],
+   ['Friday','Earnings review','Staffing plan','Liquidity review','Board decision']
   ]
-  const cal=tab(66,212,[267,267,267,267],67,calendar,[],11,[0,1,2,3])
-  cal.rows[0].height=40
-  for(let i=0;i<3;i++)for(let j=0;j<4;j++){
+  const colors=[navy,'#117861','#6464A1','#475863']
+  const cal=tab(66,212,[180,222,222,222,222],39,calendar,[],11,[0])
+  for(let i=0;i<4;i++)for(let j=0;j<5;j++){
    const c=cal.getCell(i,j)
-   c.fill=i===0?navy:i===1?ice:j<2?mint:white
-   c.text.style=style(i?11:12,i?black:white,!i,'center')
-   if(i&&calendar[i][j].trim())c.text.get(calendar[i][j].split('\n')[0]).bold=true
+   c.fill=i===0?'#003E6B':j===0?'#F0F2F3':colors[j-1]
+   c.text.style=style(i?11:11.5,i&&!j?black:white,!i||!j,j?'center':'left')
    const edge=line(white,2)
    c.borders={left:edge,right:edge,top:edge,bottom:edge}
   }
+  label('Weekly decision',66,378,177,32,11,black,true)
+  for(const [i,t] of ['Confirm earnings','Verify cost savings','Confirm financing','Authorize final terms'].entries())
+    label(t,246+222*i,378,222,32,11,colors[i],true,'center')
   head('Evidence required before signing',66,425,1068)
   tab(66,469,[155,413,500],47,[
    'Lead|Evidence to obtain|Decision if evidence falls short',

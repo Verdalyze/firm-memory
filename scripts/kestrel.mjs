@@ -2,20 +2,8 @@
 import fs from 'node:fs/promises'
 import path from 'node:path'
 import assert from 'node:assert/strict'
-import {Presentation,PresentationFile} from '@oai/artifact-tool'
-const yrs=['2027','2028','2029','2030','2031']
-function model(g=.05,m=.15,savings=1.5,exit=7,rate=.08){
- let sales=60,debt=27,rows=[]
- for(let i=0;i<5;i++){
-  let rev=sales*(1+g),core=rev*m,syn=savings*[.3,.75,1,1,1][i],eb=core+syn,da=rev*.02,cap=rev*.025,wc=(rev-sales)*.1,cost=[1.6,.8,0,0,0][i],int=Math.max(debt,0)*rate,tax=.25*(eb-da-int),cash=eb-int-tax-cap-wc-cost,fcf=core-(core-da)*.25-cap-wc
-  rows.push({rev,core,syn,eb,da,cap,wc,cost,int,tax,cash,fcf,start:debt,end:debt-cash})
-  sales=rev;debt-=cash
- }
- const e=rows[4].eb,eq=e*exit-debt,limit=eq/1.18**5+27-1.5
- return {rows,e,eq,debt,limit,irr:p=>(eq/(p+1.5-27))**.2-1}
-}
-const base=model(),down=model(.02,.135,.75,6),up=model(.07,.155,1.8,8)
-const dcf=(r,g)=>base.rows.reduce((s,v,i)=>s+v.fcf/(1+r)**(i+1),0)+base.rows[4].fcf*(1+g)/(r-g)/(1+r)**5
+import {Presentation} from '@oai/artifact-tool'
+import {yrs,model,base,down,up,dcf} from './kestrel_model.mjs'
 if(process.env.CALC){for(const v of [base,down,up,model(.05,.15,0)])console.log(v.e,v.debt,v.eq,v.limit,v.irr(72),v.irr(81));console.log(base.rows,dcf(.12,.025));process.exit()}
 const tools=path.resolve(process.env.SKILL_DIR,'container_tools')
 const {defineLayoutSlot,fillLayoutSlot,addSlideNumber}=await import(path.join(tools,'native_layout_slots.mjs'))
@@ -196,35 +184,5 @@ head('Internal negotiating authority',638,182,508)
 tab(638,245,[300,208],60,['Decision|Board instruction','Initial indication|$63.0m','Initial buyer equity|$37.5m','Maximum opening leverage|3.5x','Minimum equity IRR|18.0%','Base case price ceiling|$65.3m'],[1,5],13)
 label('If the seller insists on $72 million, end negotiations. Reopen discussions only if new evidence changes the expected cash flows.',638,645,508,99,14,navy)
 assert.equal(n,20)
-await (await PresentationFile.exportPptx(pres)).save('draft.pptx')
-await fs.writeFile('sources.json',JSON.stringify(sources))
-if(process.env.FINAL){
- const {execFileSync}=await import('node:child_process')
- const python=process.env.RUNTIME_PYTHON
- execFileSync(python,['-c',`
-from zipfile import ZipFile, ZIP_DEFLATED
-import openpyxl,json,io
-from openpyxl.styles import Font
-sources=iter(json.load(open('sources.json')))
-with ZipFile('draft.pptx') as src,ZipFile('candidate.pptx','w',ZIP_DEFLATED) as dest:
- for part in src.namelist():
-  data=src.read(part)
-  if part.endswith('chart2.xml'):
-   data=data.replace(b'<c:doughnutChart><c:ser>',b'<c:doughnutChart><c:varyColors val="1"/><c:ser>')
-  if part.endswith('.xlsx'):
-   wb=openpyxl.load_workbook(io.BytesIO(data))
-   ws=wb.active
-   ws['A1']='Category'
-   ws.cell(ws.max_row+2,1,'Source: '+next(sources))
-   for cells in ws.rows:
-    for cell in cells:
-     cell.font=Font(name='Arial',size=11)
-     ws.column_dimensions[cell.column_letter].width=32
-   out=io.BytesIO()
-   wb.save(out)
-   data=out.getvalue()
-  dest.writestr(part,data)
-assert next(sources,None) is None
-`])
- await finalizePresentation({workspaceDir:path.resolve('..'),candidatePath:path.resolve('candidate.pptx'),finalPath:path.resolve('../final',process.env.FINAL+'.pptx'),pythonExecutable:python,integrityValidatorPath:path.join(tools,'inspect_presentation_package_integrity.py'),layoutValidatorPath:path.join(tools,'inspect_presentation_layout_geometry.py'),layoutArgs:['--expected-slide-size-emu','11430000,8001000','--validate-bullet-geometry',...[...new Set(tables)].flatMap(i=>['--require-native-table-slide',String(i)])],explicitTotalSlideCount:20,requiredNativeChartOwnerSlides:[...new Set(charts)],requiredNativeTableOwnerSlides:[...new Set(tables)],fontPolicy:{basis:'design',families:[font]},verifyArtifactToolImport:true,receiptPath:path.resolve('receipt.json')})
-}
+import {save} from './kestrel_export.mjs'
+await save({pres,tools,finalizePresentation,font,sources,tables,charts,height:840})
