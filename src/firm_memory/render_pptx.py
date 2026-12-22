@@ -425,6 +425,9 @@ def _styled_notes(s, sl):
         raise ValueError("footnotes and source do not fit above the footer")
     h = per * pt * LINE * PT
     top = nt["bottom"] * s.h - h
+    rule = (STYLE.get("footer") or {}).get("rule")
+    if rule and top < rule["y"] * s.h < nt["bottom"] * s.h:  # too long for below the footer rule: sit above it
+        top = rule["y"] * s.h - 0.04 * EMU_IN - h
     for c in range(cols):
         chunk = flat[c * per:(c + 1) * per]
         if chunk:
@@ -676,7 +679,7 @@ def _football_field(s, sl, top, bottom, horizontal_bands=False, strip=None, v2=F
     k = (x1 - x0) / (hi - lo)
     X = lambda v: x0 + (_num(v) - lo) * k
     badges = v2 and any(r.get("badge") for g in sl["groups"] for r in g["rows"])
-    bd_d = 0.2 * EMU_IN
+    bd_d = ((STYLE or {}).get("badge") or {}).get("row_size", 0.2 * EMU_IN / s.h) * s.h
     if badges:  # spec v2 row badges sit between the band and the label (Morgan Stanley A-C, 1-4)
         label_x, label_w = label_x + bd_d + 0.06 * EMU_IN, label_w - bd_d - 0.06 * EMU_IN
     callouts = []
@@ -1050,7 +1053,7 @@ def _marks(s, p, x, y, widths, row_hs, rows, align, pt, bottom, right):
         a = "right" if cj and _is_num(c) else align[cj]
         mid = {"right": cx0 + widths[cj] - CELL_MX - tw / 2, "left": cx0 + CELL_MX + tw / 2}.get(a, cx0 + widths[cj] / 2)
         ry, rh = y + sum(row_hs[:ri]), row_hs[ri]
-        ew, eh = tw + 0.2 * EMU_IN, rh * 1.25
+        ew, eh = tw + 0.2 * EMU_IN, min(rh * 1.25, 1.9 * pt * LINE * PT)
         shape(s, f"Mark {ri},{cj}", mid - ew / 2, ry + rh / 2 - eh / 2, ew, eh, prst="ellipse", line=_ln(red, 1))
     if p.get("mark_note"):
         lh = pt * LINE * PT
@@ -1109,6 +1112,7 @@ def _grid_panel(s, p, x, y, w, h):
         rows = [dict(r, cells=[_spaced(c) for c in r["cells"]]) for r in rows]
     base = p.get("base") or [len(rows) // 2, len(cols) // 2]
     base_fill = ((STYLE.get("grid") or {}).get("base_fill", t["tint"])) if STYLE else t["tint"]
+    base_bold = ((STYLE.get("grid") or {}).get("base_bold", True)) if STYLE else True
     band_w = 0.22 * EMU_IN
     tx, tw = x + band_w + 0.04 * EMU_IN, w - band_w - 0.04 * EMU_IN
     for pt in [BODY_PT - k * 0.5 for k in range(int((BODY_PT - BODY_FLOOR) * 2) + 1)]:
@@ -1136,7 +1140,7 @@ def _grid_panel(s, p, x, y, w, h):
     for i, r in enumerate(rows):
         last = (t["grey"], 0.75) if i == len(rows) - 1 else (t["grey_light"], 0.5)
         trs.append({"h": rh, "cells": [cell(r["label"], True, "r", bottom=last)] + [
-            cell(c, [i, j] == list(base), "ctr", bottom=last, fill=base_fill if [i, j] == list(base) else None)
+            cell(c, [i, j] == list(base) and base_bold, "ctr", bottom=last, fill=base_fill if [i, j] == list(base) else None)
             for j, c in enumerate(r["cells"])]})
     table(s, f"Grid: {p.get('title', '')}", tx, y, [lw] + [cw] * len(cols), trs)
 
@@ -1303,7 +1307,7 @@ def _slide_xml(sl, deck, page, h, horizontal_bands=False, column_fallback=False,
     s = _Slide(h)
     s.deck, s.v2 = deck, v2
     top = _header(s, sl)
-    bottom = _notes(s, sl) - 0.12 * EMU_IN
+    bottom = _notes(s, sl) - (0 if STYLE and STYLE["body"].get("justify") else 0.12 * EMU_IN)  # justify: fill to the notes
     if v2 and sl["layout"] == "football_field" and sl.get("columns"):
         _football_columns(s, sl, top, bottom)
     elif v2 and sl["layout"] == "bars":

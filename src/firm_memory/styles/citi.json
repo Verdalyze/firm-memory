@@ -73,7 +73,8 @@
  "body": {
   "size": 0.017,
   "row_pitch": 1.15,
-  "air": 0
+  "air": 0,
+  "justify": 0.5
  },
  "table": {
   "header_color": "081030",
@@ -86,7 +87,9 @@
    "081030",
    0.5
   ],
-  "header_fill": null
+  "header_fill": null,
+  "key_color": "2D50A8",
+  "key_fill": null
  },
  "panel_title": {
   "size": 0.017,
@@ -120,5 +123,8 @@
   "pt": 1.0,
   "dash": "dash"
  },
- "bar_height": 0.6
+ "bar_height": 0.6,
+ "numbers": {
+  "hang_parens": true
+ }
 }

@@ -22,9 +22,12 @@ Every run the renderer writes carries its own typeface, size, bold, italic and c
 | `title` | `{size, bold, italic, color, case: "as-is" or "sentence" or "upper", top (cap-top, H), x, x1 (W), max_lines}` |
 | `subtitle` | `{size, bold, italic, color, gap (H, below the title box), max_lines}` |
 | `content_top` | content never starts above this (H) |
-| `body` | `{size, row_pitch, air}`. `row_pitch` is the one-line table row height / type size. `air` is extra spare per row in em (0 = bank-tight) |
-| `table` | `{header_color, header_fill, header_rule, row_rule, last_rule, highlight_rule}` |
-| `grid` | `{base_fill}`. The sensitivity-grid base-case fill; `null` means none |
+| `body` | `{size, row_pitch, air, justify}`. `row_pitch` is the one-line table row height / type size. `air` is extra spare per row in em (0 = bank-tight). `justify` (em, optional) is how far rows and grid rows may stretch into spare height so the page fills to the notes; it also drops the fixed pad above the notes |
+| `table` | `{header_color, header_fill, header_rule, row_rule, last_rule, highlight_rule, key_color, key_fill}`. `key_color`: text colour of bold key rows (subtotal, highlight), e.g. Citi blue. `key_fill`: highlight-row fill; absent = `palette.tint`, `null` = none |
+| `numbers` | `{space, hang_parens}`. `space`: figure spacing in table, grid and football-field values ("$ 5,722", "9.3 %", "6.8 x"; Goldman). `hang_parens`: in a column with parenthesised negatives, positives hang by the width of ")" so digits align |
+| `badge` | spec v2 badges: `{x (W), title_x (W), size (H), row_size (H)}`. Slide badge left edge, where the title then starts, its diameter, and the football-field row badge diameter. Colour: the family a letter (A = first) or number (1 = first) names |
+| `bars` | `{emphasis_color}` for emphasis lines on the spec v2 `bars` layout |
+| `grid` | `{base_fill, base_bold}`. The sensitivity-grid base-case fill (`null`: none) and whether it is bold (default true) |
 | `panel_title` | `{size, bold, color}` |
 | `notes` | `{size, color, italic, run_on, columns (1 or 2), bottom (H), x0, x1 (W), max_h (H)}` |
 | `content_bottom` | content never ends below this (H), e.g. above a footer rule that the notes sit under |
@@ -33,4 +36,4 @@ Every run the renderer writes carries its own typeface, size, bold, italic and c
 
 Bundled profiles: `morgan-stanley`, `goldman-sachs`, `jp-morgan`, `citi`. Each field's measurement (page, pixels) is in `docs/research/2026-12-22-house-styles.md`.
 
-Limits: one typeface for the whole page. Tracking on the title is not supported (it would break fitting), and neither are a left-column title (PJT), badges or callouts. The style is process-global while `render` runs (module constants are swapped and restored), so it is not thread-safe.
+Limits: one typeface for the whole page. Title tracking is not a field: Morgan Stanley's spaced title, set in Arial unspaced, already spans the bank's measured width (0.744 W vs 0.743 W on slide 9), so tracking would overshoot. No left-column title (PJT). Badges, callouts and cross-reference marks are spec v2 fields (docs/design/slide-spec.md); the profile only places and sizes badges. When notes below a footer rule would cross it, they move above it (Goldman img008). The style is process-global while `render` runs (module constants are swapped and restored), so it is not thread-safe.

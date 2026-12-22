@@ -205,3 +205,24 @@ def test_spec_check_allows_bars_and_badges_in_v2_only():
     v2 = _v2(dict(BARS, badge="3"))
     assert not [p for p in check(v2, facts) if "layout" in p or "'3'" in p]
     assert any("layout" in p for p in check({**v2, "spec": 1}, facts))
+
+
+def test_grid_base_case_can_stay_plain(tmp_path):
+    style = copy.deepcopy(STYLE)
+    style["grid"] = {"base_fill": None, "base_bold": False}
+    grid = {"title": "g", "kind": "grid", "row_header": "WACC", "col_header": "g", "columns": ["1%", "2%", "3%"],
+            "rows": [{"label": f"{w}%", "cells": [f"{w}.{c}" for c in range(3)]} for w in (9, 10, 11)], "row": 1}
+    out = tmp_path / "g.pptx"
+    render(_tables(grid), out, style=style)
+    assert 'b="0"' in _cell(_slide(out, 1), "10.1")
+
+
+def test_long_notes_move_above_a_footer_rule_they_would_cross(tmp_path):
+    style = copy.deepcopy(STYLE)
+    style["notes"].update(bottom=0.97, max_h=0.2, run_on=False, x0=0.03, x1=0.97)
+    style["footer"] = dict(style["footer"], rule={"y": 0.93, "color": "484848", "pt": 1}, band=None)
+    slide = dict(EXAMPLE["slides"][1], footnotes=["A long note that runs on. " * 30] * 2)
+    out = tmp_path / "n.pptx"
+    render(_v2(slide), out, style=style)
+    x, y, w, h = _shape(_slide(out, 1), "Notes")
+    assert y + h <= 0.93 * 6858000

@@ -47,3 +47,13 @@ Adds five things, measured as the largest renderer gaps against real pages (docs
 - **Panel `row`:** panels with the same `row` sit side by side and rows stack. Each row gets the least height it fits in, plus a share of the rest. Tables that do not fit at normal padding retry with dense row padding.
 
 `spec.check` on v2 allows up to 6 panels per tables slide (v1: 3). The number rules apply to strip and grid cells like any other.
+
+### Spec v2 bank forms (docs/research/2026-12-23-swarm-d-renderer.md)
+
+- **Ratio rows:** a table row with `"style": "ratio"`, or with no style and a label starting "%", is italic with its label indented (% Growth, % Margin).
+- **Badges:** slide `"badge": "A"` draws a filled circle by the title; a football-field row `"badge": "1"` draws one between band and label. The colour is the family the badge names (A or 1 = first).
+- **Callout:** a football-field row `"callout": "text"` draws a boxed note above the row at the chart's right edge, pointing at its bar.
+- **Cross-references:** a table panel `"marks": [[row, column], ...]` circles those body cells in red; `"mark_note": "High / Low shown on p. 9"` explains them under the table.
+- **Bullets:** a bullets row `"level": 2` is an en-dash sub-point; the panel's `"divider": true` rules it off from the panel to its right.
+- **Three-column football field:** `"columns": {"method", "chart", "comments"}` plus row `"comments": [str]` draws Methodology | bar | Comments (Goldman): header pills, method and basis side by side, no gridlines or ticks, square-bullet comments, reference lines labelled under the chart. A lettered row badge also sets the row's bar colour.
+- **`bars` layout:** `{"layout": "bars", "format": "0.0x", "bars": [{"value", "group"}], "lines": [{"label", "value", "from", "to", "group"?, "emphasis"?}], "rows": [{"label", "cells": [one per bar]}]}`: a column per deal coloured by group, values on top, a legend, median/mean lines over a run of columns, and deal facts under the columns (Goldman precedents). `spec.check` accepts `bars` only in v2; `badge` values are not counted as numbers.
