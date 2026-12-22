@@ -196,7 +196,7 @@ def table(s, name, x, y, cols, rows):
         for c in r["cells"]:
             top, bot = c.get("top") or (None, 0), c.get("bottom") or (None, 0)
             tcs += (f'<a:tc><a:txBody><a:bodyPr/><a:lstStyle/>{"".join(c["paras"])}</a:txBody>'
-                    f'<a:tcPr marL="{CELL_MX}" marR="{CELL_MX}" marT="{CELL_MY}" marB="{CELL_MY}" anchor="ctr">'
+                    f'<a:tcPr marL="{CELL_MX}" marR="{CELL_MX}" marT="{r.get("my", CELL_MY)}" marB="{r.get("my", CELL_MY)}" anchor="ctr">'
                     f'{_border("lnL", None, 0)}{_border("lnR", None, 0)}{_border("lnT", *top)}{_border("lnB", *bot)}'
                     f'{_fill(c.get("fill"))}</a:tcPr></a:tc>')
         trs += f'<a:tr h="{round(r["h"])}">{tcs}</a:tr>'
@@ -209,6 +209,7 @@ def table(s, name, x, y, cols, rows):
 
 
 CELL_MX, CELL_MY = round(0.05 * EMU_IN), round(0.02 * EMU_IN)
+DENSE_MY = round(0.005 * EMU_IN)  # spec v2 dense tables only
 
 
 # --- page furniture ------------------------------------------------------------------------------------------
@@ -283,7 +284,7 @@ def _fmt(fmt):
     return lambda v: f"{pre}{_num(v):,.{dec}f}{suf}"
 
 
-def _football_field(s, sl, top, bottom, horizontal_bands=False):
+def _football_field(s, sl, top, bottom, horizontal_bands=False, strip=None):
     t = THEME
     ax = sl["axis"]
     lo, hi, step = float(ax["min"]), float(ax["max"]), float(ax["step"])
@@ -344,6 +345,10 @@ def _football_field(s, sl, top, bottom, horizontal_bands=False):
              [ln["label"], f(ln["value"])], lpt, color, bold=True, algn=al, anchor="b")
 
     tick_h = 8 * LINE * PT + 0.08 * EMU_IN
+    if strip:
+        strip_rh = 7.5 * LINE * PT + 2 * CELL_MY + 0.02 * EMU_IN
+        bottom -= strip_rh * len(strip["rows"])        # the strip's header row takes the tick labels' place
+        tick_h = strip_rh + 0.04 * EMU_IN
     axis_y = bottom - tick_h
     rows = [(g, gi, r) for gi, g in enumerate(sl["groups"]) for r in g["rows"]]
     if not rows:
@@ -365,6 +370,8 @@ def _football_field(s, sl, top, bottom, horizontal_bands=False):
     for i in range(n_ticks + 1):
         v = lo + i * step
         line(s, f"Gridline {v:g}", X(v), rows_top, X(v), axis_y, t["grey_faint"], 0.5)
+        if strip:
+            continue
         lw = text_w(f(v), 8) + 0.1 * EMU_IN
         text(s, f"Tick {v:g}", X(v) - lw / 2, axis_y + 0.06 * EMU_IN, lw, 8 * LINE * PT, [f(v)], 8, t["grey_dark"],
              algn="ctr")
@@ -447,6 +454,37 @@ def _football_field(s, sl, top, bottom, horizontal_bands=False):
         line(s, f"Line: {ln['label']}", X(ln["value"]), rows_top - tier * tier_h - 0.04 * EMU_IN, X(ln["value"]),
              axis_y, t["primary"] if emph else t["grey_dark"], 1.5 if emph else 0.75, "dash")
     s.parts.extend(foreground)
+    if strip:
+        _strip(s, strip, X, f, axis_y + 0.04 * EMU_IN, strip_rh, k * step, lo, hi)
+
+
+def _strip(s, strip, X, f, y, rh, cell_w, lo, hi):
+    """Spec v2: implied metrics at given share prices, one column under each axis value (Morgan Stanley p9).
+    A header row of the values replaces the tick labels; rows below, hairline rules, tinted highlight rows."""
+    t, pt = THEME, 7.5
+    vals = strip["values"]
+    for r in strip["rows"]:
+        if len(r["cells"]) != len(vals):
+            raise ValueError(f"strip row {r['label']!r} has {len(r['cells'])} cells for {len(vals)} values")
+    if any(not lo <= _num(v) <= hi for v in vals):
+        raise ValueError("strip values must lie on the axis")
+    label_w = X(vals[0]) - cell_w / 2 - MX
+    rows = [(strip.get("header", ""), [f(v) for v in vals], "header")] + [
+        (r["label"], r["cells"], r.get("style")) for r in strip["rows"]]
+    for i, (label, cells, style) in enumerate(rows):
+        bold = style in ("header", "highlight")
+        if style == "highlight":
+            shape(s, f"Strip fill: {label}", MX, y, CW, rh, fill=t["tint"])
+        lpt, ll = fit(label, label_w - 0.05 * EMU_IN, rh, pt, 6, bold=bold)
+        text(s, f"Strip label: {label}", MX + 0.05 * EMU_IN, y, label_w, rh, ll, lpt, t["primary"] if bold else t["text"],
+             bold=bold, anchor="ctr")
+        for v, c in zip(vals, cells):
+            cpt, cl = fit(c, cell_w - 0.04 * EMU_IN, rh, pt, 6, bold=bold)
+            text(s, f"Strip: {label} {v}" if style != "header" else f"Strip value {v}", X(v) - cell_w / 2, y, cell_w,
+                 rh, cl, cpt, t["primary"] if style == "header" else t["text"], bold=bold, algn="ctr", anchor="ctr")
+        y += rh
+        line(s, f"Strip rule {i}", MX, y, MX + CW, y, t["primary"] if style == "header" else t["grey_light"],
+             1 if style == "header" else 0.5)
 
 
 def _open_range(s, r, cy, bar_h, X, f, x0, color, txt_c):
@@ -483,7 +521,7 @@ def _natural(cols, rows, pt):
     return out
 
 
-def _table_layout(cols, rows, w, h):
+def _table_layout(cols, rows, w, h, my=None):
     """Font size, column widths, wrapped header and body cells, header and row heights; the first
     (label) column wraps to 3 lines when the numbers need the room."""
     for pt in [BODY_PT - k * 0.5 for k in range(int((BODY_PT - BODY_FLOOR) * 2) + 1)]:
@@ -504,7 +542,7 @@ def _table_layout(cols, rows, w, h):
         if max(len(hh) for hh in heads) > 2 or (lines and max(lines) > 3):
             continue
         head_h = max(len(hh) for hh in heads) * lh + 2 * CELL_MY + 0.04 * EMU_IN
-        pad = 2 * CELL_MY + 0.03 * EMU_IN
+        pad = 2 * CELL_MY + 0.03 * EMU_IN if my is None else 2 * my + 0.01 * EMU_IN
         need = head_h + sum(n * lh + pad for n in lines)
         if need > h:
             continue
@@ -513,15 +551,29 @@ def _table_layout(cols, rows, w, h):
     return None
 
 
-def _table_panel(s, p, x, y, w, h):
+def _table_panel(s, p, x, y, w, h, v2=False):
     t = THEME
     cols = p["columns"]
     align = p.get("align") or ["left"] + ["right"] * (len(cols) - 1)
     rows = p["rows"]
-    lay = _table_layout(cols, rows, w, h)
+    spanners = (p.get("spanners") or []) if v2 else []
+    span_h = (BODY_PT * LINE * PT + 0.08 * EMU_IN) if spanners else 0
+    lay = _table_layout(cols, rows, w, h - span_h)
+    my = None
+    if lay is None and v2:  # dense: bank row pitch is ~1.25x the type size; ours with default padding ~1.9x
+        my = DENSE_MY
+        lay = _table_layout(cols, rows, w, h - span_h, my)
     if lay is None:
         raise ValueError(f"table {p.get('title')!r} does not fit its panel ({len(rows)} rows, {len(cols)} columns)")
     pt, widths, heads, body, head_h, row_hs = lay
+    for sp in spanners:  # spec v2: a bold label over a group of columns with a rule under it (Premium Paid, ...)
+        left = x + sum(widths[:sp["from"]])
+        sw = sum(widths[sp["from"]:sp["to"] + 1])
+        lh = pt * LINE * PT
+        text(s, f"Spanner: {sp['label']}", left, y, sw, lh, [sp["label"]], pt, t["primary"], bold=True, algn="ctr")
+        line(s, f"Spanner rule: {sp['label']}", left + CELL_MX, y + lh + 0.03 * EMU_IN, left + sw - CELL_MX,
+             y + lh + 0.03 * EMU_IN, t["primary"], 0.75)
+    y += span_h
     al = lambda a: {"left": "l", "right": "r", "center": "ctr"}[a]
     dark = (t["primary"], 1)
     trs = [{"h": head_h, "cells": [
@@ -530,7 +582,7 @@ def _table_panel(s, p, x, y, w, h):
     for i, (r, cells, rh) in enumerate(zip(rows, body, row_hs)):
         sub, hil = r.get("style") == "subtotal", r.get("style") == "highlight"
         last = i == len(rows) - 1
-        trs.append({"h": rh, "cells": [
+        trs.append({"h": rh, **({"my": my} if my is not None else {}), "cells": [
             {"paras": [_p([_run(ln, pt, t["text"], sub or hil)], al(align[j]) if not (j and _is_num(c))
                           else "r", pt) for ln in cells[j]],
              "fill": t["tint"] if hil else None,
@@ -574,16 +626,132 @@ def _panel_title(s, p, x, y, w):
     return y + th + 0.08 * EMU_IN
 
 
-def _draw_panel(s, p, x, y, w, h):
+def _grid_panel(s, p, x, y, w, h):
+    """Spec v2 sensitivity grid (Goldman Sachs p5, Citi p14): a filled spanner naming the column variable over the
+    value columns, a rotated band naming the row variable, bold row and column values, the base case tinted and bold
+    (`base`: [row, column], default the centre)."""
+    t = THEME
+    cols, rows = p["columns"], p["rows"]
+    base = p.get("base") or [len(rows) // 2, len(cols) // 2]
+    band_w = 0.22 * EMU_IN
+    tx, tw = x + band_w + 0.04 * EMU_IN, w - band_w - 0.04 * EMU_IN
+    for pt in [BODY_PT - k * 0.5 for k in range(int((BODY_PT - BODY_FLOOR) * 2) + 1)]:
+        lh = pt * LINE * PT
+        rh = lh + 2 * CELL_MY + 0.06 * EMU_IN
+        lw = max(text_w(r["label"], pt, True) for r in rows) + 2 * CELL_MX + 0.08 * EMU_IN
+        cw = max(text_w(c, pt, True) for r in rows for c in r["cells"] + cols) + 2 * CELL_MX + 0.08 * EMU_IN
+        if lw + cw * len(cols) <= tw and (len(rows) + 2) * rh <= h:
+            break
+    else:
+        raise ValueError(f"grid {p.get('title')!r} does not fit its panel")
+    rh = min(rh + 0.04 * EMU_IN, h / (len(rows) + 2))           # a little air when there is room
+    cw = min((tw - lw) / len(cols), 1.6 * cw)                      # compact: banks never stretch a 3x3 grid
+    tw = lw + cw * len(cols)
+    shape(s, f"Grid header: {p.get('col_header', '')}", tx + lw, y, cw * len(cols), rh, fill=t["primary"],
+          anchor="ctr", paras=[_p([_run(p.get("col_header", ""), pt, t["white"], True)], "ctr", pt)])
+    y += rh
+    bpt, bl = fit(p.get("row_header", ""), len(rows) * rh - 0.04 * EMU_IN, band_w, pt, 6, bold=True)
+    shape(s, f"Grid band: {p.get('row_header', '')}", x, y + rh, band_w, len(rows) * rh, fill=t["primary"],
+          anchor="ctr", vert="vert270", paras=[_p([_run(ln, bpt, t["white"], True)], "ctr", bpt) for ln in bl])
+    cell = lambda v, bold, algn, **kw: {"paras": [_p([_run(v, pt, t["primary"] if bold else t["text"], bold)], algn, pt)],
+                                        **kw}
+    trs = [{"h": rh, "cells": [cell("", False, "r")] + [cell(c, True, "ctr", bottom=(t["primary"], 1)) for c in cols]}]
+    for i, r in enumerate(rows):
+        last = (t["grey"], 0.75) if i == len(rows) - 1 else (t["grey_light"], 0.5)
+        trs.append({"h": rh, "cells": [cell(r["label"], True, "r", bottom=last)] + [
+            cell(c, [i, j] == list(base), "ctr", bottom=last, fill=t["tint"] if [i, j] == list(base) else None)
+            for j, c in enumerate(r["cells"])]})
+    table(s, f"Grid: {p.get('title', '')}", tx, y, [lw] + [cw] * len(cols), trs)
+
+
+def _bullets_panel(s, p, x, y, w, h):
+    """Spec v2 commentary column (Morgan Stanley p19): one bullet per row, wrapped, top-aligned."""
+    t, ind = THEME, 0.14 * EMU_IN
+    for pt in [BODY_PT - k * 0.5 for k in range(int((BODY_PT - BODY_FLOOR) * 2) + 1)]:
+        lh = pt * LINE * PT
+        wrapped = [_wrap(r["cells"][0], pt, w - ind) for r in p["rows"]]
+        if all(wrapped) and sum(len(b) * lh + 0.08 * EMU_IN for b in wrapped) <= h:
+            break
+    else:
+        raise ValueError(f"bullets {p.get('title')!r} do not fit")
+    for i, b in enumerate(wrapped):
+        text(s, f"Bullet mark {i}", x, y, ind, lh, ["\u2022"], pt, t["primary"])
+        text(s, f"Bullet {i}", x + ind, y, w - ind, len(b) * lh, b, pt)
+        y += len(b) * lh + 0.08 * EMU_IN
+
+
+def _draw_panel(s, p, x, y, w, h, v2=False):
     if p["kind"] == "table":
-        _table_panel(s, p, x, y, w, h)
+        _table_panel(s, p, x, y, w, h, v2)
     elif p["kind"] == "labelled":
         _labelled_panel(s, p, x, y, w, h)
+    elif v2 and p["kind"] == "grid":
+        _grid_panel(s, p, x, y, w, h)
+    elif v2 and p["kind"] == "bullets":
+        _bullets_panel(s, p, x, y, w, h)
     else:
         raise ValueError(f"unknown panel kind {p['kind']!r}")
 
 
-def _stack(s, panels, x, w, top, bottom):
+def _need(p, pt=BODY_PT):
+    """Width a panel would like, for sharing a row (v2 kinds included)."""
+    if p["kind"] == "table":
+        return sum(_natural(p["columns"], p["rows"], pt))
+    if p["kind"] == "grid":
+        return 0.3 * EMU_IN + sum(_natural([""] + p["columns"], [{"cells": [r["label"]] + r["cells"]} for r in p["rows"]], pt))
+    if p["kind"] == "bullets":
+        return 0.28 * CW
+    return 0.35 * CW
+
+
+def _panel_rows(s, panels, top, bottom):
+    """Spec v2: panels with the same `row` sit side by side (widths by content); rows stack top-down. Each row gets
+    the least height it can be drawn in (found on a scratch slide), plus a share of what is left in proportion to
+    that minimum."""
+    gap, vgap = 0.3 * EMU_IN, 0.18 * EMU_IN
+    groups = {}
+    for p in panels:
+        groups.setdefault(p.get("row", 1), []).append(p)
+    groups = [groups[k] for k in sorted(groups)]
+    total = bottom - top - vgap * (len(groups) - 1)
+
+    def draw(t, g, y, rh):
+        need = [_need(p) for p in g]
+        avail = CW - gap * (len(g) - 1)
+        x = MX
+        for p, n in zip(g, need):
+            w = avail * n / sum(need)
+            body_y = _panel_title(t, p, x, y, w)
+            _draw_panel(t, p, x, body_y, w, y + rh - body_y, True)
+            x += w + gap
+
+    def fits(g, rh):
+        try:
+            draw(s.trial(), g, top, rh)
+            return True
+        except ValueError:
+            return False
+
+    least = []
+    for g in groups:
+        lo, hi = 0.0, total
+        if not fits(g, hi):
+            raise ValueError(f"panel row {[p.get('title') for p in g]} does not fit")
+        for _ in range(18):
+            mid = (lo + hi) / 2
+            lo, hi = (lo, mid) if fits(g, mid) else (mid, hi)
+        least.append(hi)
+    spare = total - sum(least)
+    if spare < 0:
+        raise ValueError("panel rows do not fit the slide")
+    y = top
+    for g, m in zip(groups, least):
+        rh = m + spare * m / sum(least)
+        draw(s, g, y, rh)
+        y += rh + vgap
+
+
+def _stack(s, panels, x, w, top, bottom, v2=False):
     vgap = 0.2 * EMU_IN
     weights = [len(p["rows"]) + 2 for p in panels]
     total = bottom - top - vgap * (len(panels) - 1)
@@ -591,7 +759,7 @@ def _stack(s, panels, x, w, top, bottom):
     for p, wt in zip(panels, weights):
         h = total * wt / sum(weights)
         body_y = _panel_title(s, p, x, y, w)
-        _draw_panel(s, p, x, body_y, w, y + h - body_y)
+        _draw_panel(s, p, x, body_y, w, y + h - body_y, v2)
         y += h + vgap
 
 
@@ -609,14 +777,21 @@ def _column(s, panels, top, bottom, gap):
     _stack(s, rest, side_x, side_w, top, bottom)
 
 
-def _tables(s, sl, top, bottom, column_fallback=False):
+def _tables(s, sl, top, bottom, column_fallback=False, v2=False):
     """Panels side by side, widths by content; if they do not fit, stacked, heights by row count.
-    column_fallback tries one tall panel beside a stack of the others before stacking all."""
+    column_fallback tries one tall panel beside a stack of the others before stacking all.
+    v2: panels that name a `row` are laid out in rows instead (_panel_rows)."""
     panels = sl["panels"]
+    if v2 and any("row" in p for p in panels):
+        if not 1 <= len(panels) <= 6:
+            raise ValueError("a spec v2 tables slide has 1 to 6 panels")
+        return _panel_rows(s, panels, top, bottom)
     if not 1 <= len(panels) <= 3:
         raise ValueError("a tables slide has 1 to 3 panels")
     gap = 0.35 * EMU_IN
     need = [sum(_natural(p["columns"], p["rows"], BODY_PT)) if p["kind"] == "table" else 0.35 * CW for p in panels]
+    if v2:
+        need = [_need(p) for p in panels]
     avail = CW - gap * (len(panels) - 1)
     widths = [avail * n / sum(need) for n in need]
     try:
@@ -624,7 +799,7 @@ def _tables(s, sl, top, bottom, column_fallback=False):
         x = MX
         for p, w in zip(panels, widths):
             body_y = _panel_title(trial, p, x, top, w)
-            _draw_panel(trial, p, x, body_y, w, bottom - body_y)
+            _draw_panel(trial, p, x, body_y, w, bottom - body_y, v2)
             x += w + gap
         s.absorb(trial)
         return
@@ -639,19 +814,19 @@ def _tables(s, sl, top, bottom, column_fallback=False):
             return
         except ValueError:
             pass
-    _stack(s, panels, MX, CW, top, bottom)
+    _stack(s, panels, MX, CW, top, bottom, v2)
 
 
 # --- package -------------------------------------------------------------------------------------------------
 
-def _slide_xml(sl, deck, page, h, horizontal_bands=False, column_fallback=False):
+def _slide_xml(sl, deck, page, h, horizontal_bands=False, column_fallback=False, v2=False):
     s = _Slide(h)
     top = _header(s, sl)
     bottom = _notes(s, sl) - 0.12 * EMU_IN
     if sl["layout"] == "football_field":
-        _football_field(s, sl, top, bottom, horizontal_bands)
+        _football_field(s, sl, top, bottom, horizontal_bands, sl.get("strip") if v2 else None)
     elif sl["layout"] == "tables":
-        _tables(s, sl, top, bottom, column_fallback)
+        _tables(s, sl, top, bottom, column_fallback, v2)
     else:
         raise ValueError(f"unknown layout {sl['layout']!r}")
     _footer(s, deck, page)
@@ -692,15 +867,18 @@ _CT = "application/vnd.openxmlformats-officedocument."
 
 
 def render(spec: dict, out: Path, size=(1600, 900), *, horizontal_bands=False, column_fallback=False) -> None:
-    """Writes `spec` (slide spec v1) as a native .pptx at `out`, width 12192000 EMU and the aspect ratio of `size`
-    (pixels; default 16:9). Raises ValueError if content cannot fit.
+    """Writes `spec` (slide spec v1 or v2) as a native .pptx at `out`, width 12192000 EMU and the aspect ratio of
+    `size` (pixels; default 16:9). Raises ValueError if content cannot fit.
     horizontal_bands opts into the experimental football-field layout for short groups; column_fallback into a
-    tall-panel-beside-a-stack layout for tables slides that fit neither side by side nor stacked."""
+    tall-panel-beside-a-stack layout for tables slides that fit neither side by side nor stacked.
+    Spec v2 adds, and only v2 honours: a football-field `strip`, table `spanners`, `grid` and `bullets` panels and
+    panel `row`s (docs/design/slide-spec.md). A v1 spec renders exactly as before, whatever extra keys it carries."""
     h = round(W * size[1] / size[0])
-    if spec.get("spec") != 1:
-        raise ValueError("expected slide spec v1")
+    if spec.get("spec") not in (1, 2):
+        raise ValueError("expected slide spec v1 or v2")
     deck = spec.get("deck") or {}
-    slides = [_slide_xml(sl, deck, i, h, horizontal_bands, column_fallback) for i, sl in enumerate(spec["slides"], 1)]
+    v2 = spec["spec"] == 2
+    slides = [_slide_xml(sl, deck, i, h, horizontal_bands, column_fallback, v2) for i, sl in enumerate(spec["slides"], 1)]
     write_package(slides, deck, h, out)
 
 
