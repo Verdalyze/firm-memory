@@ -79,3 +79,14 @@ No judge and no owner label are used.
 
 ---
 ## Results (appended after the data)
+
+Full write-up: [../2026-12-23-hor-r2-integrate-tells.md](../2026-12-23-hor-r2-integrate-tells.md). There were no deviations: the fixes, keys and bars are as registered above.
+
+| bar | result | verdict |
+|---|---|---|
+| 1. A tell visibly removed on ≥ 6 of 17 base pages | **8 of 17**. T1 on MS-FF, MS-DCF, MS-PREC, CV-COMPS, CV-PREC, JPM-DCF and MO-PREM; T3 on MS-FF; T2 on MO-DCF (least 0.73 → 0.82, grids 8 → 9 pt). | pass |
+| 2. 0 new defects on 20 pages | 0: no metric is worse on any page; no page stops drawing; nothing new seen on the sheets | pass |
+| 3. Least ≥ 0.80 on ≥ 3 of 5 | **3 of 5** (KR 0.85, MO-PREM 0.82, MO-DCF 0.82). MS-DCF stays at 0.74; EV-DCF goes 0.52 → 0.61. | pass |
+| 4. 0 invented numbers | 0 foreign tokens on all 19 drawn pages, both arms | pass |
+| 5. K no worse than 214 / 164 / 129 | 214 zero-valid, 166 with ≥ 2 picks, 131 with a choice of form; 0 frames gained or lost against AG best | pass |
+| 6. Golden test and full suite green | 1328 passed, 7 skipped, after merging `research/benchmark-validity` (d724c23) | pass |
