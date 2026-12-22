@@ -26,6 +26,7 @@ Can Firm Memory learn a firm's house style from its own decks, and then produce 
 
 ## What did not work (as important)
 - **A bigger model** (Fable) as writer or as design critic did not raise quality and cost ~4–10× more. [wave 4 T](2026-12-23-wave4-t-generator.md)
+- **Reading table style from page pixels** scored below a majority-class guess (0.61 vs 0.74). A firm's native .pptx is the right source; a round-trip test is running (wave 5 AC). [wave 4 Z](2026-12-23-wave4-z-table.md)
 - **Copying the nearest real page's grid** copied the wrong page; the gap is inside the panels. [wave 4 P](2026-12-23-wave4-p-exemplar.md)
 - **Model judges do not stand in for the owner.**
   - Opus and GPT agree with each other on ~82–86% of pairs, but with the owner at chance (Opus 17/32; GPT 16/33 and 18/31 after replication).
