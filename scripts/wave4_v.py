@@ -22,6 +22,8 @@ ROOT = Path("<workspace>")
 OLD = ROOT / "firm-memory-wave3-k/sweep4/sweep.jsonl"
 R_DECKS = ROOT / "firm-memory-wave4-r/decks/decks.json"
 HELD = ROOT / "firm-memory-wave4-r/books/books.json"
+# --tables (coordinator note after wave 4 Y): strict plus collide's notes-over-a-table check
+LIMITS = dict(cp.STRICT, tables=True) if "--tables" in sys.argv else cp.STRICT
 
 
 def _pick(p):
@@ -33,13 +35,13 @@ def _pick(p):
 def _one(job):
     sid, fam, fi, style, size, slide = job
     t0 = time.monotonic()
-    new = cp.distinct(slide, style=style, size=size, k=4, wide=True)
+    new = cp.distinct(slide, style=style, size=size, k=4, wide=True, limits=LIMITS)
     cont, cache = [], {}
 
     def half(sl):
         key = repr(sl)
         if key not in cache:
-            cache[key] = [_pick(p) for p in cp.distinct(sl, style=style, size=size, k=2, wide=True)["picked"]]
+            cache[key] = [_pick(p) for p in cp.distinct(sl, style=style, size=size, k=2, wide=True, limits=LIMITS)["picked"]]
         return cache[key]
     if slide.get("layout") == "tables":
         bases = [("as written", slide)] + [(t, b) for t, b in cp.redrawn(slide, wide=True) if "+" not in t]
@@ -365,7 +367,7 @@ def look(out, per=12):
 def _base(job):
     """Wave 3 K's distinct (wide off) on today's renderer: separates renderer drift from the new forms."""
     sid, fam, fi, style, size, slide = job
-    new = cp.distinct(slide, style=style, size=size, k=4)
+    new = cp.distinct(slide, style=style, size=size, k=4, limits=LIMITS)
     fname = style if isinstance(style, str) or style is None else "auto"
     return {"content": sid, "family": fam, "frame": fi, "style": fname, "size": list(size),
             "new_picks": len(new["picked"]), "pool": new["pool"], "rejected": new["rejected"],
