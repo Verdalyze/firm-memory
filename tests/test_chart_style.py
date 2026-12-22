@@ -132,3 +132,104 @@ def test_post_keeps_a_single_bottom_label_in_place(tmp_path):
     x0 = off()
     cs.post(p, cs.GRAMMARS["gs"])
     assert off() == x0
+
+
+# --- HOR-r2 vertical-ff -------------------------------------------------------------------------------------------
+def _jpm():
+    return {"layout": "football_field", "title": "T", "subtitle": "S", "axis": {"min": "0", "max": "18", "step": "2", "format": "$0.00"},
+            "columns": {"method": "Methodology", "chart": "Value", "comments": "Comments"},
+            "lines": [{"label": "Offer price", "value": "8.50", "emphasis": True}],
+            "groups": [{"name": "($ per share)", "rows": [
+                {"label": "52-week", "basis": "High / low", "low": "3.28", "high": "8.04",
+                 "markers": [{"label": "Current", "value": "8.29"}],
+                 "comments": ["FV / EBITDA: 4.2x \u2013 5.9x", "Metric ($mm): Low: $3.28; High: $8.04"]},
+                {"label": "DCF", "basis": "Management", "low": "6.80", "high": "9.90",
+                 "comments": ["FV / EBITDA: 5.5x \u2013 6.5x", "Metric ($mm): Discount rate: 10.00%"]}]}],
+            "footnotes": ["1 Note"], "source": "Source: X"}
+
+
+def test_select_takes_the_filing_first_then_the_prior():
+    assert cs.select(cs.GRAMMARS["citi"])["ff"] == {"orient": "horizontal", "label_pos": "above", "source": "filing"}
+    assert cs.select(cs.GRAMMARS["jpm"])["ff"] == {"orient": "horizontal", "label_pos": "above", "source": "prior"}
+    o = cs.select(cs.GRAMMARS["jpm"], {"ff": {"orient": "vertical"}})
+    assert o["ff"]["orient"] == "vertical" and o["ff"]["source"] == "oracle"
+    assert "ff" not in cs.GRAMMARS["jpm"]                   # the stored grammar is not changed
+    assert cs.PRIOR["orient"] == "horizontal" and cs.PRIOR["n"] == 61
+
+
+def test_vertical_ff_turns_a_football_field_into_range_columns_over_a_metrics_table():
+    sl = _jpm()
+    out = cs.vertical_ff(sl)
+    assert out["layout"] == "tables" and out["title"] == "T" and out["source"] == "Source: X"
+    ch, tb = out["panels"]
+    assert ch["kind"] == "columns" and ch["range"] and ch["categories"] == ["52-week", "DCF"]
+    assert ch["series"][0]["values"] == ["3.28", "6.80"] and ch["series"][1]["values"] == ["8.04", "9.90"]
+    assert ch["markers"] == [[{"label": "Current", "value": "8.29"}], []] and ch["lines"] == sl["lines"]
+    assert tb["kind"] == "table" and tb["row"] == 2
+    assert tb["rows"][0]["cells"] == ["FV / EBITDA", "4.2x \u2013 5.9x", "5.5x \u2013 6.5x"]
+    assert tb["rows"][1]["cells"] == ["Metric ($mm)", "Low: $3.28; High: $8.04", "Discount rate: 10.00%"]
+    assert cs.numbers(out) == cs.numbers(sl)               # nothing added, dropped or changed
+    from firm_memory.render_charts import check
+    assert check(ch) == []
+
+
+def test_vertical_ff_keeps_ragged_comments_whole():
+    sl = _jpm()
+    sl["groups"][0]["rows"][1]["comments"] = ["Only one note"]
+    tb = cs.vertical_ff(sl)["panels"][1]
+    assert [r["cells"][2] for r in tb["rows"]] == ["Only one note", ""]
+    assert cs.numbers(cs.vertical_ff(sl)) == cs.numbers(sl)
+
+
+def test_restyle_draws_vertical_only_when_selected(tmp_path):
+    g = cs.select(cs.GRAMMARS["jpm"])
+    assert cs.restyle(_jpm(), g)["layout"] == "football_field"
+    v = cs.restyle(_jpm(), cs.select(cs.GRAMMARS["jpm"], {"ff": {"orient": "vertical"}}))
+    assert v["layout"] == "tables" and v["panels"][0]["format"] == "$0.00"
+    out = _render(tmp_path, v)
+    assert "Range column: DCF" in _xml(out)
+
+
+def test_post_puts_bottom_labels_above_the_plot(tmp_path):
+    sl = {"layout": "football_field", "title": "T", "axis": {"min": "6", "max": "16", "step": "2"},
+          "columns": {"method": "Methodology", "chart": "Value", "comments": "Notes"},
+          "lines": [{"label": "Current Share Price", "value": "7.21"},
+                    {"label": "Transaction Share Price", "value": "8.25", "emphasis": True}],
+          "groups": [{"name": "M", "rows": [{"label": "DCF", "low": "7.00", "high": "14.80", "comments": ["a"]}]}]}
+    p = _render(tmp_path, sl)
+    cs.post(p, cs.select(cs.GRAMMARS["citi"]))
+    xml = _xml(p)
+    from test_render_pptx import _shape
+    bar = _shape(xml, "Bar: DCF")
+    for n in ("Current Share Price", "Transaction Share Price"):
+        lab, ln = _shape(xml, f"Line label: {n}"), _shape(xml, f"Line: {n}")
+        assert lab[1] + lab[3] <= bar[1] and ln[1] >= lab[1] + lab[3]   # over the bars; the line starts under it
+    from firm_memory import collide
+    assert not collide.collisions(xml)
+
+
+def test_post_narrows_columns_and_dashes_the_median_in_black(tmp_path):
+    sl = {"layout": "bars", "title": "T", "format": "0%", "bars": [{"value": "50"}, {"value": "29"}],
+          "lines": [{"label": "Median", "value": "40", "from": 0, "to": 1}], "rows": [{"label": "", "cells": ["a", "b"]}]}
+    p = _render(tmp_path, sl)
+    from test_render_pptx import _shape
+    w0 = _shape(_xml(p), "Column 0")
+    g = cs.select(cs.GRAMMARS["citi"], {"columns": {"width": 0.44, "dash": "dash", "lines": "black"}})
+    cs.post(p, g)
+    xml = _xml(p)
+    w1 = _shape(xml, "Column 0")
+    assert abs(w1[2] / w0[2] - 0.44 / 0.65) < 0.01 and abs((w1[0] + w1[2] / 2) - (w0[0] + w0[2] / 2)) < 2
+    ln = re.search(r'name="Bars line: Median".*?</p:cxnSp>', xml, re.S).group(0)
+    assert 'prstDash val="dash"' in ln and 'val="000000"' in ln
+    lab = re.search(r'name="Bars line label: Median".*?</p:sp>', xml, re.S).group(0)
+    assert 'val="000000"' in lab
+
+
+def test_r1_grammars_leave_column_charts_alone(tmp_path):
+    sl = {"layout": "bars", "title": "T", "format": "0%", "bars": [{"value": "50"}, {"value": "29"}],
+          "lines": [{"label": "Median", "value": "40", "from": 0, "to": 1}], "rows": []}
+    from test_render_pptx import _shape
+    p = _render(tmp_path, sl)
+    w0 = _shape(_xml(p), "Column 0")
+    cs.post(p, cs.select(cs.GRAMMARS["gs"]))
+    assert _shape(_xml(p), "Column 0") == w0 and "prstDash" not in re.search(r'name="Bars line: Median".*?</p:cxnSp>', _xml(p), re.S).group(0)
