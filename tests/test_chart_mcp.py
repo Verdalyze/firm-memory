@@ -98,3 +98,25 @@ def test_real_export_repin_and_excluded_cells(tmp_path):
         xml = z.read("ppt/slides/slide1.xml")
         assert b"2025E  73%" in xml and b"2025E  74%" not in xml
         assert all(b"OutsideSelection" not in z.read(part) for part in z.namelist())
+
+
+def test_reviewed_export_rechecks_the_original_selection_on_relaunch(tmp_path, monkeypatch):
+    from firm_memory.chart_review import capture_review
+    path = _book(tmp_path)
+    out = tmp_path / "exhibit.pptx"
+    receipt = tmp_path / "review.json"
+    scope = (path, "Inputs", "B2:C3", "fraction")
+    args = (*scope, "Example", out)
+    options = dict(timing="snapshot", review=receipt, as_of="2026-01-14")
+    capture_review(receipt, *scope, "snapshot", options["as_of"])
+    with pytest.raises(ValueError):
+        chart_mcp.server(*args, timing="snapshot", review=receipt)
+    with pytest.raises(ValueError):
+        chart_mcp.server(*args, timing="snapshot", as_of=options["as_of"])
+    session = chart_mcp.server(*args, **options)
+    rev = json.loads(call(session, "chart_status"))["revision"]
+    _book(tmp_path, value='<c r="C3"><v>0.74</v></c>')
+    assert call(session, "export_chart", revision=rev) == "changed"
+    with pytest.raises(ValueError):
+        chart_mcp.server(*args, **options)
+    assert not out.exists()

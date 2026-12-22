@@ -1,0 +1,122 @@
+[
+  {
+    "rule": "Every content page carries a page number, numbered in sequence (stated: Evers; observed in Macquarie and Goldman exhibits).",
+    "source_url": "https://ocor.ai/blog/consulting-slide-standards",
+    "how_to_check_automatically_or_null": "Read the slide-number placeholder or footer text on each non-cover slide; check it is present and increases by one."
+  },
+  {
+    "rule": "Every quantitative exhibit has a 'Source:' line below it (stated: Evers; observed in both SEC exhibits).",
+    "source_url": "https://ocor.ai/blog/consulting-slide-standards",
+    "how_to_check_automatically_or_null": "For each slide with a chart or a table of numbers, search the bottom 15% of the slide for text starting 'Source'."
+  },
+  {
+    "rule": "Definitional caveats go in a 'Note:' line, and numbered footnote markers in the body have matching footnote text (observed: Macquarie, Goldman).",
+    "source_url": "https://www.sec.gov/Archives/edgar/data/1320414/000110465926043531/tm2611660d2_ex99-cxiii.htm",
+    "how_to_check_automatically_or_null": "Extract superscript or '(n)' markers from the body and check each n appears as a footnote on the same slide; flag orphan markers and orphan footnotes."
+  },
+  {
+    "rule": "Tables and charts of money state their units, e.g. '($ in millions, except per share data)' (observed: Macquarie, Goldman).",
+    "source_url": "https://www.sec.gov/Archives/edgar/data/1071255/000119312525310152/d63318dex99c5.htm",
+    "how_to_check_automatically_or_null": "For each financial table or chart, search the title, subtitle and axis text for a units pattern such as \\(\\$ in (millions|billions|thousands)."
+  },
+  {
+    "rule": "A confidentiality or draft legend appears on every page (observed: Macquarie 'Strictly confidential'; Goldman 'Confidential, Preliminary & Highly Illustrative').",
+    "source_url": "https://www.sec.gov/Archives/edgar/data/1320414/000110465926043531/tm2611660d2_ex99-cxiii.htm",
+    "how_to_check_automatically_or_null": "Check that the same legend string is present on every non-cover slide, normally in the footer or master."
+  },
+  {
+    "rule": "The book contains a disclaimer or important-notice page (observed: Macquarie after the cover; Goldman at the end).",
+    "source_url": "https://www.sec.gov/Archives/edgar/data/1071255/000119312525310152/d63318dex99c5.htm",
+    "how_to_check_automatically_or_null": "Search slide titles for 'Disclaimer' or 'Important Notice'."
+  },
+  {
+    "rule": "Derived or hypothetical analyses are labelled 'Illustrative' (observed: Goldman).",
+    "source_url": "https://www.sec.gov/Archives/edgar/data/1320414/000110465926043531/tm2611660d2_ex99-cxiii.htm",
+    "how_to_check_automatically_or_null": null
+  },
+  {
+    "rule": "Defined terms are introduced once in parentheses and quotes, e.g. (the “Proposal”), then used consistently (observed: Macquarie, Goldman).",
+    "source_url": "https://www.sec.gov/Archives/edgar/data/1320414/000110465926043531/tm2611660d2_ex99-cxiii.htm",
+    "how_to_check_automatically_or_null": "Regex for \\(\\s*(the\\s+)?[“\"][^”\"]+[”\"]\\s*\\); check every defined term is used again later with the same capitalisation."
+  },
+  {
+    "rule": "Backup material sits after an 'Appendix' divider (observed: Goldman).",
+    "source_url": "https://www.sec.gov/Archives/edgar/data/1320414/000110465926043531/tm2611660d2_ex99-cxiii.htm",
+    "how_to_check_automatically_or_null": "Check that any slide titled or tagged 'Appendix' comes after all main-section slides."
+  },
+  {
+    "rule": "A sell-side book follows: firm credentials, market context, valuation (football field, DCF, comparables, precedents), buyers, next steps.",
+    "source_url": "https://mergersandinquisitions.com/investment-banking-pitch-books/",
+    "how_to_check_automatically_or_null": "Classify slide titles into these section types and check the order is not inverted."
+  },
+  {
+    "rule": "The storyline goes situation, complication, then resolution or recommendation, with the conclusion first.",
+    "source_url": "https://www.thinkcell.com/en/resources/content-hub/using-the-pyramid-principle-to-build-better-powerpoint-presentations",
+    "how_to_check_automatically_or_null": null
+  },
+  {
+    "rule": "Each slide has an action title stating a conclusion, not a topic label.",
+    "source_url": "https://ocor.ai/blog/consulting-slide-standards",
+    "how_to_check_automatically_or_null": "Heuristic: title contains a verb and is not a bare noun phrase; it should not fit ten different slides. Use an LLM check grounded in this rule, validated against owner labels."
+  },
+  {
+    "rule": "Action titles have at most 15 words and at most 2 lines.",
+    "source_url": "https://ocor.ai/blog/consulting-slide-standards",
+    "how_to_check_automatically_or_null": "Count words in the title placeholder; measure rendered lines in the PDF text runs."
+  },
+  {
+    "rule": "Titles are the same size and in the same position on every content slide.",
+    "source_url": "https://ocor.ai/blog/consulting-slide-standards",
+    "how_to_check_automatically_or_null": "Compare title placeholder font size and its x, y, w, h across content slides; flag deviations above 1 pt or 0.05 in."
+  },
+  {
+    "rule": "Use at most two font families (title and body).",
+    "source_url": "https://ocor.ai/blog/consulting-slide-standards",
+    "how_to_check_automatically_or_null": "Collect distinct font families from all text runs, after resolving theme fonts; flag more than 2 (excluding symbol fonts)."
+  },
+  {
+    "rule": "Font size is identical for the same element type throughout the deck (e.g. all footnotes, all table bodies).",
+    "source_url": "https://ocor.ai/blog/consulting-slide-standards",
+    "how_to_check_automatically_or_null": "Group runs by placeholder or role (title, body, table cell, footnote) and flag roles with more than one size."
+  },
+  {
+    "rule": "Only the firm's template fonts and colours are used (no off-brand fonts or colours).",
+    "source_url": "https://macabacus.com/blog/2am-pitchbook-panic-deck-check",
+    "how_to_check_automatically_or_null": "Diff every font family and RGB colour used against the template theme and the firm pack palette, with a ΔE tolerance."
+  },
+  {
+    "rule": "Only current template layouts are used; no retired or ad-hoc layouts.",
+    "source_url": "https://macabacus.com/blog/2am-pitchbook-panic-deck-check",
+    "how_to_check_automatically_or_null": "Check each slide's slideLayout id against the template's current layout list."
+  },
+  {
+    "rule": "Bullet style and indent levels are consistent across slides.",
+    "source_url": "https://macabacus.com/blog/2am-pitchbook-panic-deck-check",
+    "how_to_check_automatically_or_null": "Compare buChar or buAutoNum and marL or indent per outline level across slides."
+  },
+  {
+    "rule": "Shapes are aligned to a grid with consistent margins.",
+    "source_url": "https://ocor.ai/blog/consulting-slide-standards",
+    "how_to_check_automatically_or_null": "Cluster left, right and top edges of shapes; flag edges within 0.05 in of a cluster but not on it (near-miss misalignment); check content stays inside the template margins."
+  },
+  {
+    "rule": "The palette is limited to 3–4 colours, with accent colour used for emphasis and grey for secondary data.",
+    "source_url": "https://ocor.ai/blog/consulting-slide-standards",
+    "how_to_check_automatically_or_null": "Count distinct non-neutral fills and line colours per slide; flag more than 4."
+  },
+  {
+    "rule": "No 3D charts, clip art or decorative stock imagery.",
+    "source_url": "https://ocor.ai/blog/consulting-slide-standards",
+    "how_to_check_automatically_or_null": "Inspect chart XML for c:view3D, 3D chart types or bevel effects; flag picture shapes without a data or logo role."
+  },
+  {
+    "rule": "Narrative text must not contradict the chart it describes (e.g. 'growing' over a declining series).",
+    "source_url": "https://macabacus.com/blog/2am-pitchbook-panic-deck-check",
+    "how_to_check_automatically_or_null": "Extract the chart series from the chart XML, compute the direction of change, and compare with direction words in the title or body. Use an LLM check for anything beyond simple trends."
+  },
+  {
+    "rule": "For charts with scenarios, use IBCS encodings: actual solid dark, previous year light grey, plan outlined, forecast hatched (see layout-generation.md).",
+    "source_url": "https://www.ibcs.com/standards/",
+    "how_to_check_automatically_or_null": "Map series names (AC, PY, PL, FC, Budget, Forecast, 'E' years) to fill patterns in the chart XML and check the encoding."
+  }
+]

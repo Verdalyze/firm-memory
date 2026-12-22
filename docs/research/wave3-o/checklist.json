@@ -1,0 +1,14 @@
+{
+ "rules_scored": [
+  "type_spread",
+  "grid",
+  "margins"
+ ],
+ "agree": 10,
+ "decisive": 19,
+ "p": 0.5,
+ "ci": [
+  0.2886432479169988,
+  0.7555253105338038
+ ]
+}

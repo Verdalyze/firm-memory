@@ -45,3 +45,24 @@ Choose effective only if the supplied series records changes that remain in forc
 Two local stdio exports and six one-shot exports used the same illustrative workbook. For the 12-date effective series and the three-date snapshot, standard JSON, pretty JSON and sorted compact JSON each matched their corresponding MCP slide XML byte for byte. This checks serialization and routing only. It does not show that any particular assistant chooses the right date meaning or that firm-specific styling works. Files and script are under ignored corpus/research/r04/compare_routes.py.
 
 In the next live pilot use the same sanitized evidence, house profile and request in each approved environment. Separate install failures from reasoning errors and rendering errors. Record plan, admin steps, hands-on minutes, corrections, exact numbers and dates, output editability, data leaving the device and incremental charges. Include a no-connector route in each client. Compare against the analyst's actual Excel and PowerPoint workflow. Do not count unavailable connections as successes. Measure any time or cost savings before selling them.
+
+## Follow-up • copy and paste, then return tomorrow
+
+scripts/brief_probe.py crossed three units, two date meanings and four titles with eight allowed encodings and 15 rejection cases. Plain JSON variants worked. A UTF-8 byte order mark and single Markdown code blocks initially cost 72 of 192 allowed requests. The reviewed-brief path now accepts 192/192 and rejects 360/360 invalid or conflicting requests. This tests transport only. A printable but misleading heading can still pass. No provider response rates were measured.
+
+For a review that spans sessions, capture a local receipt after checking the saved data. Supply the same arguments to the later export. Commands below use an illustrative as-of date.
+
+```sh
+export PYTHONPATH=src
+.venv/bin/python -m firm_memory.chart_review capture Model.xlsx \
+  --sheet Estimates --range A1:D4 --units fraction --timing snapshot \
+  --as-of 2024-02-18 --review selection.review
+.venv/bin/python -m firm_memory.chart_mcp Model.xlsx \
+  --sheet Estimates --range A1:D4 --units fraction --timing snapshot \
+  --as-of 2024-02-18 --review selection.review \
+  --brief request.json --out Reviewed-observations.pptx
+```
+
+The optional review binds the absolute path, sheet, address, literal rows, units, date role and analyst-provided date. It detects changes across restarts. The digest is unsigned and should stay private. It does not authenticate the approver, prohibit launching without a receipt, verify the truth of the as-of date or cover a change in formatting alone. No receipt is embedded into an exported slide. Recheck the workbook before issuing any new receipt.
+
+scripts/review_probe.py launched an independent export process per edit on the 12-date example. All 36 one-basis-point edits were refused with no new output. Original, out-of-range edit and restored selection produced identical slide XML. One saved synthetic workbook was used. A local process still needs access to that file. This is not a live Excel recalculation experiment.

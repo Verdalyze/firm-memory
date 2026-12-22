@@ -1,0 +1,182 @@
+[
+ {
+  "a": "CITI14.a@1600_mo-1",
+  "b": "CITI14.a@1600_mo-2",
+  "label": "same",
+  "d": 0.031,
+  "terms": {
+   "family": 0.0,
+   "order": 0.0,
+   "lead": 0.0,
+   "emphasis": 0.0,
+   "iou": 0.21
+  },
+  "fam": [
+   "1R",
+   "1R"
+  ],
+  "src": "owner pair 3: split only, tie"
+ },
+ {
+  "a": "MS9-1",
+  "b": "MS9-2",
+  "label": "same",
+  "d": 0.113,
+  "terms": {
+   "family": 0.0,
+   "order": 0.0,
+   "lead": 0.0,
+   "emphasis": 0.34,
+   "iou": 0.18
+  },
+  "fam": [
+   "1|1",
+   "1|1"
+  ],
+  "src": "swarm B: 3/3 Codex judges, near-identical topology"
+ },
+ {
+  "a": "LE-DCF/variant1",
+  "b": "LE-DCF/variant3",
+  "label": "same",
+  "d": 0.013,
+  "terms": {
+   "family": 0.0,
+   "order": 0.0,
+   "lead": 0.0,
+   "emphasis": 0.0,
+   "iou": 0.09
+  },
+  "fam": [
+   "2|1",
+   "2|1"
+  ],
+  "src": "wave 2 G: same skeleton, other widths"
+ },
+ {
+  "a": "MS19-1",
+  "b": "SOHO4-2",
+  "label": "same",
+  "d": 0.314,
+  "terms": {
+   "family": 0.5,
+   "order": 0.0,
+   "lead": 0.0,
+   "emphasis": 0.44,
+   "iou": 0.37
+  },
+  "fam": [
+   "1|1|2",
+   "1|2"
+  ],
+  "src": "swarm B: Codex, same skeleton (other content)"
+ },
+ {
+  "a": "SOHO3-1",
+  "b": "SOHO1-1",
+  "label": "same",
+  "d": 0.055,
+  "terms": {
+   "family": 0.0,
+   "order": 0.0,
+   "lead": 0.0,
+   "emphasis": 0.0,
+   "iou": 0.37
+  },
+  "fam": [
+   "1|1",
+   "1|1"
+  ],
+  "src": "swarm B: Codex, same skeleton (other content)"
+ },
+ {
+  "a": "MS19-1",
+  "b": "MS19-2",
+  "label": "diff",
+  "d": 0.39,
+  "terms": {
+   "family": 1.0,
+   "order": 0.0,
+   "lead": 0.0,
+   "emphasis": 0.04,
+   "iou": 0.53
+  },
+  "fam": [
+   "1|1|2",
+   "2|2"
+  ],
+  "src": "swarm B: two distinct variants a majority accepts"
+ },
+ {
+  "a": "SOHO4-1",
+  "b": "SOHO4-2",
+  "label": "diff",
+  "d": 0.354,
+  "terms": {
+   "family": 1.0,
+   "order": 0.0,
+   "lead": 0.0,
+   "emphasis": 0.0,
+   "iou": 0.36
+  },
+  "fam": [
+   "1|1|1",
+   "1|2"
+  ],
+  "src": "swarm B: two distinct variants a majority accepts"
+ },
+ {
+  "a": "LE-DCF/variant2",
+  "b": "LE-DCF/variant1",
+  "label": "diff",
+  "d": 0.409,
+  "terms": {
+   "family": 1.0,
+   "order": 0.0,
+   "lead": 0.0,
+   "emphasis": 0.0,
+   "iou": 0.73
+  },
+  "fam": [
+   "1|2",
+   "2|1"
+  ],
+  "src": "wave 2 G: rows12 vs the rows21 skeleton"
+ },
+ {
+  "a": "LE-DCF/variant2",
+  "b": "LE-DCF/variant3",
+  "label": "diff",
+  "d": 0.405,
+  "terms": {
+   "family": 1.0,
+   "order": 0.0,
+   "lead": 0.0,
+   "emphasis": 0.0,
+   "iou": 0.7
+  },
+  "fam": [
+   "1|2",
+   "2|1"
+  ],
+  "src": "wave 2 G: rows12 vs the rows21 skeleton"
+ },
+ {
+  "a": "MO-FF/variant1",
+  "b": "MO-FF/variant2",
+  "label": "diff?",
+  "d": 0.12,
+  "terms": {
+   "family": 0.0,
+   "order": 0.0,
+   "lead": 0.0,
+   "emphasis": 0.37,
+   "iou": 0.18
+  },
+  "fam": [
+   "1|1",
+   "1|1"
+  ],
+  "src": "wave 2 G author: 'two distinct' (no judge call)"
+ }
+]

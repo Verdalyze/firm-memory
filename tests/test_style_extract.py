@@ -98,3 +98,17 @@ def test_a_corner_shape_on_the_page_edge_is_not_the_title(tmp_path):
             _rect(px, 500 + 10 * y, y, W, y + 1, (20, 70, 126))
     p = se.measure_page(_bmp(tmp_path / "k.bmp", paint))
     assert abs(p["title"]["top"] - 80 / H) < 0.003 and p["title"]["color"] == "002878"
+
+
+
+def test_prose_lines_are_read_as_line_height_not_cap_height():
+    # prose rows include ascenders and descenders and sit at ~1.4x their height; digit rows at >=1.8x their cap
+    prose = se._body_from_runs([27] * 18, [38] * 17)
+    table = se._body_from_runs([16] * 18, [32] * 17)
+    assert prose["kind"] == "prose" and abs(prose["cap"] - 27 / 1.35) < 0.5
+    assert table["kind"] == "table" and table["cap"] == 16
+
+
+def test_unevenly_spaced_label_rows_are_not_prose():
+    # chart pages: label rows at irregular gaps keep the cap reading
+    assert se._body_from_runs([27] * 10, [36, 38, 90, 37, 140, 60, 38, 75, 120])["kind"] == "table"
