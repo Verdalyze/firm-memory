@@ -500,6 +500,11 @@ def difference(a, b):
 
 STRICT = {"max_hole": 0.10, "max_band": 0.15, "max_ragged": 0.15, "max_stretch": 2.2}
 RELAXED = {"max_hole": 0.20, "max_band": 0.30, "max_ragged": 0.30, "max_stretch": 3.5}
+# Wave 4 Y (docs/research/protocols/Y-validator.md): thresholds from real bank pages by the registered procedure.
+# Opt-in. Not recommended as a whole (band false rejects 15% on held-out filings; 3/12 newly admitted pages fine by eye);
+# its `tables` switch (notes printed over a table) cost no sweep candidate and catches the known miss.
+STRICT_Y1 = {"max_hole": 0.12, "max_band": 0.30, "max_ragged": 0.15, "max_stretch": 2.2, "min_type": 7.0, "tables": True}
+CALIBRATIONS = {"strict": STRICT, "y1": STRICT_Y1}
 
 
 def compose(slide, style=None, size=(1056, 816), k=4, bank=None, min_pt=7.0, slack=0.15, min_dist=0.12, limits=STRICT,
