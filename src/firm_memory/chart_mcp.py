@@ -67,6 +67,11 @@ def read_brief(stream, units, timing):
     raw = stream.read(4097)
     if len(raw) > 4096:
         raise ValueError("Oversized brief")
+    raw = raw.removeprefix("\ufeff").strip()
+    # Accept one complete Markdown block, never extract JSON from prose.
+    lines = raw.split("\n")
+    if len(lines) >= 3 and lines[0].rstrip("\r") in ("```json", "```") and lines[-1] == "```":
+        raw = "\n".join(lines[1:-1])
     data = json.loads(raw, object_pairs_hook=unique)
     if not isinstance(data, dict) or set(data) != {"title", "units", "timing"}:
         raise ValueError("Expected title, units and timing")

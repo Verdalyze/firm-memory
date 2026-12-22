@@ -50,3 +50,16 @@ def test_local_brief_uses_pinned_source_and_refuses_overwrite(tmp_path, monkeypa
     with pytest.raises(SystemExit) as exc:
         chart_mcp.main()
     assert exc.value.code == 2 and target.read_bytes() == b"example"
+
+
+@pytest.mark.parametrize("template", ["\ufeff{}", "```json\r\n{}\r\n```\r\n", "```\n{}\n```"])
+def test_single_pasted_json_brief(template):
+    assert read_brief(StringIO(template.format(json.dumps(BRIEF))), "fraction", "snapshot") == BRIEF["title"]
+
+
+@pytest.mark.parametrize("template", ["intro\n```json\n{}\n```", "```json\n{}\n```\n{}", "```json\n{}",
+                                      "```python\n{}\n```", "```json\n{}\n```\nnotes"])
+def test_never_searches_for_a_brief_in_a_response(template):
+    raw = json.dumps(BRIEF)
+    with pytest.raises(ValueError):
+        read_brief(StringIO(template.format(raw, raw)), "fraction", "snapshot")
