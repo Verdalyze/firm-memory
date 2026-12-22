@@ -120,7 +120,7 @@ What the eye saw:
   - or a different arrangement, as wave 4 V's forms do.
 - The yield gain (16 STRICT frames) is modest against the 274 to 281 zero-valid frames, most of which fail on fit, not space.
 
-## Code (opt-in; full suite green, see below)
+## Code (opt-in; full suite 1,182 passed, 6 skipped after merging research/benchmark-validity)
 
 - `compose.distribute`, `BALANCE`, `JUSTIFY`, `TIGHTEN`, `_no_worse`, `_excess` and `_house_pt`.
 - `compose.compose / distinct / _try (..., balance=False)`. `_advise` draws each pick in its own style.
@@ -140,3 +140,4 @@ What the eye saw:
 - The ragged guard keeps Goldman pages from stretching beside labelled panels: 60 of 170 Goldman V0 pages remain over the limits.
 - Only shape bands were measured, not pixel bands. AA measured pixel bands 0.02 to 0.07 above shape bands.
 - `graphify update` was not run.
+- The sweep and eye check ran on the renderer before the base merge at 7e5b181. That merge brought in base changes made since; if they include wave 4 W's fit calibration, the counts were not re-run on it.
