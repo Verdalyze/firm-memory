@@ -83,12 +83,24 @@ function rail(items){
   a.text.verticalAlignment='top';y+=h
  }
 }
+function commentary(items){
+ rule(310,212,1,hair,590)
+ let y=208
+ for(const [text,lines,key='',inset=false] of items){
+  const x=inset?100:82,h=lines*17+3
+  label(inset?'–':'•',x-16,y-1,15,20,11,cyan,true)
+  const a=label(text,x,y,293-x,h,10.5)
+  a.text.verticalAlignment='top'
+  if(key)a.text.get(key).bold=true
+  y+=h+(inset?6:0)
+ }
+}
 function env(){return {s,label,rule,tab,head,rail,base,dcf,model,style,none,line,pos}}
 function ring(x,y,w,h){s.shapes.add({name:'Selected case',geometry:'ellipse',position:pos(x,y,w,h),fill:'none',line:line(red,1.5)})}
 const dollars='Amounts in $ millions, except multiples and percentages.'
 if(process.env.STAFFING){
  n=0
- page('Purchase Price Sensitivity to Technician Hiring', 'At a $63 Million Purchase Price, a Fifth Permanent Hire Brings the Equity Return Below 18%', 'Illustrative case. Six extra technicians cost $100,000 each per year. Incremental payroll is tax deductible. Financing, growth and savings follow the base case.\nAt an 18% discount rate the contingent $1 million has a present value of $0.72 million. Maximum EV assumes the entire price is payable at closing.', 'The $63 million figure is our opening bid. Obtain payroll and dispatch logs before agreeing on the conditional payment.')
+ page('Purchase Price Sensitivity to Technician Hiring', 'A Return to 2026 Utilization Would Put Even the $62 Million Closing Payment Above the Limit', 'Illustrative case. Each technician above the 78% staffing plan costs $100,000 a year. The last case assumes 74.07% utilization from 2029.\n¹ Buyer equity funds the 2028 payment. The last two cases assume the tests pass in Q3 and Q4 of 2028. Annual payroll alone cannot establish compliance.', 'The $63 million figure is our opening bid. Obtain payroll and dispatch logs before agreeing on the conditional payment.')
  const {staffing}=await import('./kestrel_staffing.mjs')
  staffing(env())
 }else{
@@ -102,12 +114,23 @@ label('November 12, 2026',319,652,560,36,14,gray)
 label('Illustrative transaction. All parties and financial figures are fictional.',66,861,1020,24,9,gray)
 notes('Seek authorization for a nonbinding offer. The board retains final approval.','Original case. Cover photograph by Chris Hunter, Unsplash. https://unsplash.com/photos/p4rXu0MnPT4')
 page('Summary of the Proposal','A $63 Million Offer Implies 7.0x EBITDA and a 19.4% Five-Year Equity Return','Assumes a cash-free, debt-free purchase with normal working capital. Equity IRR uses a December 2026 closing and a December 2031 exit.\nThe buyer pays $1.5 million of fees at closing. The model assumes no dividends, exit fees or taxes on sale.','The board can authorize an indication without committing to a purchase.')
-rail([['Westfield would acquire all of Alder Mechanical for cash and add a branch in Winston-Salem.',117],['Alder derives 70% of revenue from maintenance and repairs. Its two largest accounts renew in the first half of 2027.',151],['The seller quotes 7.2x EBITDA. Westfield calculates 8.0x after revising compensation, seasonal labor and rebate assumptions.',123],['Westfield can pay up to $65.3 million at its 18% hurdle if it realizes $1.5 million of annual savings.',135]])
+commentary([
+ ['Westfield would acquire all of Alder Mechanical for cash and enter Winston-Salem.',3],
+ ['Maintenance and repairs account for 70% of sales and 81% of gross profit (p. 4).',3,'81% of gross profit'],
+ ['Two contracts renew in the first half of 2027. Losing both would reduce EBITDA by $1.5 million (p. 6).',4,'',true],
+ ['The asking price implies 8.0x buyer EBITDA, compared with the seller’s 7.2x (p. 8).',3,'8.0x'],
+ ['The buyer must fund the extra $9 million entirely with equity.',2,'',true],
+ ['The 18% return limit assumes $1.5 million of annual savings and a 7.0x exit.',3,'18% return limit'],
+ ['At a 6.5x exit the opening bid falls short of the hurdle (p. 17).',3,'',true]
+])
 head('Purchase Price and Implied Returns',342,206,792)
 small(dollars,342,235,792)
-tab(342,272,[349,144,154,145],32,['Transaction terms|Opening bid|Price ceiling|Seller ask','Enterprise value|$63.00|$65.30|$72.00','EV / reported EBITDA|7.3x|7.6x|8.4x','EV / normalized EBITDA|7.0x|7.3x|8.0x','EV / seller EBITDA|6.3x|6.5x|7.2x','Transaction fees|1.50|1.50|1.50','Less new debt|(27.00)|(27.00)|(27.00)','Buyer equity at closing|$37.50|$39.80|$46.50','2031 EBITDA after savings|12.99|12.99|12.99','Exit multiple|7.0x|7.0x|7.0x','Exit enterprise value|90.91|90.91|90.91','Cash at exit|0.15|0.15|0.15','Equity proceeds|$91.05|$91.05|$91.05',['Multiple on invested capital',...[63,65.3,72].map(p=>f(base.eq/(p-25.5),2)+'x')],['Five-year IRR',...[63,65.3,72].map(p=>pct(base.irr(p)))]],[1,7,12,14])
-ring(767,722,76,27)
-small('At the asking price, the buyer contributes $9 million more equity for the same exit proceeds.',342,765,790)
+label('Westfield',691,264,298,21,9.5,cyan,true,'center')
+label('Alder',996,264,138,21,9.5,cyan,true,'center')
+rule(691,286,298,cyan);rule(996,286,138,cyan)
+tab(342,289,[349,144,154,145],31,['Transaction terms|Opening bid|Price ceiling|Seller ask','Enterprise value|$63.00|$65.30|$72.00','EV / reported EBITDA|7.3x|7.6x|8.4x','EV / normalized EBITDA|7.0x|7.3x|8.0x','EV / seller EBITDA|6.3x|6.5x|7.2x','Transaction fees|1.50|1.50|1.50','Less new debt|(27.00)|(27.00)|(27.00)','Buyer equity at closing|$37.50|$39.80|$46.50','2031 EBITDA after savings|12.99|12.99|12.99','Exit multiple|7.0x|7.0x|7.0x','Exit enterprise value|90.91|90.91|90.91','Cash at exit|0.15|0.15|0.15','Equity proceeds|$91.05|$91.05|$91.05',['Multiple on invested capital',...[63,65.3,72].map(p=>f(base.eq/(p-25.5),2)+'x')],['Five-year IRR',...[63,65.3,72].map(p=>pct(base.irr(p)))]],[1,7,12,14],10)
+ring(767,725,76,27)
+small('The $65.3 million ceiling assumes full savings. See page 16 for the range without savings.',342,765,790)
 page('Combined Operating Footprint','Westfield Gains 42 Technicians in Winston-Salem and Adds 78 Across Its Existing Markets','2026 estimates. Service revenue includes maintenance and repairs. Each technician belongs to one branch.\nThe combined business retains all seven branches at closing. Staffing figures exclude office personnel.','Review summer dispatch coverage before consolidating routes.')
 head('Field Technicians by Market',66,211,654);head('Combined Operations',757,211,377)
 plot(66,261,639,315,['Raleigh','Durham','Greensboro','Winston-Salem'],[['Westfield',[88,46,36,0],blue],['Alder',[34,26,18,42],sky]],110,'0')
@@ -142,12 +165,8 @@ head('Impact on Purchase Price and Leverage',596,525,538)
 tab(596,570,[177,120,120,121],37,['Account lost|EV / EBITDA|Debt ratio|EV at 7.0x','None|7.0x|3.0x|$63.0','Hospital|7.8x|3.3x|56.7','University|7.5x|3.2x|58.8','Both|8.4x|3.6x|52.5'],[4],10.5)
 small('Debt ratio uses the initial $27 million loan and EBITDA after lost accounts.',596,769,538)
 page('Field Capacity at the Existing Branches','Alder Needs 78% Billable Utilization to Defer Six Hires in 2027','Assumes 1,800 available hours per technician, constant prices and job mix, and 5% annual growth in billable hours. Headcount rounds up to whole employees.','Check peak-month volumes, not just annual hours. A single branch can run short before the company does.')
-head('Technicians Required by Year',66,208,508)
-head('Billable Hours per Technician',617,208,515)
-plot(66,268,513,265,['2026E','2027E','2028E','2029E'],[['At current utilization',[120,126,133,139],blue],['At 78% from 2027',[120,120,126,132],violet]],165,'0')
-plot(616,268,510,265,['2026E','2027E','2028E','2029E'],[['Hours at 120 staff',[1333,1400,1470,1544],blue],['78% capacity',[1404,1404,1404,1404],sky]],1850,'#,##0')
-head('Annual Staffing Plan at 78% Utilization',66,575,1068)
-tab(66,617,[310,189,189,190,190],31,['Operating assumptions|2026E|2027E|2028E|2029E','Revenue ($m)|60.0|63.0|66.2|69.5','Billable hours (thousands)|160.0|168.0|176.4|185.2','Existing staff|120|120|120|120','Cumulative hires from 2027|0|0|6|12','Total technicians|120|120|126|132'],[5])
+const {operations}=await import('./kestrel_operations.mjs')
+operations(env())
 page('Reconciliation of Adjusted EBITDA','Westfield Accepts $0.4 Million of the Seller’s $1.4 Million in Adjustments','2026 estimates. All multiples use the indicated earnings basis. No buyer savings enter the normalized figure.','Confirm that the owner replacement allowance covers the full cost of a new general manager.','A')
 rail([['The seller values Alder at 7.2x its own $10 million EBITDA figure. The same asking price represents 8.0x buyer earnings.',155],['Westfield needs a replacement manager. Only half of the owner’s compensation qualifies as an adjustment.',135],['Temporary staffing recurs each summer. Retain this cost until dispatch records show otherwise.',127],['Keep supplier rebates in the buyer savings analysis to avoid paying twice for the same discount.',125]])
 head('Seller and Buyer Adjustments',342,210,792)
@@ -163,10 +182,38 @@ for(const [i,[t,v,max,fmt,delta]] of [['Revenue ($m)',[48,52,56,60],72,'$0','7.7
  plot(x,y+55,513,211,hist,[[t,v,i===1?'#288C79':i===3?violet:blue]],max,fmt,i===3?'line':'bar',i===3?.1:0)
 }
 page('Projected Operating Results and Free Cash Flow','The Standalone Business Generates $30.5 Million of Unlevered Free Cash Flow Through 2031','Year-end cash flows in $ millions. The model uses unrounded values. Tax applies to operating income at 25%.\nCapital spending equals 2.5% of sales and depreciation equals 2%. Working capital absorbs 10% of incremental revenue.','Higher fleet spending would reduce free cash flow even if EBITDA met the forecast.')
-rail([['Alder adds about $3 million of annual revenue in 2027. The forecast assumes 5% growth in each subsequent year.',148],['The forecast assumes enough new hires from 2028 to meet demand while maintaining a 15% EBITDA margin.',156],['Capital spending exceeds depreciation by $1.7 million over five years. Verify replacement costs against vehicle age.',149],['Standalone cash flow excludes acquisition debt, integration costs and purchasing benefits.',119]])
-head('Financial Projections',342,209,792)
-small(dollars,342,239,792)
-tab(342,276,[222,114,114,114,114,114],33,[['December year-end',...yrs],row('Revenue','rev'),'% Growth|5.0%|5.0%|5.0%|5.0%|5.0%',row('EBITDA','core'),'% EBITDA margin|15.0%|15.0%|15.0%|15.0%|15.0%',row('Depreciation','da',-1),['Operating income',...base.rows.map(v=>f(v.core-v.da,2))],['Cash taxes',...base.rows.map(v=>f(-.25*(v.core-v.da),2))],row('Add depreciation','da'),row('Capital spending','cap',-1),row('Working capital','wc',-1),row('Free cash flow','fcf'),['% FCF / EBITDA',...base.rows.map(v=>pct(v.fcf/v.core))],['Cumulative cash flow',...base.rows.map((_,i)=>f(base.rows.slice(0,i+1).reduce((a,r)=>a+r.fcf,0),2))]],[1,3,11,13],10.5)
+commentary([
+ ['Revenue growth slows from 7.1% in 2026 to 5.0% in the forecast.',2,'5.0%'],
+ ['That implies $3.0 million of new sales in 2027 and $3.6 million in 2031.',3,'',true],
+ ['The forecast holds the EBITDA margin at 15.0% as Alder hires technicians from 2028.',3,'15.0%'],
+ ['At 78% utilization, the 2027 schedule leaves just 480 hours of spare capacity (p. 7).',3,'',true],
+ ['Capital spending exceeds depreciation by $1.7 million over five years.',3,'$1.7 million'],
+ ['Check the age of the fleet against the replacement budget.',3,'',true],
+ ['The DCF on page 13 uses cash flow before financing, integration and savings.',3,'',false]
+])
+head('Historical Results and Standalone Projections',342,209,792)
+small(dollars,342,235,792)
+for(const [name,x,w] of [['Historical',534,196],['Estimate',736,63],['Projections',805,329]]){
+ label(name,x,263,w,21,9,cyan,true,'center');rule(x,285,w,cyan)
+}
+const series=(name,prior,fn)=>[name,...prior,...base.rows.map(fn)]
+const blank=['','','','']
+tab(342,289,[192,...Array(9).fill(600/9)],29,[
+ ['December year-end',...hist,...yrs],
+ series('Revenue',['48.00','52.00','56.00','60.00'],r=>f(r.rev,2)),
+ series('% Growth',['','8.3%','7.7%','7.1%'],()=>'5.0%'),
+ series('Normalized EBITDA',['6.00','6.90','8.00','9.00'],r=>f(r.core,2)),
+ series('% Growth',['','15.0%','15.9%','12.5%'],()=>'5.0%'),
+ series('% Margin',['12.5%','13.3%','14.3%','15.0%'],()=>'15.0%'),
+ series('Depreciation',blank,r=>f(-r.da,2)),series('Operating income',blank,r=>f(r.core-r.da,2)),
+ series('Cash taxes',blank,r=>f(-.25*(r.core-r.da),2)),series('Add depreciation',blank,r=>f(r.da,2)),
+ series('Capital spending',blank,r=>f(-r.cap,2)),series('Working capital increase',blank,r=>f(-r.wc,2)),
+ series('Unlevered free cash flow',blank,r=>f(r.fcf,2)),series('% FCF / EBITDA',blank,r=>pct(r.fcf/r.core)),
+ series('Cumulative cash flow',blank,(_,i)=>f(base.rows.slice(0,i+1).reduce((a,r)=>a+r.fcf,0),2))
+],[1,3,12,14],9)
+rule(342+192+600*4/9,289,1,ink,435)
+small('Historical figures and the 2026 estimate follow page 9. Cash flow projections begin after closing.',342,741,792)
+small('Cumulative cash flow excludes the proceeds from a sale of Alder in 2031.',342,768,792)
 
 page('Potential Operating Savings','Parts and Fleet Savings Alone Fall $90,000 Short of the Annual Benefit Required for an 18% Return','Returns include $2.4 million of integration spending and assume a 7.0x exit. Benefits reach 30% in 2027, 75% in 2028 and 100% in 2029.','Confirm which vacancies would have been filled without the acquisition.','1')
 special(n,env())
@@ -200,17 +247,39 @@ head('Increase in Equity Value',776,570,358)
 tab(776,604,[243,115],32,['Source|$m','Standalone growth|17.41','Savings at exit|10.50','Debt reduction and cash|27.15','Less initial fees|(1.50)','Increase in value|$53.55'],[5],10.5)
 label('Debt repayment and retained cash contribute $27.15 million, just over half of the $53.55 million gain in equity value.',66,708,656,78,13,ink,true)
 
-page('Summary of Valuation Analyses','The $63 Million Bid Falls Within All Five Ranges','Enterprise value in $ millions. Five-year returns assume $27 million of opening debt and $1.5 million of fees. A and B show reference values.\nRows 1 through 3 show maximum prices for an 18% return. Markers indicate the base case under each method.','The high end of the combined cases requires several favorable assumptions at once.')
+page('Summary of Valuation Analyses','The $63 Million Bid Is $2.3 Million Below the Base Case Limit','Enterprise value in $ millions. Five-year returns assume $27 million of opening debt and $1.5 million of fees. A and B show reference values.\nRows 1 through 3 show maximum prices for an 18% return. Markers indicate the base case under each method.','The high end of the combined cases requires several favorable assumptions at once.')
 ranges(env())
 page('Sensitivity to Purchase Price and Exit Multiple','Even an 8.0x Exit Leaves the $72 Million Asking Price Below the 18% Return Hurdle','Annualized equity returns over five years. The model holds financing and operating assumptions constant and varies enterprise value at entry and exit.','The same 7.0x at entry and exit assumes no multiple expansion. Discuss whether a 6.5x exit would be more prudent.','2')
-rail([['The opening bid earns 19.4% at a 7.0x exit, or 140 basis points above the required return.',124],['A half-turn reduction in the exit multiple leaves Westfield with a 17.7% return at that bid.',132],['At the seller’s price, the buyer needs an 8.18x exit to earn 18%, above every multiple shown.',157],['The green area marks returns at or above 18%. The red oval identifies the opening bid at the base exit multiple.',144]])
+commentary([
+ ['At a 7.0x exit, the $63 million bid earns 19.4%, about 140 basis points above the hurdle.',3,'19.4%'],
+ ['Westfield can pay another $2.30 million at closing and still earn 18%.',3,'',true],
+ ['At 6.5x, the same bid earns 17.7%. Westfield would need to reduce the offer to $62.46 million.',3,'17.7%'],
+ ['At the $72 million asking price, an 18% return requires an 8.18x exit.',3,'8.18x'],
+ ['Even at 8.0x the sale proceeds fall short of the required amount.',3,'',true]
+])
 const prices=[57,60,63,65.3,66,69,72],exits=[6,6.5,7,7.5,8]
-head('Five-Year Equity IRR by Purchase Price',342,211,792)
-label('2031 EV / EBITDA',582,260,552,36,11,ink,true,'center').fill=ice
-tab(342,303,[130,110,...exits.map(()=>110.4)],44,[['Entry EV ($m)','Entry EV / EBITDA',...exits.map(mult)],...prices.map(p=>['$'+f(p),mult(p/9),...exits.map(e=>pct(model(.05,.15,1.5,e).irr(p)))])],[],11,[0],(i,j)=>i&&j>1?(model(.05,.15,1.5,exits[j-2]).irr(prices[i-1])>=.18?mint:null):null)
-ring(842,444,71,26)
-head('Maximum Purchase Price at an 18% Return',342,681,792)
-tab(342,720,[240,...exits.map(()=>110.4)],36,[['Exit multiple',...exits.map(mult)],['Maximum EV ($m)',...exits.map(e=>'$'+f(model(.05,.15,1.5,e).limit))]],[1])
+const exitCases=exits.map(e=>model(.05,.15,1.5,e))
+head('Five-Year Equity Return and Purchase Price Headroom',342,209,792)
+label('Equity IRR',342,242,115,21,10,navy,true)
+label('Additional price / (required reduction) in $ millions at 18% IRR',463,242,660,21,10)
+label('Entry valuation',342,277,213,32,10,ink,true,'center').fill=ice
+label('2031 Enterprise Value / EBITDA',560,277,574,32,10,ink,true,'center').fill=ice
+const grid=tab(342,310,[109,109,...exits.map(()=>114.8)],27,[
+ ['EV ($m)','EV / EBITDA',...exits.map(mult)],
+ ...prices.flatMap(p=>[['$'+f(p)+(p===63?' bid':p===72?' ask':''),mult(p/9),...exitCases.map(m=>pct(m.irr(p)))],['','',...exitCases.map(m=>f(m.limit-p,2))]]),
+ ['EV at 18%','($m)',...exitCases.map(m=>'$'+f(m.limit,2))]
+],[15],10,[0])
+for(let i=0;i<16;i++)for(let j=0;j<7;j++){
+ const c=grid.getCell(i,j),delta=i>0&&i%2===0
+ const color=j<2?ink:delta?(exitCases[j-2].limit<prices[i/2-1]?red:gray):navy
+ c.text.style=style(!i||i===15?10:delta?10.5:11.5,i?color:cyan,!i||i===15||i===5||(!delta&&j===4),'center')
+ c.borders={top:i===15?line(ink):none,bottom:i%2&&i<15?none:line(hair,.65),left:j===4?line(navy,1.3):none,right:j===4?line(navy,1.3):none}
+ if(i===5||i===6)c.fill='#EDF6FA'
+}
+ring(812,446,71,25)
+
+label('Base exit',790,755,115,23,10,navy,true,'center')
+
 page('Downside and Upside Cases','At the Opening Bid, Equity Returns Range from 5.9% to 26.8% Across Operating Cases','The downside combines slower growth, weaker margins, lower savings and a lower exit multiple. The savings sensitivity varies only the annual benefit.\nAll cases retain $2.4 million of integration costs. A negative net debt figure represents cash.','Do not treat the downside as a floor. Losing both large customers could impair the ability to borrow.','3')
 const cases=[down,base,up]
 head('Operating Assumptions and Proceeds',66,209,582)

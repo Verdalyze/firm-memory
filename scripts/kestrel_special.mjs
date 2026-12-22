@@ -139,7 +139,7 @@ export function special(n,{label,rule,tab,head,rail,base,dcf,model,style,none,li
    'Due|Lead|Evidence required|Response if evidence falls short',
    'Week 1|Finance|Monthly job margins, payroll records and a replacement salary estimate.|At 7.0x, cut the bid by $0.7 million for each $0.1 million of unsupported EBITDA.',
    'Week 1|Commercial|Hospital transfer consent and university rebid terms. Obtain seller approval before customer calls.|Defer signing or tie part of the price to retained gross profit.',
-   'Week 2|Operations|Branch time sheets and peak summer call volumes.|Budget for six hires if utilization stays near 74%.',
+   'Week 2|Operations|Branch time sheets and peak summer call volumes.|Budget for six hires in 2027 if utilization stays near 74%.',
    'Week 2|Procurement|Parts prices, insurance quotes, open positions and software cancellation dates.|Reprice if annual savings fall below $1 million. Purchasing and insurance alone yield $0.9 million.',
    'Week 3|Treasury|Lender terms and a seasonal cash forecast.|Recalculate the equity investment if debt capacity falls below $27 million.',
    'Week 4|Deal team|Revised cash flows and final purchase terms.|Return to the board if equity IRR falls below 18% or opening leverage exceeds 3.5x.'
