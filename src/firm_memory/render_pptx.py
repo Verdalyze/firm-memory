@@ -1094,6 +1094,33 @@ def _is_num(c):
 IND = round(0.1 * EMU_IN)  # spec v2 ratio rows: label indent
 
 
+def _ind():
+    """Ratio-row label indent: profile table.indent (share of the slide width; wave 4 Z), else IND."""
+    tb = (STYLE or {}).get("table") or {}
+    return round(tb["indent"] * W) if tb.get("indent") is not None else IND
+
+
+def _house_numbers(rows, nums):
+    """Profile numbers (wave 4 Z, opt-in): `negative` "parens" writes -5.2% as (5.2%), "minus" the reverse;
+    `dollar` "first_total" keeps a leading $ only on the first row and on subtotal / highlight rows."""
+    neg, dol = nums.get("negative"), nums.get("dollar")
+    out = []
+    for i, r in enumerate(rows):
+        keep = i == 0 or r.get("style") in ("subtotal", "highlight")
+        cells = []
+        for j, c in enumerate(r["cells"]):
+            if j and c:
+                if neg == "parens":
+                    c = re.sub(r"^[-−–]\s*(\$?\s?[\d.,]+\s?[%x]?)$", r"(\1)", c)
+                elif neg == "minus":
+                    c = re.sub(r"^\((\$?\s?[\d.,]+\s?[%x]?)\)$", r"-\1", c)
+                if dol == "first_total" and not keep:
+                    c = re.sub(r"^(\(?)\$\s?(?=[\d(])", r"\1", c)
+            cells.append(c)
+        out.append(dict(r, cells=cells))
+    return out
+
+
 def _spaced(c):
     """Profile numbers.space (Goldman): "$ 5,722", "9.3 %", "6.8 x"."""
     c = re.sub(r"^(\(?)([$€£])(?=\d)", r"\1\2 ", c)
@@ -1104,7 +1131,7 @@ def _natural(cols, rows, pt):
     """Width each column needs unwrapped: widest body cell, or the widest header word (headers may wrap)."""
     out = []
     for j, c in enumerate(cols):
-        body = max((text_w(r["cells"][j], pt, r.get("style") == "subtotal") + (IND if j == 0 and r.get("_ratio") else 0)
+        body = max((text_w(r["cells"][j], pt, r.get("style") == "subtotal") + (_ind() if j == 0 and r.get("_ratio") else 0)
                     for r in rows), default=0)
         head = max((text_w(wd, pt, True) for wd in c.split()), default=0)
         out.append(max(body, head) + 2 * CELL_MX + 0.08 * EMU_IN)
@@ -1124,9 +1151,12 @@ def _table_layout(cols, rows, w, h, my=None):
             nat[0] = w - rest
         cap = ((STYLE or {}).get("table") or {}).get("max_stretch")  # a narrow table keeps near its natural width
         tw = min(w, cap * sum(nat)) if cap else w
+        mw = ((STYLE or {}).get("table") or {}).get("max_width")  # wave 4 Z: the house's typical table width
+        if mw:
+            tw = min(tw, max(sum(nat), mw * CW))
         widths = [n + (tw - sum(nat)) / len(nat) for n in nat]
         heads = [_wrap(c, pt, cw - 2 * CELL_MX, True) for c, cw in zip(cols, widths)]
-        body = [[_wrap(c, pt, cw - 2 * CELL_MX - (IND if j == 0 and r.get("_ratio") else 0),
+        body = [[_wrap(c, pt, cw - 2 * CELL_MX - (_ind() if j == 0 and r.get("_ratio") else 0),
                        r.get("style") in ("subtotal", "highlight")) for j, (c, cw) in enumerate(zip(r["cells"], widths))]
                 for r in rows]
         if None in heads or any(None in r for r in body):
@@ -1158,6 +1188,8 @@ def _table_panel(s, p, x, y, w, h, v2=False):
     if v2:  # ratio rows (% Growth, % Margin): italic, label indented; an explicit style wins
         rows = [dict(r, _ratio=r.get("style") == "ratio" or (not r.get("style") and r["cells"][0].lstrip().startswith("%")))
                 for r in rows]
+    if nums.get("negative") or nums.get("dollar"):
+        rows = _house_numbers(rows, nums)
     if nums.get("space"):
         rows = [dict(r, cells=[_spaced(c) if j and _is_num(c) else c for j, c in enumerate(r["cells"])]) for r in rows]
     spanners = (p.get("spanners") or []) if v2 else []
@@ -1189,13 +1221,14 @@ def _table_panel(s, p, x, y, w, h, v2=False):
     y += span_h
     al = lambda a: {"left": "l", "right": "r", "center": "ctr"}[a]
     dark = tuple(tb.get("header_rule") or (t["primary"], 1))
+    head_rule = (None, 0) if "header_rule" in tb and tb["header_rule"] is None else dark  # null: no rule (wave 4 Z)
     corner, hb = tb.get("corner") or {}, tb.get("header_bold", True)  # corner: the "$ in millions" cell (Goldman)
     hrun = lambda ln, j: (_run(ln, pt, corner.get("color") or tb.get("header_color") or t["primary"], hb,
                                corner.get("italic", False), corner.get("underline", False)) if j == 0 and corner
                           else _run(ln, pt, tb.get("header_color") or t["primary"], hb))
     trs = [{"h": head_h, "cells": [
         {"paras": [_p([hrun(ln, j)], al(align[j]), pt) for ln in heads[j]],
-         "bottom": dark, **({"fill": tb["header_fill"]} if tb.get("header_fill") else {})} for j in range(len(cols))]}]
+         "bottom": head_rule, **({"fill": tb["header_fill"]} if tb.get("header_fill") else {})} for j in range(len(cols))]}]
     rule = lambda k, d: tuple(tb[k]) if tb.get(k) else (None, 0) if k in tb else d  # null in a profile: no rule
     row_rule, last_rule = rule("row_rule", (t["grey_light"], 0.5)), rule("last_rule", (t["grey"], 0.75))
     hil_rule = rule("highlight_rule", None)
@@ -1207,13 +1240,15 @@ def _table_panel(s, p, x, y, w, h, v2=False):
             # Wrapped lines already occupy row height, even when every label wraps.
             my = round(max(rh - max(map(len, cells)) * pt * LINE * PT, 0) / 2)
         sub, hil = r.get("style") == "subtotal", r.get("style") == "highlight"
-        last, ital = i == len(rows) - 1, r.get("_ratio", False)
+        last, ital = i == len(rows) - 1, r.get("_ratio", False) and tb.get("ratio_italic", True)
+        kb = (sub and tb.get("subtotal_bold", True)) or hil   # wave 4 Z: some houses set totals regular
+        band = tb.get("band_fill") if i % 2 and not (sub or hil) else None
         color = (tb.get("key_color") or t["text"]) if sub or hil else t["text"]
         mr = lambda j, c: paren if j in hang and _is_num(c) and c.strip() and not c.rstrip().endswith(")") else 0
         trs.append({"h": rh, **({"my": my} if my is not None else {}), "cells": [
-            {"paras": [_p([_run(ln, pt, color, sub or hil, ital)], al(align[j]) if not (j and _is_num(c))
-                          else "r", pt, IND if ital and not j else 0, mr(j, c)) for ln in cells[j]],
-             "fill": (tb["key_fill"] if "key_fill" in tb else t["tint"]) if hil else tb.get("subtotal_fill") if sub else None,
+            {"paras": [_p([_run(ln, pt, color, kb, ital)], al(align[j]) if not (j and _is_num(c))
+                          else "r", pt, _ind() if r.get("_ratio") and not j else 0, mr(j, c)) for ln in cells[j]],
+             "fill": (tb["key_fill"] if "key_fill" in tb else t["tint"]) if hil else tb.get("subtotal_fill") if sub else band,
              "top": (dark if sub and not (i and rows[i - 1].get("style") == "subtotal")
                      else hil_rule if hil else None),
              "bottom": last_rule if last else hil_rule if hil and hil_rule and hil_rule[0] else row_rule}
