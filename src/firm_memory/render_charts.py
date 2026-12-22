@@ -275,7 +275,17 @@ def _columns(s, p, x, y, w, h, pt):
                     _label(s, boxes, f"Column value: {sr['name']} {cats[i]}", bx + bw / 2, y1 + (bh - lh) / 2, lab, pt,
                            _ink(colour[j]))
                 else:
-                    _label(s, boxes, f"Column value: {sr['name']} {cats[i]}", bx + bw / 2, y1 - lh - 0.03 * IN, lab, pt)
+                    # Use empty space above shorter neighbours, never print across a taller bar.
+                    half = rp.text_w(lab, pt, True) / 2
+                    left, right = max(bx - bw / 2, x + i * slot), min(bx + 1.5 * bw, x + (i + 1) * slot)
+                    if j and (vals[j - 1][i] or 0) > v:
+                        left = bx
+                    if j + 1 < ns and (vals[j + 1][i] or 0) > v:
+                        right = bx + bw
+                    if right - left < 2 * half:
+                        raise ValueError(f"label {lab} is too wide for {cats[i]}")
+                    centre = min(max(bx + bw / 2, left + half), right - half)
+                    _label(s, boxes, f"Column value: {sr['name']} {cats[i]}", centre, y1 - lh - 0.03 * IN, lab, pt)
             if stacked:
                 cum += v
         if stacked and i < len(totals) and value(totals[i]) is not None:

@@ -45,3 +45,20 @@ def test_thin_stack_rejects_interior_label(tmp_path):
                         {"name": "Other", "values": ["1", "1"]}]}
     with pytest.raises(ValueError, match="too small for its label"):
         _chart_xml(tmp_path, panel)
+
+
+def test_cluster_labels_clear_the_taller_neighbour(tmp_path):
+    panel = {"kind": "columns", "title": "Consensus", "format": "$0",
+             "categories": ["Year 1", "Year 2", "Year 3"], "row": 1,
+             "series": [{"name": "Original", "values": ["1250", "1350", "1450"]},
+                        {"name": "Revised", "values": ["1000", "1100", "1200"]}]}
+    out = tmp_path / "cluster.pptx"
+    from firm_memory.render_pptx import load_style
+    style = load_style("morgan-stanley")
+    style["body"]["size"] = 0.0204
+    style["margin"] = 0.0671
+    style["families"] = [["2B63DD", "1942AA"], ["229561", "145E40"]]
+    render(_deck(panel, panel, panel), out, size=(820, 615), style=style)
+    xml = _slide(out, 1)
+    assert xml.count("Column value:") == 18
+    assert not collisions(xml)
