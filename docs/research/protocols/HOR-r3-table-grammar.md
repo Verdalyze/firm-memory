@@ -127,3 +127,42 @@ page x arm x attribute cells. The rater does not decide the bar; it bounds the a
 ## Secondary (report only)
 If HOR-r3-bankmade-reward's scorer exists, write `manifest.json` ([{page, ours_png, real_png}]) of the after pages
 for later scoring. It is not run here.
+
+## Results (appended 22 Dec 2026, after the after renders; nothing above was edited)
+
+One implementation bug was found on the first after render and fixed before scoring: for "segments" the profile had
+set `header_rule` to null, and the renderer draws the rule above subtotal rows in the header rule's colour, so those
+rules fell back to the theme colour (EV-DCF's black total rules turned blue). The profile now keeps the grammar's rule
+colour and weight, and the post-pass alone clears the header cells' border. All 13 pages were re-rendered; the scores
+below are on that render.
+
+| page | 1 | 2 | 3 | 4 | 5 | 6 | 7 | after | before | gain |
+|---|---|---|---|---|---|---|---|---|---|---|
+| GS-DCF | 1 | 1 | 1 | 0 (hairlines added; real none) | 1 | 1 | 0 (centred; real right) | 5 | 7 | -2 |
+| MS-DCF | 1 | 1 | 1 | 1 | 0 | 1 | 1 | 6 | 6 | 0 (PNG byte-identical) |
+| MS-PREC | 1 | 1 | 1 | 1 | 1 | 0 | 1 | 6 | 6 | 0 (PNG byte-identical) |
+| JPM-COMPS | 1 | 1 | 1 | 1 | 1 | 0 | 0 | 5 | 3 | +2 |
+| JPM-DCF | 0 | 1 | 0 (black; real grey 798881) | 0 (hairlines added; real none) | 1 | 1 | 1 | 4 | 6 | -2 |
+| CV-COMPS | 1 | 1 | 1 | 0 | 1 | 0 (tint + rule; real grey box) | 1 | 5 | 4 | +1 |
+| CV-DCF | 1 | 1 | 1 | 1 | 0 | 0 (tint + rule; real boxes) | 1 | 5 | 3 | +2 |
+| CV-PREC | 1 | 1 | 1 | 1 | 1 | 1 | 1 | 7 | 2 | +5 |
+| EV-PREM | 1 | 1 | 0 (black; real blue segments) | 1 | 1 | 0 (grey, no box) | 0 | 4 | 4 | 0 |
+| EV-DCF | 1 | 1 | 1 | 1 | 1 | 1 | 1 | 7 | 5 | +2 |
+| KR-COMPS | 0 | 1 | 1 (5D6B74 hairline vs real 808080: judged grey) | 1 | 1 | 0 | 1 | 5 | 3 | +2 |
+| MO-PREM | 0 | 0 | 1 | 1 | 0 | 1 | 1 | 4 | 3 | +1 |
+| MO-DCF | 1 | 1 | 1 | 1 | 1 | 1 | 1 | 7 | 3 | +4 |
+
+- Mean after 70 / 91 = **5.38** (before 4.23): **+1.15**. Bar 1 (>= +2.0) **fails**.
+- Pages gaining >= 1: **8 of 13** (62%). Bar 2 (>= 10) **fails**. Two pages lose 2 each (GS-DCF, JPM-DCF).
+- New defects: **0** (collisions, collisions with tables, overflow, wrapped, share, least identical before and after
+  on all 13). Bar 3 passes.
+- Foreign number tokens: **0** on both arms; drawn-number counts identical per page. Bar 4 passes.
+- Golden test and full suite: green (bar 5 passes).
+- Second rater (claude-opus-5-5, blind, 27 calls: one call returned two JSON objects and was re-run; one answer
+  corrected itself in prose and its final object was kept): before 57 / 91 = 4.38, after 63 / 91 = 4.85 (**+0.46**),
+  6 of 13 pages gain. Agreement with the author on 182 cells **75.3%**, Cohen's kappa **0.44**. The rater scored the
+  byte-identical MS-DCF pair differently between arms (+1), so its per-page noise is at least one attribute.
+- Secondary: `manifest.json` written for 12 of the 13 pages (EV-DCF has no r1 real-image pair); not scored.
+
+**Verdict: not supported.** A per-book grammar read from the book's other pages moves the matched-attribute count
+by about one attribute, not two; within-book variation costs GS-DCF and JPM-DCF two attributes each.
