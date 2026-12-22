@@ -416,3 +416,15 @@ def test_a_table_under_a_football_field_takes_the_chart_type_size(tmp_path):
     sizes = {int(v) for v in re.findall(r'sz="(\d+)"', re.search(r'name="Table: Implied metrics".*?</p:graphicFrame>',
                                                                   _slide(out, 1), re.S).group(0))}
     assert max(sizes) <= 800                                   # the chart's 8 pt values, not the house body size
+
+
+def test_panels_on_one_page_share_one_body_size(tmp_path):
+    rows = [{"cells": [f"Line item {i}", f"{i},234", f"{i},567"]} for i in range(26)]
+    dense = {"title": "Dense", "kind": "table", "row": 1, "columns": ["$m", "2026E", "2027E"], "rows": rows}
+    light = {"title": "Light", "kind": "table", "row": 1, "columns": ["", "Low"], "rows": [{"cells": ["WACC", "10%"]}]}
+    out = tmp_path / "p.pptx"
+    render(_tables(dense, light), out, (1600, 900))
+    xml = _slide(out, 1)
+    size = lambda name: {int(v) for v in re.findall(r'sz="(\d+)"', re.search(
+        rf'name="Table: {name}".*?</p:graphicFrame>', xml, re.S).group(0))}
+    assert size("Dense") == size("Light") and max(size("Dense")) < 900   # the dense table shrank; the light one follows

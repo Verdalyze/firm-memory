@@ -1081,6 +1081,7 @@ def _table_panel(s, p, x, y, w, h, v2=False):
     if lay is None:
         raise ValueError(f"table {p.get('title')!r} does not fit its panel ({len(rows)} rows, {len(cols)} columns)")
     pt, widths, heads, body, head_h, row_hs = lay
+    _USED.append(pt)
     tb = (STYLE or {}).get("table") or {}
     right = x + w
     if tb.get("align") == "center":
@@ -1173,6 +1174,7 @@ def _labelled_panel(s, p, x, y, w, h):
             break
     else:
         raise ValueError(f"labelled panel {p.get('title')!r} does not fit")
+    _USED.append(pt)
     trs = [{"h": rh, "cells": [
         {"paras": [_p([_run(ln, pt, t["white"], True)], "l", pt) for ln in a], "fill": t["primary"],
          "bottom": (t["white"], 1.5)},
@@ -1233,6 +1235,7 @@ def _grid_panel(s, p, x, y, w, h):
             break
     else:
         raise ValueError(f"grid {p.get('title')!r} does not fit its panel")
+    _USED.append(pt)
     stretch = STYLE["body"].get("justify", 0) * pt * PT if STYLE else 0
     rh = min(rh + 0.04 * EMU_IN + stretch, h / (len(rows) + 2))  # a little air when there is room
     cw = min((tw - lw) / len(cols), 1.6 * cw)                      # compact: banks never stretch a 3x3 grid
@@ -1268,6 +1271,7 @@ def _bullets_panel(s, p, x, y, w, h):
             break
     else:
         raise ValueError(f"bullets {p.get('title')!r} do not fit")
+    _USED.append(pt)
     if p.get("divider"):  # a rule between the rationale column and the exhibit beside it
         line(s, "Divider", x + w + 0.15 * EMU_IN, y, x + w + 0.15 * EMU_IN, y + h, t["grey_light"], 0.75)
     for i, (b, n) in enumerate(zip(wrapped, lv)):
@@ -1343,11 +1347,26 @@ def _panel_rows(s, panels, top, bottom):
     spare = total - sum(least)
     if spare < 0:
         raise ValueError("panel rows do not fit the slide")
-    y = top
+    plan, y = [], top
     for g, m in zip(groups, least):
-        rh = m + spare * m / sum(least)
-        draw(s, g, y, rh)
-        y += rh + vgap
+        plan.append((g, y, m + spare * m / sum(least)))
+        y += plan[-1][2] + vgap
+    # one body size for the page: every panel starts at the smallest size any panel needs (a 2x2 never mixes sizes)
+    # shortcut: render_charts panels do not report their size; they are capped, not matched, if they shrink further
+    _USED.clear()
+    t = s.trial()
+    for g, yy, rh in plan:
+        draw(t, g, yy, rh)
+    if _USED and min(_USED) < BODY_PT:
+        try:
+            with _type_cap(min(_USED)):
+                t2 = s.trial()
+                for g, yy, rh in plan:
+                    draw(t2, g, yy, rh)
+            t = t2
+        except ValueError:
+            pass
+    s.absorb(t)
 
 
 def _stack(s, panels, x, w, top, bottom, v2=False):
@@ -1418,12 +1437,16 @@ def _tables(s, sl, top, bottom, column_fallback=False, v2=False):
 
 # --- package -------------------------------------------------------------------------------------------------
 
+_USED = []  # body sizes the panels drawn since the last clear settled on (spec v2 panel rows share the smallest)
+
+
 @contextlib.contextmanager
-def _type_cap(pt):
-    """Body type no larger than `pt` while drawing (panels that share a page with a football field)."""
+def _type_cap(pt, exact=False):
+    """Body type no larger than `pt` while drawing (panels that share a page with a football field); `exact`: only
+    `pt` (panels that share one size)."""
     global BODY_PT, BODY_FLOOR
     saved = BODY_PT, BODY_FLOOR
-    BODY_PT, BODY_FLOOR = min(BODY_PT, pt), min(BODY_FLOOR, pt)
+    BODY_PT, BODY_FLOOR = min(BODY_PT, pt), pt if exact else min(BODY_FLOOR, pt)
     try:
         yield
     finally:
