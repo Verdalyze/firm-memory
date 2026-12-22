@@ -621,3 +621,51 @@ def test_default_and_styled_renders_in_parallel_threads_do_not_leak_style(tmp_pa
     with ThreadPoolExecutor(8) as ex:
         outs = list(ex.map(job, range(16)))
     assert all(_slide(p, 1) == _slide(want, 1) for p in outs[::2])
+
+
+# --- HOR-r1 board4-tells (opt-in) ---------------------------------------------------------------------------------
+
+def _drawn(xml):
+    return re.findall(r"<a:t>([^<]*)</a:t>", xml)
+
+
+def test_label_dedupe_drops_the_value_a_label_already_shows(tmp_path):
+    spec = copy.deepcopy(EXAMPLE)
+    sl = spec["slides"][0]
+    sl["lines"] = [{"label": "Offer price: $9.00", "value": "9.00", "emphasis": True}]
+    sl["groups"][1]["rows"][1]["markers"] = [{"label": "Average: $7.17", "value": "7.17"}]
+    line_label = lambda xml: _drawn(re.search(r'name="Line label: [^"]*".*?</p:sp>', xml, re.S).group(0))
+    plain = _slide(_styled(tmp_path, STYLE, spec, "plain.pptx"), 1)
+    assert "Average: $7.17: $7.17" in _drawn(plain)                         # today: the value drawn a second time
+    assert line_label(plain) == ["Offer price: $9.00", "$9.00"]
+    style = copy.deepcopy(STYLE)
+    style["labels"] = {"dedupe": True}
+    xml = _slide(_styled(tmp_path, style, spec, "dedupe.pptx"), 1)
+    assert "Average: $7.17" in _drawn(xml) and "Average: $7.17: $7.17" not in _drawn(xml)
+    assert line_label(xml) == ["Offer price: $9.00"]                       # no second value line under the label
+    sl["lines"] = [{"label": "Offer price", "value": "9.00", "emphasis": True}]
+    kept = _slide(_styled(tmp_path, style, spec, "kept.pptx"), 1)
+    assert line_label(kept) == ["Offer price", "$9.00"]                    # a label without the number keeps it
+
+
+def test_label_dedupe_on_bars_lines(tmp_path):
+    bars = {"spec": 2, "deck": {"firm": "Kestrel Lane Advisory"}, "slides": [
+        {"layout": "bars", "title": "Premiums", "format": "0%",
+         "bars": [{"value": "50", "group": "2023"}, {"value": "29", "group": "2024"}],
+         "lines": [{"label": "Median: 40%", "value": "40", "from": 0, "to": 1},
+                   {"label": "Mean", "value": "39", "from": 0, "to": 1}],
+         "rows": [{"label": "Count", "cells": ["67", "78"]}]}]}
+    style = copy.deepcopy(STYLE)
+    plain = _drawn(_slide(_styled(tmp_path, style, bars, "p.pptx"), 1))
+    assert "Median: 40%: 40%" in plain
+    style["labels"] = {"dedupe": True}
+    drawn = _drawn(_slide(_styled(tmp_path, style, bars, "d.pptx"), 1))
+    assert "Median: 40%" in drawn and "Mean: 39%" in drawn and not any("40%: 40%" in d for d in drawn)
+
+
+def test_label_shows_value_compares_numbers_at_printed_precision():
+    from firm_memory.render_pptx import _shows
+    assert _shows("Rehab Median: 8.9 x", "8.9 x")
+    assert _shows("Offer: $ 16.50", "$ 16.50") and _shows("Current Share Price: $7.21", "$7.21")
+    assert not _shows("Offer price", "$9.00") and not _shows("Median: 41%", "40%")
+    assert _shows("Cap: $1,250", "$1,250.00") and not _shows("Top 10", "$10.50")

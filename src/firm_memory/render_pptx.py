@@ -699,6 +699,30 @@ def _numfmt(fmt):
     return (lambda v: _spaced(f(v))) if ((STYLE or {}).get("numbers") or {}).get("space") else f
 
 
+_NUM_IN = re.compile(r"\d[\d,]*(?:\.\d+)?")
+
+
+def _shows(label, value):
+    """True when `label` already prints the number of `value` (a printed value such as "$ 16.50"), compared at the
+    value's printed precision: "Offer: $ 16.50" shows "16.50", "Median: 41%" does not show "40%"."""
+    m = _NUM_IN.search(value or "")
+    if not m:
+        return False
+    v = m.group(0).replace(",", "")
+    dec = len(v.split(".")[1]) if "." in v else 0
+    return any(round(float(n.replace(",", "")), dec) == round(float(v), dec) for n in _NUM_IN.findall(label or ""))
+
+
+def _dedupe():
+    """Opt-in (HOR-r1): a label that already shows its value is drawn alone."""
+    return bool(((STYLE or {}).get("labels") or {}).get("dedupe"))
+
+
+def _label(label, value):
+    """`label: value`, or the label alone when it already shows the value and dedupe is on."""
+    return label if _dedupe() and _shows(label, value) else f"{label}: {value}"
+
+
 def _families():
     t = THEME
     if STYLE and STYLE.get("families"):
@@ -804,7 +828,7 @@ def _football_columns(s, sl, top, bottom):
     for ln in lines:
         color, lpt_, dash = _line_style(ln.get("emphasis"))
         line(s, f"Line: {ln['label']}", X(ln["value"]), top + pill_h, X(ln["value"]), rows_bottom, color, lpt_, dash)
-        lab = f"{ln['label']}: {f(ln['value'])}"
+        lab = _label(ln['label'], f(ln['value']))
         lw = text_w(lab, pt, True) + 0.04 * EMU_IN
         text(s, f"Line label: {ln['label']}", X(ln["value"]) + 0.03 * EMU_IN, rows_bottom + 0.04 * EMU_IN, lw, lh, [lab],
              pt, color if ln.get("emphasis") else t["text"], bold=True)
@@ -876,7 +900,7 @@ def _bars(s, sl, top, bottom):
     for ln in lns:  # each label beside its own line, sliding left from the line's end until it is clear of everything
         lx0, lx1, ly = ln["_x0"], ln["_x1"], ln["_y"]
         lab_c = emph_c if ln.get("emphasis") else colour.get(ln.get("group"), t["grey_dark"])
-        lab = f"{ln['label']}: {f(ln['value'])}"
+        lab = _label(ln['label'], f(ln['value']))
         lw = text_w(lab, pt, True) + 0.04 * EMU_IN
         others = [(o["_x0"], o["_y"] - half, o["_x1"], o["_y"] + half) for o in lns if o is not ln]
         steps = max(int((lx1 - lx0 - lw) / (slot / 4)), 0) + 1
@@ -936,9 +960,12 @@ def _football_field(s, sl, top, bottom, horizontal_bands=False, strip=None, v2=F
     gap = 0.05 * EMU_IN
     clamp = lambda bx, w: min(max(bx, x0 - pad), x1 + pad - w)
 
+    def _two(ln):  # label over value; the label alone when it already shows the value (opt-in dedupe)
+        return [ln["label"]] if _dedupe() and _shows(ln["label"], f(ln["value"])) else [ln["label"], f(ln["value"])]
+
     def options(ln):
         """(left, width, tier, align) candidates: centred, then beside the line on either side; lower tiers first."""
-        w = max(text_w(ln["label"], lpt, True), text_w(f(ln["value"]), lpt, True)) + 0.06 * EMU_IN
+        w = max(text_w(t_, lpt, True) for t_ in _two(ln)) + 0.06 * EMU_IN
         x = X(ln["value"])
         for tier in range(3):
             for bx, al in ((x - w / 2, "ctr"), (x - gap - w, "r"), (x + gap, "l")):
@@ -973,7 +1000,7 @@ def _football_field(s, sl, top, bottom, horizontal_bands=False, strip=None, v2=F
         if STYLE and STYLE.get("reference_line"):
             color = STYLE["reference_line"]["emphasis_color" if ln.get("emphasis") else "color"]
         text(s, f"Line label: {ln['label']}", bx, rows_top - (tier + 1) * tier_h - 0.04 * EMU_IN, w, tier_h,
-             [ln["label"], f(ln["value"])], lpt, color, bold=True, algn=al, anchor="b")
+             _two(ln), lpt, color, bold=True, algn=al, anchor="b")
 
     tick_h = 8 * LINE * PT + 0.08 * EMU_IN
     if strip:
@@ -1082,7 +1109,7 @@ def _football_field(s, sl, top, bottom, horizontal_bands=False, strip=None, v2=F
                 shape(s, f"Marker: {r['label']} {m['label']}", X(m["value"]) - d / 2, cy - d / 2, d, d,
                       fill=t["white"] if not ref else t["grey_dark"], prst="diamond",
                       line=_ln(t["grey_dark"] if not ref else t["white"], 0.75))
-                lab = f"{m['label']}: {f(m['value'])}"
+                lab = _label(m['label'], f(m['value']))
                 mw = text_w(lab, spt) + 0.02 * EMU_IN
                 text(s, f"Marker label: {r['label']} {m['label']}", X(m["value"]) - mw / 2,
                      cy - bar_h / 2 - small - 0.02 * EMU_IN, mw, small, [lab], spt, t["grey_dark"], algn="ctr",
