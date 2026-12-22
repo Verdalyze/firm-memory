@@ -41,3 +41,13 @@ For R14 I visually reviewed [the original p. 12](https://investors.pwpartners.co
 Run `PYTHONPATH=src:. .venv/bin/python -m scripts.capital_bridge /tmp/bridge.pptx` with a fresh path, export to PDF using LibreOffice, then read each PDF using `scripts.r07_readback.words(path,page,0)`. In the vertical interval 0.14 to 0.72, keep single-decimal strings with optional surrounding parentheses. Sort by horizontal bucket `round(35*x)`, then vertical center. All 28 ordered labels matched. Source and replay have different footnote lengths. The summary notes in the replay do not replace the full source definitions. The slide contains editable shapes, without workbook linkage. The test covers one manually mapped case and cannot establish autonomous extraction, visual preference or general transfer.
 
 After adding R15 and R16, an in-process MCP check crossed 13 roles with five formats. Sixteen combinations returned one reviewed example each. The other 49 returned no results. The new queries are `{"role":"segment_mix","canvas":"letter_landscape"}` and `{"role":"valuation_updates","canvas":"wide"}`. The [six-deal audit](layout-transfer-audit.md) used the earlier 14 examples.
+
+## Three layouts for comparisons
+
+| Lookup | Public page in filing order | Detail to preserve |
+|---|---|---|
+| R17 · forecast_comparison · wide | [J.P. Morgan, IHS, image 4](https://www.sec.gov/Archives/edgar/data/1876183/000110465926063825/tm2611054d2_ex99-c3.htm) | Four plots each have a matching rate table. Preserve the case order and accounting basis across both layers. |
+| R18 · unit_economics · letter_landscape | [Moelis, PAG, image 9](https://www.sec.gov/Archives/edgar/data/1019849/000114036126045394/ny20083135x2_exc3.htm) | Five margin bars and six company groups answer different questions. Exclude the interim period from annual compound growth. |
+| R19 · peer_multiples · wide | [William Blair, DSG, image 21](https://www.sec.gov/Archives/edgar/data/703604/000119312526377697/d75849dex99cviii.htm) | Keep peer order across periods. Exclude the target from the median and preserve which estimates support each price. |
+
+These are visual observations from raster pages. Type guidance describes relative emphasis. Native point sizes are unknown. Crossing 16 roles and five canvases through the lookup function produced 19 single matches and 61 empty results. This verifies retrieval only. Generation defaults are unchanged.

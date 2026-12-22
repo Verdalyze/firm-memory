@@ -228,6 +228,39 @@ EXAMPLES = [
             "check": "Separate committee dates from market observation dates. Verify endpoints, medians and benchmark positions by method and date. Distinguish unchanged reference ranges from updated valuation methods.",
         },
     ),
+    (
+        "JPMorgan",
+        "forecast_comparison",
+        "wide",
+        {
+            "id": "R17",
+            "layout": "Pair management and consensus columns by period. Align two rows of growth, margin or conversion rates directly below each plot. Keep the case order across metrics.",
+            "typography": "Regular upright sentence-case title. Use small bold capitals for metric headings and reserve italic text for the basis line and supporting rates.",
+            "check": "Verify the denominator and accounting basis of each rate. Distinguish equal rounded amounts from equal underlying estimates.",
+        },
+    ),
+    (
+        "Moelis",
+        "unit_economics",
+        "letter_landscape",
+        {
+            "id": "R18",
+            "layout": "Show the margin history against the proposed assumption above a peer comparison of profit per unit. Group periods by company and place each growth rate above its group.",
+            "typography": "Bold upright title. Keep any existing sector label subordinate and italic. Use compact period labels under each group.",
+            "check": "Separate actuals, interim figures and budget. Exclude the interim period from full-year compound growth. Tie each company mark to its own series.",
+        },
+    ),
+    (
+        "William Blair",
+        "peer_multiples",
+        "wide",
+        {
+            "id": "R19",
+            "layout": "Stack trailing and forward multiples in matching peer order. Mark the median across peers only. Group the target's unaffected, current and offer multiples separately by available forecast case.",
+            "typography": "Bold upright title and short metric headings above fine rules. Label each bar directly and keep basis notes keyed to the corresponding group.",
+            "check": "Recalculate the median for each period without the target. Preserve distinct management and consensus denominators and omit unsupported cases.",
+        },
+    ),
 ]
 
 SCHEMA = {
