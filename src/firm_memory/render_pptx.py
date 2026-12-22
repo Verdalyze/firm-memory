@@ -627,6 +627,8 @@ def _styled_notes(s, sl):
     fy, px1 = ft.get("y", 1) * s.h, ft.get("page_x1", 1 - STYLE.get("margin", 0.057)) * W
     fh = round(ft.get("size", 0) * s.h / PT * 2) / 2 * LINE * PT
     if top < fy + fh and fy < top + h and nt.get("x1", 1 - STYLE.get("margin", 0.057)) * W > px1 - 0.12 * EMU_IN:  # page number about 0.1 in wide
+        if nt.get("pitch") and not nt.get("_short"):  # opt-in (wave 5 AE): wrap short of the page number, as banks do
+            return _styled_notes_short(s, sl, (px1 - 0.25 * EMU_IN) / W)
         raise ValueError("notes do not fit: they would cover the page number")
     for c in range(cols):
         chunk = flat[c * per:(c + 1) * per]
@@ -634,6 +636,16 @@ def _styled_notes(s, sl):
             shape(s, "Notes" if c == 0 else f"Notes {c + 1}", x0 + c * (cw + gap), top, cw, h, anchor="t", paras=[
                 _p([_run(ln, pt, nt["color"], italic=nt.get("italic", False))], "l", pt, line=nt.get("pitch")) for ln in chunk])
     return min(top, floor) - 0.1 * EMU_IN * _AIR
+
+
+def _styled_notes_short(s, sl, x1):
+    global STYLE
+    saved = STYLE
+    STYLE = {**STYLE, "notes": {**STYLE["notes"], "x1": x1, "_short": True}}
+    try:
+        return _styled_notes(s, sl)
+    finally:
+        STYLE = saved
 
 
 def _styled_footer(s, deck, page):

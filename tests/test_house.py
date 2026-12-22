@@ -271,3 +271,11 @@ def test_type_ladder_leaves_at_most_four_sizes_and_never_grows_a_run(tmp_path):
     assert [t for _, t in a] == [t for _, t in la]
     assert all(y <= x for (x, _), (y, _) in zip(a, la))
     assert len({z for z, t in a if len(t.strip()) > 1}) > 4 >= len({z for z, t in la if len(t.strip()) > 1})
+
+
+def test_calibrated_notes_wrap_short_of_the_page_number_instead_of_raising(tmp_path):
+    import re
+    st = house.calibrate(house.rp.load_style("jp-morgan"), notes={"bottom": 0.99, "pitch": 1.2, "x1": 0.97})
+    house.rp.render(_notes_spec(), tmp_path / "n.pptx", (1333, 749), style=st)
+    x, w = map(int, re.search(r'name="Notes"/>.*?<a:off x="(\d+)" y="\d+"/><a:ext cx="(\d+)"', _xml(tmp_path / "n.pptx")[0], re.S).groups())
+    assert x + w < 0.95 * house.rp.W
