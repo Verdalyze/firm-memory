@@ -153,8 +153,9 @@ def _run(text, pt, color=None, bold=False, italic=False):
             f'<a:latin typeface="{f}"/><a:cs typeface="{f}"/></a:rPr><a:t>{esc(text) or "\u00a0"}</a:t></a:r>')  # empty: renderers fall back to 18pt
 
 
-def _p(runs, algn="l", pt=BODY_PT):
-    return (f'<a:p><a:pPr algn="{algn}"><a:lnSpc><a:spcPct val="100000"/></a:lnSpc><a:spcBef><a:spcPts val="0"/>'
+def _p(runs, algn="l", pt=BODY_PT, marL=0, marR=0):
+    m = (f' marL="{round(marL)}"' if marL else "") + (f' marR="{round(marR)}"' if marR else "")  # indent, hang
+    return (f'<a:p><a:pPr algn="{algn}"{m}><a:lnSpc><a:spcPct val="100000"/></a:lnSpc><a:spcBef><a:spcPts val="0"/>'
             f'</a:spcBef></a:pPr>{"".join(runs)}<a:endParaRPr lang="en-US" sz="{round(pt * 100)}"/></a:p>')
 
 
@@ -162,13 +163,13 @@ def _xfrm(x, y, w, h):
     return f'<a:xfrm><a:off x="{round(x)}" y="{round(y)}"/><a:ext cx="{round(w)}" cy="{round(h)}"/></a:xfrm>'
 
 
-def shape(s, name, x, y, w, h, fill=None, line=None, prst="rect", paras=None, anchor="t", vert=None, title=False):
+def shape(s, name, x, y, w, h, fill=None, line=None, prst="rect", paras=None, anchor="t", vert=None, title=False, av=""):
     nv = '<p:nvPr><p:ph type="title"/></p:nvPr>' if title else '<p:nvPr/>'
     body = "".join(paras) if paras else "<a:p><a:endParaRPr lang=\"en-US\"/></a:p>"
     v = f' vert="{vert}"' if vert else ""
     s.add(f'<p:sp><p:nvSpPr><p:cNvPr id="{s._id()}" name="{esc(name)}"/><p:cNvSpPr/>{nv}</p:nvSpPr>'
-          f'<p:spPr>{_xfrm(x, y, w, h)}<a:prstGeom prst="{prst}"><a:avLst/></a:prstGeom>{_fill(fill)}'
-          f'{line or _ln()}</p:spPr><p:txBody><a:bodyPr wrap="square" lIns="0" tIns="0" rIns="0" bIns="0" '
+          f'<p:spPr>{_xfrm(x, y, w, h)}<a:prstGeom prst="{prst}">{f"<a:avLst>{av}</a:avLst>" if av else "<a:avLst/>"}</a:prstGeom>'
+          f'{_fill(fill)}{line or _ln()}</p:spPr><p:txBody><a:bodyPr wrap="square" lIns="0" tIns="0" rIns="0" bIns="0" '
           f'anchor="{anchor}"{v}><a:noAutofit/></a:bodyPr><a:lstStyle/>{body}</p:txBody></p:sp>')
 
 
@@ -217,13 +218,44 @@ DENSE_MY = round(0.005 * EMU_IN)  # spec v2 dense tables only
 
 # --- page furniture ------------------------------------------------------------------------------------------
 
+def _family(txt):
+    """Bar colour of the method family a badge names: letter A or number 1 is the first family (Goldman A-D)."""
+    fams = _families()
+    k = ord(txt[0].upper()) - 65 if txt[:1].isalpha() else int(txt) - 1 if txt.isdigit() else 0
+    return fams[k % len(fams)][0]
+
+
+def _badge(s, txt, cx, cy, d, fill):
+    """Spec v2 section badge: a filled circle with a white letter or number (Goldman A-D, Morgan Stanley 1-4)."""
+    bpt = max(round(d / PT * 0.55 * 2) / 2, 5)
+    shape(s, f"Badge: {txt}", cx - d / 2, cy - d / 2, d, d, fill=fill, prst="ellipse", anchor="ctr",
+          paras=[_p([_run(txt, bpt, THEME["white"], True)], "ctr", bpt)])
+
+
+def _title_badge(s, sl, x, size):
+    """Where a spec v2 slide `badge` goes and where the title then starts: (badge left, title x, diameter) or None.
+    Profile badge {x, title_x, size} gives measured places (W, H); by default the badge takes the title's place and
+    the title moves right."""
+    if not (getattr(s, "v2", False) and sl.get("badge")):
+        return None
+    bd = (STYLE or {}).get("badge") or {}
+    d = bd["size"] * s.h if bd.get("size") else 0.9 * size * PT
+    bx = bd["x"] * W if "x" in bd else x
+    nx = bd["title_x"] * W if bd.get("title_x") else x if "x" in bd else x + 1.3 * d
+    return bx, nx, d
+
+
 def _header(s, sl):
     if STYLE:
         return _styled_header(s, sl)
     t = THEME
-    pt, lines = fit(sl["title"], CW, 2 * TITLE_PT * LINE * PT, TITLE_PT, TITLE_FLOOR, bold=True)
+    bdg = _title_badge(s, sl, MX, TITLE_PT)
+    tx = bdg[1] if bdg else MX
+    pt, lines = fit(sl["title"], MX + CW - tx, 2 * TITLE_PT * LINE * PT, TITLE_PT, TITLE_FLOOR, bold=True)
     h = len(lines) * pt * LINE * PT
-    text(s, "Title", MX, TITLE_Y * s.h, CW, h, lines, pt, t["primary"], bold=True, anchor="b")
+    text(s, "Title", tx, TITLE_Y * s.h, MX + CW - tx, h, lines, pt, t["primary"], bold=True, anchor="b")
+    if bdg:
+        _badge(s, sl["badge"], bdg[0] + bdg[2] / 2, TITLE_Y * s.h + (_ASC + 0.358) * pt * PT, bdg[2], _family(sl["badge"]))
     y = TITLE_Y * s.h + h + 0.03 * EMU_IN
     if sl.get("subtitle"):
         spt, sub = fit(sl["subtitle"], CW, SUB_PT * LINE * PT, SUB_PT, SUB_FLOOR, bold=True)
@@ -344,12 +376,17 @@ def _styled_header(s, sl):
     hd = st["title"]
     x = hd.get("x", st.get("margin", 0.057)) * W
     w = hd.get("x1", 1 - st.get("margin", 0.057)) * W - x
+    bdg = _title_badge(s, sl, x, TITLE_PT)
+    if bdg:
+        w, x = w - (bdg[1] - x), bdg[1]
     title = _case(sl["title"], hd.get("case"))
     pt, lines = fit(title, w, hd.get("max_lines", 2) * TITLE_PT * LINE * PT, TITLE_PT, TITLE_FLOOR, hd.get("bold", True))
     y = hd["top"] * s.h - _ASC * pt * PT
     h = len(lines) * pt * LINE * PT
     text(s, "Title", x, y, w, h, lines, pt, hd["color"], bold=hd.get("bold", True), italic=hd.get("italic", False),
          title=True)
+    if bdg:  # centred on the first line's capitals
+        _badge(s, sl["badge"], bdg[0] + bdg[2] / 2, hd["top"] * s.h + 0.358 * pt * PT, bdg[2], _family(sl["badge"]))
     y += h
     sub = st.get("subtitle")
     if sl.get("subtitle") and sub:
@@ -441,13 +478,195 @@ def _fmt(fmt):
     return lambda v: f"{pre}{_num(v):,.{dec}f}{suf}"
 
 
-def _football_field(s, sl, top, bottom, horizontal_bands=False, strip=None):
+def _numfmt(fmt):
+    """The axis/value formatter, with the profile's figure spacing ("$ 15.04") when it asks for it."""
+    f = _fmt(fmt)
+    return (lambda v: _spaced(f(v))) if ((STYLE or {}).get("numbers") or {}).get("space") else f
+
+
+def _families():
+    t = THEME
+    if STYLE and STYLE.get("families"):
+        return [tuple(c) for c in STYLE["families"]]
+    return [(t["primary"], t["primary_mid"]), (t["accent"], t["accent_light"])]
+
+
+def _line_style(emph):
+    """(colour, pt, dash) of a reference line, from the profile when it has one."""
+    t = THEME
+    color, pt, dash = (t["primary"] if emph else t["grey_dark"]), (1.5 if emph else 0.75), "dash"
+    if STYLE and STYLE.get("reference_line"):
+        rl = STYLE["reference_line"]
+        color, pt, dash = rl["emphasis_color"] if emph else rl["color"], rl.get("pt", 0.75) * (1.5 if emph else 1), rl.get("dash", "dash")
+    return color, pt, dash
+
+
+def _football_columns(s, sl, top, bottom):
+    """Spec v2 football field with `columns` (Goldman Sachs img005): Methodology | bar | Comments. A header pill over
+    each column; per row a badge, the method in bold with its basis beside it, a bar with its end values and square-
+    bullet `comments`; a rule under each row; reference groups get a rotated band; no axis or gridlines; reference
+    lines run the full height, labelled underneath. A lettered badge also picks the row's bar colour (A = first
+    family), as Goldman colours each method."""
+    t, cols = THEME, sl["columns"]
+    ax = sl["axis"]
+    lo, hi = float(ax["min"]), float(ax["max"])
+    if hi <= lo:
+        raise ValueError("axis needs max > min")
+    f = _numfmt(ax.get("format"))
+    Z = lambda a, b: (MX + a * CW, (b - a) * CW)          # zones as fractions of the content width (img005)
+    (bdx, bdw), (bnx, bnw), (mx, mw), (sx, sw), (cx, cw), (kx, kw) = (
+        Z(0, .05), Z(.062, .082), Z(.088, .21), Z(.215, .34), Z(.35, .54), Z(.55, 1.0))
+    pill_h, pt = 0.032 * s.h, BODY_PT
+    lh = pt * LINE * PT
+    for name, x, w in ((cols.get("method"), mx, sx + sw - mx), (cols.get("chart"), cx, cw), (cols.get("comments"), kx, kw)):
+        if name:
+            shape(s, f"Column header: {name}", x, top, w, pill_h, fill=t["primary"], prst="roundRect", anchor="ctr",
+                  paras=[_p([_run(name, pt + 1, t["white"], True)], "ctr", pt + 1)])
+    lines = [ln for ln in sl.get("lines") or [] if _known(ln["value"])]
+    rows_top, rows_bottom = top + pill_h + 0.08 * EMU_IN, bottom - (2 * lh if lines else 0)
+    rows = [(g, r) for g in sl["groups"] for r in g["rows"]]
+    if not rows:
+        raise ValueError("football field has no rows")
+    pitch = (rows_bottom - rows_top) / len(rows)
+    pad = 0.55 * EMU_IN                                   # room for end values inside the chart column
+    X = lambda v: cx + pad + (_num(v) - lo) / (hi - lo) * (cw - 2 * pad)
+    bar_h = min((STYLE.get("bar_height") if STYLE else None) or 0.5, 0.8) * pitch
+    ref_c = tuple(STYLE["reference_family"]) if STYLE and STYLE.get("reference_family") else (t["grey_light"], t["grey"])
+    fams, fam, y = _families(), 0, rows_top
+    for gi, g in enumerate(sl["groups"]):
+        if not g["rows"]:
+            continue
+        ref = g.get("reference")
+        if ref:
+            gh = pitch * len(g["rows"])
+            bpt, bl = fit(g["name"], gh - 0.08 * EMU_IN, bnw, pt, 6, bold=True)
+            shape(s, f"Band: {g['name']}", bnx, y + 0.04 * EMU_IN, bnw, gh - 0.08 * EMU_IN, fill=t["grey_faint"],
+                  anchor="ctr", vert="vert270", paras=[_p([_run(ln, bpt, t["grey_dark"], True, True)], "ctr", bpt) for ln in bl])
+        for r in g["rows"]:
+            cy = y + pitch / 2
+            bar_c = ref_c[0] if ref else _family(r["badge"]) if r.get("badge") else fams[fam % len(fams)][0]
+            if r.get("badge"):
+                _badge(s, r["badge"], bdx + bdw / 2, cy, min(0.045 * s.h, 0.7 * pitch, bdw), bar_c)
+            for name, x, w, txt, bold in (("Label", mx, mw, r["label"], True), ("Basis", sx, sw, r.get("basis"), False)):
+                if txt:
+                    lpt, ll = fit(txt, w - 0.05 * EMU_IN, pitch - 0.06 * EMU_IN, pt, BODY_FLOOR, bold=bold)
+                    text(s, f"{name}: {r['label']}", x, cy - len(ll) * lpt * LINE * PT / 2, w, len(ll) * lpt * LINE * PT,
+                         ll, lpt, t["text"], bold=bold)
+            if _known(r["low"]) and _known(r["high"]):
+                bx0, bx1 = X(r["low"]), X(r["high"])
+                if bx1 < bx0:
+                    raise ValueError(f"{r['label']}: low above high")
+                shape(s, f"Bar: {r['label']}", bx0, cy - bar_h / 2, max(bx1 - bx0, 0.02 * EMU_IN), bar_h, fill=bar_c)
+                for v, xx, al in ((r["low"], bx0 - 0.04 * EMU_IN, "r"), (r["high"], bx1 + 0.04 * EMU_IN, "l")):
+                    vw = text_w(f(v), pt, True) + 0.02 * EMU_IN
+                    text(s, f"Value: {r['label']} {v}", xx - vw if al == "r" else xx, cy - lh / 2, vw, lh, [f(v)], pt,
+                         t["text"], bold=True, algn=al, anchor="ctr")
+            com = r.get("comments") or []
+            if com:
+                cpt, ind = pt - 0.5, 0.16 * EMU_IN
+                for cpt in [cpt - k * 0.5 for k in range(4)]:
+                    wrapped = [_wrap(c, cpt, kw - ind) for c in com]
+                    n = sum(len(w) for w in wrapped if w)
+                    if all(wrapped) and n * cpt * LINE * PT <= pitch - 0.06 * EMU_IN:
+                        break
+                else:
+                    raise ValueError(f"comments for {r['label']!r} do not fit")
+                clh = cpt * LINE * PT
+                cy0 = cy - n * clh / 2
+                shape(s, f"Comments: {r['label']}", kx, cy0, kw, n * clh, paras=[
+                    _p([_run(ln, cpt, t["text"])], "l", cpt, ind) for w in wrapped for ln in w])
+                for i, w in enumerate(wrapped):
+                    text(s, f"Comment mark: {r['label']} {i}", kx, cy0, ind, clh, ["\u25a0"], cpt * 0.7, t["primary"],
+                         anchor="ctr")
+                    cy0 += len(w) * clh
+            for x, w in ((mx, sx + sw - mx), (kx, kw)):
+                line(s, f"Row rule: {r['label']}", x, y + pitch, x + w, y + pitch, t["grey"], 0.75)
+            fam += 0 if ref or r.get("badge") else 1
+            y += pitch
+    for ln in lines:
+        color, lpt_, dash = _line_style(ln.get("emphasis"))
+        line(s, f"Line: {ln['label']}", X(ln["value"]), top + pill_h, X(ln["value"]), rows_bottom, color, lpt_, dash)
+        lab = f"{ln['label']}: {f(ln['value'])}"
+        lw = text_w(lab, pt, True) + 0.04 * EMU_IN
+        text(s, f"Line label: {ln['label']}", X(ln["value"]) + 0.03 * EMU_IN, rows_bottom + 0.04 * EMU_IN, lw, lh, [lab],
+             pt, color if ln.get("emphasis") else t["text"], bold=True)
+
+
+def _bars(s, sl, top, bottom):
+    """Spec v2 `bars` layout (Goldman Sachs precedents, img008): one column per deal coloured by its `group`, its value
+    on top, a legend, horizontal median/mean `lines` over a run of columns (`from`..`to`, 0-based) and `rows` of deal
+    facts centred under the columns."""
+    t = THEME
+    f = _numfmt(sl.get("format"))
+    bars, rows = sl.get("bars") or [], sl.get("rows") or []
+    if not bars or not all(_known(b["value"]) and _num(b["value"]) >= 0 for b in bars):
+        raise ValueError("bars need one known, non-negative value each")
+    if any(len(r["cells"]) != len(bars) for r in rows):
+        raise ValueError("each bars row needs one cell per bar")
+    groups = list(dict.fromkeys(b.get("group", "") for b in bars))
+    fams = _families()
+    colour = {g: fams[i % len(fams)][0] for i, g in enumerate(groups)}
+    for pt in [BODY_PT - k * 0.5 for k in range(int((BODY_PT - BODY_FLOOR) * 2) + 1)]:
+        lh = pt * LINE * PT
+        label_w = min(max([text_w(w, pt, True) for r in rows for w in r["label"].split()]
+                          + [text_w(w, pt, True) + 0.2 * EMU_IN for g in groups for w in g.split()] + [0]) + 0.2 * EMU_IN,
+                      0.2 * CW)
+        slot = (CW - label_w) / len(bars)
+        cells = [[_wrap(c, pt, slot - 0.08 * EMU_IN) for c in r["cells"]] for r in rows]
+        labels = [_wrap(r["label"], pt, label_w - 0.1 * EMU_IN, True) for r in rows]
+        if all(labels) and all(all(c) for c in cells):
+            hs = [max([len(l)] + [len(c) for c in cs]) * lh + 0.14 * EMU_IN for l, cs in zip(labels, cells)]
+            if bottom - top - sum(hs) > 0.4 * (bottom - top):
+                break
+    else:
+        raise ValueError("bars rows do not fit")
+    ax0 = MX + label_w
+    base = bottom - sum(hs) - 0.1 * EMU_IN
+    k = (base - top - 1.6 * lh) / max(_num(b["value"]) for b in bars)
+    line(s, "Bars axis", ax0, base, MX + CW, base, t["grey"], 0.75)
+    for i, b in enumerate(bars):
+        bh = _num(b["value"]) * k
+        bx, bw = ax0 + (i + 0.175) * slot, 0.65 * slot
+        shape(s, f"Column {i}", bx, base - bh, bw, bh, fill=colour[b.get("group", "")])
+        text(s, f"Column value {i}", bx - 0.1 * EMU_IN, base - bh - lh - 0.03 * EMU_IN, bw + 0.2 * EMU_IN, lh,
+             [f(b["value"])], pt, t["text"], bold=True, algn="ctr")
+    emph_c = ((STYLE or {}).get("bars") or {}).get("emphasis_color") or _line_style(True)[0]
+    for ln in sl.get("lines") or []:
+        if not _known(ln["value"]):
+            continue
+        i0, i1 = ln.get("from", 0), ln.get("to", len(bars) - 1)
+        lx0, lx1, ly = ax0 + (i0 + 0.05) * slot, ax0 + (i1 + 0.95) * slot, base - _num(ln["value"]) * k
+        stroke, lab_c = ((emph_c, emph_c) if ln.get("emphasis") else
+                         (t["accent_light"], colour[ln["group"]]) if ln.get("group") in colour else (t["grey"], t["grey_dark"]))
+        line(s, f"Bars line: {ln['label']}", lx0, ly, lx1, ly, stroke, 2.25)
+        lab = f"{ln['label']}: {f(ln['value'])}"
+        lw = text_w(lab, pt, True) + 0.04 * EMU_IN
+        text(s, f"Bars line label: {ln['label']}", lx1 - lw, ly - lh - 0.02 * EMU_IN, lw, lh, [lab], pt, lab_c,
+             bold=True, algn="r")
+    ly = top
+    for g in groups:
+        if g:
+            gl = _wrap(g, pt, label_w - 0.3 * EMU_IN, True) or [g]
+            shape(s, f"Legend swatch: {g}", MX, ly + 0.02 * EMU_IN, 0.14 * EMU_IN, 0.14 * EMU_IN, fill=colour[g])
+            text(s, f"Legend: {g}", MX + 0.2 * EMU_IN, ly, label_w - 0.2 * EMU_IN, len(gl) * lh, gl, pt, colour[g],
+                 bold=True)
+            ly += len(gl) * lh + 0.08 * EMU_IN
+    y = base + 0.1 * EMU_IN
+    for r, l, cs, h in zip(rows, labels, cells, hs):
+        text(s, f"Bars row: {r['label']}", MX, y, label_w, h, l, pt, t["text"], bold=True, anchor="ctr")
+        for i, c in enumerate(cs):
+            text(s, f"Bars cell: {r['label']} {i}", ax0 + i * slot, y, slot, h, c, pt, t["text"], algn="ctr", anchor="ctr")
+        y += h
+        line(s, f"Bars rule: {r['label']}", MX, y, MX + CW, y, t["grey_light"], 0.75)
+
+
+def _football_field(s, sl, top, bottom, horizontal_bands=False, strip=None, v2=False):
     t = THEME
     ax = sl["axis"]
     lo, hi, step = float(ax["min"]), float(ax["max"]), float(ax["step"])
     if hi <= lo or step <= 0:
         raise ValueError("axis needs max > min and step > 0")
-    f = _fmt(ax.get("format"))
+    f = _numfmt(ax.get("format"))
     band_w = (1.35 if horizontal_bands else 0.28) * EMU_IN
     label_x = MX + band_w + 0.1 * EMU_IN
     # Preserve row label space when widening method bands.
@@ -456,6 +675,11 @@ def _football_field(s, sl, top, bottom, horizontal_bands=False, strip=None):
     x0, x1 = MX + label_w + band_w + 0.1 * EMU_IN + pad, MX + CW - pad
     k = (x1 - x0) / (hi - lo)
     X = lambda v: x0 + (_num(v) - lo) * k
+    badges = v2 and any(r.get("badge") for g in sl["groups"] for r in g["rows"])
+    bd_d = 0.2 * EMU_IN
+    if badges:  # spec v2 row badges sit between the band and the label (Morgan Stanley A-C, 1-4)
+        label_x, label_w = label_x + bd_d + 0.06 * EMU_IN, label_w - bd_d - 0.06 * EMU_IN
+    callouts = []
 
     # reference-line labels at the top, in as many tiers as needed to avoid collisions
     lpt = 7.5
@@ -537,9 +761,7 @@ def _football_field(s, sl, top, bottom, horizontal_bands=False, strip=None):
              algn="ctr")
     line(s, "Axis", x0, axis_y, x1, axis_y, t["grey"], 0.75)
 
-    families = [(t["primary"], t["primary_mid"]), (t["accent"], t["accent_light"])]
-    if STYLE and STYLE.get("families"):
-        families = [tuple(c) for c in STYLE["families"]]
+    families = _families()
     y = rows_top
     foreground = []
     fam = 0
@@ -564,6 +786,10 @@ def _football_field(s, sl, top, bottom, horizontal_bands=False, strip=None):
         txt_c = t["grey_dark"] if ref else t["text"]
         for r in g["rows"]:
             cy = y + pitch / 2
+            if badges and r.get("badge"):
+                _badge(s, r["badge"], MX + band_w + 0.1 * EMU_IN + bd_d / 2, cy, min(bd_d, 0.8 * pitch), bar_c)
+            if v2 and r.get("callout") and _known(r["low"]) and _known(r["high"]):
+                callouts.append((r, cy))
             # row label and basis
             lpt_, ll = fit(r["label"], label_w, 9 * LINE * PT, 9, 7, bold=True)
             bl, bpt_ = [], 7
@@ -614,17 +840,30 @@ def _football_field(s, sl, top, bottom, horizontal_bands=False, strip=None):
 
     # reference lines on top of the bars
     for (_, _, tier, _), ln in placed:
-        emph = ln.get("emphasis")
-        color, lpt_, dash = (t["primary"] if emph else t["grey_dark"]), (1.5 if emph else 0.75), "dash"
-        if STYLE and STYLE.get("reference_line"):
-            rl = STYLE["reference_line"]
-            color = rl["emphasis_color"] if emph else rl["color"]
-            lpt_, dash = rl.get("pt", 0.75) * (1.5 if emph else 1), rl.get("dash", "dash")
+        color, lpt_, dash = _line_style(ln.get("emphasis"))
         line(s, f"Line: {ln['label']}", X(ln["value"]), rows_top - tier * tier_h - 0.04 * EMU_IN, X(ln["value"]),
              axis_y, color, lpt_, dash)
     s.parts.extend(foreground)
+    for r, cy in callouts:
+        _callout(s, r, cy, bar_h, X, x1 + pad)
     if strip:
         _strip(s, strip, X, f, axis_y + 0.04 * EMU_IN, strip_rh, k * step, lo, hi)
+
+
+def _callout(s, r, cy, bar_h, X, right):
+    """Spec v2 row `callout` (Morgan Stanley p9 margin sensitivity): a boxed note above the row at the chart's right
+    edge, its pointer on the bar's top near the low end."""
+    t, pt = THEME, 7.5
+    w = 0.16 * W
+    cpt, cl = fit(r["callout"], w - 0.1 * EMU_IN, 5 * pt * LINE * PT, pt, 6, bold=True)
+    h = len(cl) * cpt * LINE * PT + 0.1 * EMU_IN
+    bx, by = right - w, cy - bar_h / 2 - 0.2 * EMU_IN - h
+    tx, ty = X(r["low"]) + 0.25 * (X(r["high"]) - X(r["low"])), cy - bar_h / 2
+    av = (f'<a:gd name="adj1" fmla="val {round((tx - bx - w / 2) / w * 100000)}"/>'
+          f'<a:gd name="adj2" fmla="val {round((ty - by - h / 2) / h * 100000)}"/>')
+    shape(s, f"Callout: {r['label']}", bx, by, w, h, fill=t["white"], line=_ln(t["grey_dark"], 0.75),
+          prst="wedgeRectCallout", anchor="ctr", av=av,
+          paras=[_p([_run(ln, cpt, t["text"], True)], "ctr", cpt) for ln in cl])
 
 
 def _strip(s, strip, X, f, y, rh, cell_w, lo, hi):
@@ -681,11 +920,21 @@ def _is_num(c):
     return bool(re.fullmatch(r"[\s$€£(+−–-]*[\d.,]+[\s%xX)bnmk]*", c or "")) or c in ("n.a.", "n.m.", "–", "")
 
 
+IND = round(0.1 * EMU_IN)  # spec v2 ratio rows: label indent
+
+
+def _spaced(c):
+    """Profile numbers.space (Goldman): "$ 5,722", "9.3 %", "6.8 x"."""
+    c = re.sub(r"^(\(?)([$€£])(?=\d)", r"\1\2 ", c)
+    return re.sub(r"(?<=\d)([%x])(?=\)?$)", r" \1", c)
+
+
 def _natural(cols, rows, pt):
     """Width each column needs unwrapped: widest body cell, or the widest header word (headers may wrap)."""
     out = []
     for j, c in enumerate(cols):
-        body = max((text_w(r["cells"][j], pt, r.get("style") == "subtotal") for r in rows), default=0)
+        body = max((text_w(r["cells"][j], pt, r.get("style") == "subtotal") + (IND if j == 0 and r.get("_ratio") else 0)
+                    for r in rows), default=0)
         head = max((text_w(wd, pt, True) for wd in c.split()), default=0)
         out.append(max(body, head) + 2 * CELL_MX + 0.08 * EMU_IN)
     return out
@@ -704,7 +953,8 @@ def _table_layout(cols, rows, w, h, my=None):
             nat[0] = w - rest
         widths = [n + (w - sum(nat)) / len(nat) for n in nat]
         heads = [_wrap(c, pt, cw - 2 * CELL_MX, True) for c, cw in zip(cols, widths)]
-        body = [[_wrap(c, pt, cw - 2 * CELL_MX, r.get("style") in ("subtotal", "highlight")) for c, cw in zip(r["cells"], widths)]
+        body = [[_wrap(c, pt, cw - 2 * CELL_MX - (IND if j == 0 and r.get("_ratio") else 0),
+                       r.get("style") in ("subtotal", "highlight")) for j, (c, cw) in enumerate(zip(r["cells"], widths))]
                 for r in rows]
         if None in heads or any(None in r for r in body):
             continue  # a word wider than its column (bold highlight cells are measured regular in _natural)
@@ -719,8 +969,9 @@ def _table_layout(cols, rows, w, h, my=None):
         if need > h:
             continue
         spare = min((h - need) / max(len(rows), 1), 0.3 * EMU_IN - (lh + pad), 0.06 * EMU_IN)  # air, capped
-        if STYLE:
+        if STYLE:  # air: the house's own spare per row; justify: what it may stretch to fill a page (em caps)
             spare = min(spare, STYLE["body"].get("air", 0) * pt * PT)
+            spare = max(spare, min((h - need) / max(len(rows), 1), STYLE["body"].get("justify", 0) * pt * PT))
         return pt, widths, heads, body, head_h, [n * lh + pad + max(spare, 0) for n in lines]
     return None
 
@@ -730,13 +981,20 @@ def _table_panel(s, p, x, y, w, h, v2=False):
     cols = p["columns"]
     align = p.get("align") or ["left"] + ["right"] * (len(cols) - 1)
     rows = p["rows"]
+    nums = (STYLE or {}).get("numbers") or {}
+    if v2:  # ratio rows (% Growth, % Margin): italic, label indented; an explicit style wins
+        rows = [dict(r, _ratio=r.get("style") == "ratio" or (not r.get("style") and r["cells"][0].lstrip().startswith("%")))
+                for r in rows]
+    if nums.get("space"):
+        rows = [dict(r, cells=[_spaced(c) if j and _is_num(c) else c for j, c in enumerate(r["cells"])]) for r in rows]
     spanners = (p.get("spanners") or []) if v2 else []
     span_h = (BODY_PT * LINE * PT + 0.08 * EMU_IN) if spanners else 0
-    lay = _table_layout(cols, rows, w, h - span_h)
+    note_h = (BODY_PT * LINE * PT + 0.1 * EMU_IN) if v2 and p.get("mark_note") else 0
+    lay = _table_layout(cols, rows, w, h - span_h - note_h)
     my = None
     if lay is None and v2:  # dense: bank row pitch is ~1.25x the type size; ours with default padding ~1.9x
         my = DENSE_MY
-        lay = _table_layout(cols, rows, w, h - span_h, my)
+        lay = _table_layout(cols, rows, w, h - span_h - note_h, my)
     if lay is None:
         raise ValueError(f"table {p.get('title')!r} does not fit its panel ({len(rows)} rows, {len(cols)} columns)")
     pt, widths, heads, body, head_h, row_hs = lay
@@ -759,19 +1017,49 @@ def _table_panel(s, p, x, y, w, h, v2=False):
     rule = lambda k, d: tuple(tb[k]) if tb.get(k) else (None, 0) if k in tb else d  # null in a profile: no rule
     row_rule, last_rule = rule("row_rule", (t["grey_light"], 0.5)), rule("last_rule", (t["grey"], 0.75))
     hil_rule = rule("highlight_rule", None)
+    hang = {j for j in range(1, len(cols)) if nums.get("hang_parens")
+            and any(_is_num(r["cells"][j]) and r["cells"][j].rstrip().endswith(")") for r in rows)}
+    paren = 333 / 1000 * pt * PT                  # Arial ")" advance: positives hang so digits align
     for i, (r, cells, rh) in enumerate(zip(rows, body, row_hs)):
         sub, hil = r.get("style") == "subtotal", r.get("style") == "highlight"
-        last = i == len(rows) - 1
+        last, ital = i == len(rows) - 1, r.get("_ratio", False)
+        color = (tb.get("key_color") or t["text"]) if sub or hil else t["text"]
+        mr = lambda j, c: paren if j in hang and _is_num(c) and c.strip() and not c.rstrip().endswith(")") else 0
         trs.append({"h": rh, **({"my": my} if my is not None else {}), "cells": [
-            {"paras": [_p([_run(ln, pt, t["text"], sub or hil)], al(align[j]) if not (j and _is_num(c))
-                          else "r", pt) for ln in cells[j]],
-             "fill": t["tint"] if hil else None,
+            {"paras": [_p([_run(ln, pt, color, sub or hil, ital)], al(align[j]) if not (j and _is_num(c))
+                          else "r", pt, IND if ital and not j else 0, mr(j, c)) for ln in cells[j]],
+             "fill": (tb["key_fill"] if "key_fill" in tb else t["tint"]) if hil else None,
              "top": (dark if sub and not (i and rows[i - 1].get("style") == "subtotal")
                      else hil_rule if hil else None),
              "bottom": last_rule if last else hil_rule if hil and hil_rule and hil_rule[0] else row_rule}
             for j, c in enumerate(r["cells"])]})
     table(s, f"Table: {p.get('title', '')}", x, y, widths, trs)
-    return y + head_h + sum(row_hs)
+    bottom = y + head_h + sum(row_hs)
+    if v2 and (p.get("marks") or p.get("mark_note")):
+        return _marks(s, p, x, y + head_h, widths, row_hs, rows, align, pt, bottom, x + w)
+    return bottom
+
+
+def _marks(s, p, x, y, widths, row_hs, rows, align, pt, bottom, right):
+    """Spec v2 cross-references (Morgan Stanley p18-19): a red ellipse round each marked cell ([row, column]) and,
+    under the table, a sample ellipse with `mark_note` ("High / Low shown on p. 9"); returns the panel's bottom."""
+    red = "C00000"
+    for ri, cj in p.get("marks") or []:
+        c = rows[ri]["cells"][cj]
+        tw, cx0 = text_w(c, pt), x + sum(widths[:cj])
+        a = "right" if cj and _is_num(c) else align[cj]
+        mid = {"right": cx0 + widths[cj] - CELL_MX - tw / 2, "left": cx0 + CELL_MX + tw / 2}.get(a, cx0 + widths[cj] / 2)
+        ry, rh = y + sum(row_hs[:ri]), row_hs[ri]
+        ew, eh = tw + 0.2 * EMU_IN, rh * 1.25
+        shape(s, f"Mark {ri},{cj}", mid - ew / 2, ry + rh / 2 - eh / 2, ew, eh, prst="ellipse", line=_ln(red, 1))
+    if p.get("mark_note"):
+        lh = pt * LINE * PT
+        nw = text_w(p["mark_note"], pt) + 0.04 * EMU_IN
+        ny = bottom + 0.06 * EMU_IN
+        text(s, "Mark note", right - nw, ny, nw, lh, [p["mark_note"]], pt, algn="r")
+        shape(s, "Mark sample", right - nw - 0.45 * EMU_IN, ny, 0.35 * EMU_IN, lh, prst="ellipse", line=_ln(red, 1))
+        bottom = ny + lh
+    return bottom
 
 
 def _labelled_panel(s, p, x, y, w, h):
@@ -817,6 +1105,8 @@ def _grid_panel(s, p, x, y, w, h):
     (`base`: [row, column], default the centre)."""
     t = THEME
     cols, rows = p["columns"], p["rows"]
+    if ((STYLE or {}).get("numbers") or {}).get("space"):
+        rows = [dict(r, cells=[_spaced(c) for c in r["cells"]]) for r in rows]
     base = p.get("base") or [len(rows) // 2, len(cols) // 2]
     base_fill = ((STYLE.get("grid") or {}).get("base_fill", t["tint"])) if STYLE else t["tint"]
     band_w = 0.22 * EMU_IN
@@ -830,7 +1120,8 @@ def _grid_panel(s, p, x, y, w, h):
             break
     else:
         raise ValueError(f"grid {p.get('title')!r} does not fit its panel")
-    rh = min(rh + 0.04 * EMU_IN, h / (len(rows) + 2))           # a little air when there is room
+    stretch = STYLE["body"].get("justify", 0) * pt * PT if STYLE else 0
+    rh = min(rh + 0.04 * EMU_IN + stretch, h / (len(rows) + 2))  # a little air when there is room
     cw = min((tw - lw) / len(cols), 1.6 * cw)                      # compact: banks never stretch a 3x3 grid
     tw = lw + cw * len(cols)
     shape(s, f"Grid header: {p.get('col_header', '')}", tx + lw, y, cw * len(cols), rh, fill=t["primary"],
@@ -853,16 +1144,19 @@ def _grid_panel(s, p, x, y, w, h):
 def _bullets_panel(s, p, x, y, w, h):
     """Spec v2 commentary column (Morgan Stanley p19): one bullet per row, wrapped, top-aligned."""
     t, ind = THEME, 0.14 * EMU_IN
+    lv = [min(max(r.get("level", 1), 1), 2) for r in p["rows"]]  # level 2: an en-dash sub-point (Morgan Stanley)
     for pt in [BODY_PT - k * 0.5 for k in range(int((BODY_PT - BODY_FLOOR) * 2) + 1)]:
         lh = pt * LINE * PT
-        wrapped = [_wrap(r["cells"][0], pt, w - ind) for r in p["rows"]]
+        wrapped = [_wrap(r["cells"][0], pt, w - ind * n) for r, n in zip(p["rows"], lv)]
         if all(wrapped) and sum(len(b) * lh + 0.08 * EMU_IN for b in wrapped) <= h:
             break
     else:
         raise ValueError(f"bullets {p.get('title')!r} do not fit")
-    for i, b in enumerate(wrapped):
-        text(s, f"Bullet mark {i}", x, y, ind, lh, ["\u2022"], pt, t["primary"])
-        text(s, f"Bullet {i}", x + ind, y, w - ind, len(b) * lh, b, pt)
+    if p.get("divider"):  # a rule between the rationale column and the exhibit beside it
+        line(s, "Divider", x + w + 0.15 * EMU_IN, y, x + w + 0.15 * EMU_IN, y + h, t["grey_light"], 0.75)
+    for i, (b, n) in enumerate(zip(wrapped, lv)):
+        text(s, f"Bullet mark {i}", x + ind * (n - 1), y, ind, lh, ["\u2022" if n == 1 else "\u2013"], pt, t["primary"])
+        text(s, f"Bullet {i}", x + ind * n, y, w - ind * n, len(b) * lh, b, pt)
         y += len(b) * lh + 0.08 * EMU_IN
 
 
@@ -1007,11 +1301,15 @@ def _tables(s, sl, top, bottom, column_fallback=False, v2=False):
 
 def _slide_xml(sl, deck, page, h, horizontal_bands=False, column_fallback=False, v2=False):
     s = _Slide(h)
-    s.deck = deck
+    s.deck, s.v2 = deck, v2
     top = _header(s, sl)
     bottom = _notes(s, sl) - 0.12 * EMU_IN
-    if sl["layout"] == "football_field":
-        _football_field(s, sl, top, bottom, horizontal_bands, sl.get("strip") if v2 else None)
+    if v2 and sl["layout"] == "football_field" and sl.get("columns"):
+        _football_columns(s, sl, top, bottom)
+    elif v2 and sl["layout"] == "bars":
+        _bars(s, sl, top, bottom)
+    elif sl["layout"] == "football_field":
+        _football_field(s, sl, top, bottom, horizontal_bands, sl.get("strip") if v2 else None, v2)
     elif sl["layout"] == "tables":
         _tables(s, sl, top, bottom, column_fallback, v2)
     else:

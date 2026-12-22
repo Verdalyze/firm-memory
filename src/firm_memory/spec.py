@@ -11,7 +11,7 @@ LAYOUTS = {"football_field", "tables"}
 _NUM = re.compile(r"(\$\s?)?\(?(-?(?:\d{1,3}(?:,\d{3})+|\d+)(?:\.\d+)?)\)?\s?(%|x\b|×)?")
 _EMOJI = re.compile("[\U0001F300-\U0001FAFF☀-➿]")
 _TAKEAWAY = re.compile(r"\b(key\s+)?take-?aways?\b|\bsummary box\b|\bkey messages?\b", re.I)
-_SKIP_KEYS = {"layout", "kind", "style", "align", "format", "axis", "emphasis", "reference", "spec"}
+_SKIP_KEYS = {"layout", "kind", "style", "align", "format", "axis", "emphasis", "reference", "spec", "badge"}
 
 
 def _value(s: str) -> float:
@@ -102,8 +102,9 @@ def check(spec: dict, facts: str) -> list[str]:
                 probs.append(f"number {text!r}: not in the facts and no receipt")
     for i, s in enumerate(spec.get("slides", []), 1):
         lay = s.get("layout")
-        if lay not in LAYOUTS:
-            probs.append(f"slide {i}: layout {lay!r} is not one of {sorted(LAYOUTS)}")
+        layouts = LAYOUTS | ({"bars"} if spec.get("spec") == 2 else set())
+        if lay not in layouts:
+            probs.append(f"slide {i}: layout {lay!r} is not one of {sorted(layouts)}")
         titles = [s.get("title", "")] + [p.get("title", "") for p in s.get("panels", [])]
         if len(s.get("title", "")) > 90:
             probs.append(f"slide {i}: title longer than 90 characters")
