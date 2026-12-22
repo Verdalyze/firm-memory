@@ -1,0 +1,7 @@
+# Source-led reconstruction review
+
+[Select Medical filing](https://www.sec.gov/Archives/edgar/data/1320414/000110465926043531/tm2611660d2_ex99-cxiii.htm), image 005, printed page 4. The prior exhibit reduced six ranges to four, dropped the comments column and introduced a navy and orange headline convention. Restored the original two-line title, logo crop, method colors, comments, scale and reference rows. The printed second range and page 6 support $14.04 to $25.72. A nonvisible editing note conflicts with the page. The printed evidence controls.
+
+Run the modules scripts.axis_select, scripts.axis_golden, scripts.axis_surgery and scripts.operating_grid, then scripts.axis_review. The four local comparisons under corpus/research/axis-v2 use the original page, earlier version and new editable reconstruction. No generated assets are tracked. See [Golden](Axis-golden.md), [Surgery](Axis-surgery.md) and [IHS](IHS-chart-results.md).
+
+I inspected the full pages and both comparisons. The Select rules are darker than the raster, Golden's heading is narrower, Surgery's notes approach the bottom trim and IHS has a slight subtitle-width difference. The IHS rates require independent edits. These are manually specified reference layouts with access to the originals. They demonstrate rendering capability. A blind generation test must withhold the target page and freeze the inferred template before comparison.
