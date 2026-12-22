@@ -120,3 +120,15 @@ def test_post_without_grammar_leaves_file_alone(tmp_path):
     before = p.read_bytes()
     cs.post(p, None)
     assert p.read_bytes() == before
+
+
+def test_post_keeps_a_single_bottom_label_in_place(tmp_path):
+    sl = {"layout": "football_field", "title": "T", "axis": {"min": "6", "max": "16", "step": "2"},
+          "columns": {"method": "Methodology", "chart": "Value", "comments": "Notes"},
+          "lines": [{"label": "Offer", "value": "8.25", "emphasis": True}],
+          "groups": [{"name": "M", "rows": [{"label": "DCF", "low": "7.00", "high": "14.80", "comments": ["a"]}]}]}
+    p = _render(tmp_path, sl)
+    off = lambda: re.search(r'name="Line label: Offer".*?<a:off x="(\d+)"', _xml(p), re.S).group(1)
+    x0 = off()
+    cs.post(p, cs.GRAMMARS["gs"])
+    assert off() == x0

@@ -196,7 +196,10 @@ def post(pptx, g, slide_w=12192000):
     for i, s in enumerate(bottom):
         lx = lines[_name(s)[len("Line label: "):]][0]
         _, y, w, h = _box(s)
-        cands = [lx + _GAP, lx - _GAP - w] if i else [lx - _GAP - w, lx + _GAP]
+        if len(bottom) == 1:  # one label: where the renderer put it (right of its line, as GS prints it)
+            cands = [_box(s)[0]]
+        else:
+            cands = [lx + _GAP, lx - _GAP - w] if i else [lx - _GAP - w, lx + _GAP]
         cands = [c for c in cands if 0 <= c <= slide_w - w] or [min(max(lx - w // 2, 0), slide_w - w)]
         tier = 0
         while True:
