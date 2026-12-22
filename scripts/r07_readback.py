@@ -17,7 +17,7 @@ STUDY = ROOT / "second/r07"
 OUT = ROOT / "second/readback"
 
 
-def cells(path, page):
+def cells(path, page, *, include_labels=False):
     with ZipFile(path.with_suffix(".pptx")) as z:
         tree = ET.fromstring(z.read(f"ppt/slides/slide{page}.xml"))
         size = ET.fromstring(z.read("ppt/presentation.xml")).find("{*}sldSz")
@@ -36,8 +36,10 @@ def cells(path, page):
             if not i:
                 years = values
             for j, (v, width) in enumerate(zip(values, widths, strict=True)):
-                if j:
+                if j or include_labels:
                     kind = "year" if not i else "missing" if v == "n/a" else "value"
+                    if not j:
+                        kind = "label"
                     yield (kind, values[0], years[j], v, (x/w, y/h, (x+width)/w, (y+height)/h))
                 x += width
             y += height
