@@ -121,3 +121,10 @@ def test_deal_terms_keeps_decimals_inside_a_sentence_and_ignores_award_payouts()
              "$9.00 in cash. Each SAR will be converted into the right to receive a cash payment equal to the excess.")
     assert deal_terms(proxy) == ("Each share of common stock, par value $0.01 per share, will be converted into the "
                                  "right to receive $9.00 in cash.")
+
+
+def test_deal_terms_keeps_the_price_of_a_very_long_consideration_sentence():
+    from firm_memory.deck import deal_terms
+    proxy = "Each share " + "subject to exceptions " * 70 + "will convert into the right to receive $11.45 in cash plus one DAP right" + ", and further terms" * 150 + "."
+    t = deal_terms(proxy)
+    assert "right to receive $11.45 in cash plus one DAP right" in t and len(t) <= 1200

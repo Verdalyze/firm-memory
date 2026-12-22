@@ -94,7 +94,11 @@ def deal_terms(proxy: str, limit: int = 2) -> str:
     """The proxy's merger-consideration sentences, so the offer is a stated fact rather than one the model infers."""
     sentences = re.split(r"(?<=[.?!])\s+", " ".join(proxy.split()))  # a decimal point is never followed by a space
     found = [x for x in sentences if re.search(r"right to receive \$\s?\d", x)]
-    return " ".join(list(dict.fromkeys(" ".join(x.split()) for x in found))[:limit])[:1200]
+    def clip(x, width=1200 // limit):  # a long sentence keeps a window around its price, never just its start
+        i = re.search(r"right to receive \$", x).start()
+        a = max(0, min(i - width // 3, len(x) - width))
+        return ("…" if a else "") + x[a:a + width] + ("…" if a + width < len(x) else "")
+    return " ".join(clip(x) for x in list(dict.fromkeys(found))[:limit])
 
 
 def build_deck(root: Path, accession: str, start: str, end: str, pack: str | None, out: Path, model: str = "sonnet",
