@@ -280,3 +280,11 @@ def test_band_positions_tell_a_gap_between_exhibits_from_space_above_the_notes(m
     assert cp.score(_two_blocks(300, 330, 830, 1100), **cp.GAP)[0] is not None
     assert cp.score(_two_blocks(300, 330, 830, 1100), **cp.STRICT)[0] is None
     assert cp.CALIBRATIONS["gap"] is cp.GAP
+
+
+def test_convention_advice_is_opt_in_and_never_rejects():
+    plain = cp.compose(MS19_LIKE, style="morgan-stanley", k=2, limits=cp.RELAXED)
+    advised = cp.compose(MS19_LIKE, style="morgan-stanley", k=2, limits=cp.RELAXED, conventions=True)
+    assert [p["slide"] for p in plain["picked"]] == [p["slide"] for p in advised["picked"]]
+    assert "advice" not in plain["picked"][0]
+    assert set(advised["picked"][0]["advice"]) == {"formats", "source_units", "palette", "alignment"}

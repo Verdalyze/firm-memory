@@ -284,5 +284,181 @@ def sweep():
             print(n, r["frame"], len(r["cands"]), flush=True)
 
 
+# --- convention checks: catch on S's seeded pages, false alarms on Q's real specs and clean renders ---------------------
+CHECK_OF = {"formats": "formats", "source": "source_units", "colour": "palette", "align": "alignment"}
+
+
+def _slide_xml(pptx):
+    import zipfile
+    with zipfile.ZipFile(pptx) as z:
+        return z.read("ppt/slides/slide1.xml").decode()
+
+
+def _run_checks(slide, xml, style):
+    from firm_memory import conventions as cv
+    r = cv.check(slide=slide, xml=xml, style=style)
+    r["formats_spec"] = cv.formats(cv.spec_tables(slide))
+    return {k: [list(x) if isinstance(x, tuple) else x for x in v] for k, v in r.items()}
+
+
+def conventions():
+    import copy
+    import wave4_s_board3 as s
+    from firm_memory import conventions as cv
+    out = {"S": {}, "K": {}, "Q": {}}
+    for pid, base, defect, sev, prm in s.pages():
+        slide, style, size, opts = s.base_spec(s.BASES[base])
+        slide = copy.deepcopy(slide)
+        if defect in s.SPEC_SEEDS:
+            slide = s.SPEC_SEEDS[defect](slide, sev, prm)
+        out["S"][pid] = {"defect": defect or "clean", "severity": sev,
+                         **_run_checks(slide, _slide_xml(S / "png" / f"{pid}.pptx"), style)}
+    for line in (K / "sweep.jsonl").read_text().splitlines():
+        r = json.loads(line)
+        for j, p in enumerate(r["picks"], 1):
+            name = f"{r['content'].replace(':', '-')}@{r['size'][0]}_{r['style'] or 'default'}-{j}"
+            pptx = K / "png" / f"{name}.pptx"
+            if pptx.exists():
+                style = r["profile"] if r["style"] == "auto" else r["style"]
+                out["K"][name] = _run_checks(p["slide"], _slide_xml(pptx), style)
+    for d in sorted((ROOT / "firm-memory-wave4-q").iterdir()):
+        if (d / "spec.json").exists():
+            sl = json.loads((d / "spec.json").read_text())["slides"][0]
+            out["Q"][d.name] = {"formats_spec": [list(x) for x in cv.formats(cv.spec_tables(sl))],
+                                "source_units": cv.source_units(sl),
+                                "alignment_spec": [list(x) for x in cv.alignment_spec(sl)]}
+    summ = {}
+    fires = lambda recs, k: sum(bool(v.get(k)) for v in recs)
+    for defect, key in CHECK_OF.items():
+        row = {}
+        for sev in ("mild", "strong"):
+            pg = [v for v in out["S"].values() if v["defect"] == defect and v["severity"] == sev]
+            row[f"seed {sev}"] = pg[0].get(key) if pg else None
+        if key == "formats":
+            row["seed (spec) mild/strong"] = [v["formats_spec"] for v in out["S"].values() if v["defect"] == "formats"]
+        others = [v for v in out["S"].values() if v["defect"] != defect]
+        row["other S pages firing"] = f"{fires(others, key)}/{len(others)}"
+        row["K clean firing"] = f"{fires(out['K'].values(), key)}/{len(out['K'])}"
+        qkey = {"formats": "formats_spec", "source_units": "source_units", "alignment": "alignment_spec"}.get(key)
+        row["Q real firing"] = f"{fires(out['Q'].values(), qkey)}/{len(out['Q'])}" if qkey else "n/a"
+        if key == "formats":
+            row["K clean firing (spec)"] = f"{fires(out['K'].values(), 'formats_spec')}/{len(out['K'])}"
+        summ[defect] = row
+    out["summary"] = summ
+    (OUT / "conventions.json").write_text(json.dumps(out, indent=1))
+    print(json.dumps(summ, indent=1))
+
+
+def gap_fails(c, lim):
+    """Y's `fails` with the band rule replaced by G (shape limits); lim max_tail None = no tail limit (post hoc)."""
+    import wave4_y_validator as y
+    out = [r for r in y.fails(c, dict(y.STRICT, max_band=9.9)) if r != "orphan band"]
+    if c.get("fit"):
+        return out
+    for p, _, h in c["bands"]:
+        if (p == "mid" and h > lim["max_mid"]) or (p == "tail" and lim["max_tail"] is not None and h > lim["max_tail"]):
+            out.append("orphan band")
+            break
+    return out
+
+
+CALS = {"gap": {"max_mid": 0.10, "max_tail": 0.39}, "mid-only (post hoc)": {"max_mid": 0.10, "max_tail": None}}
+
+
+def sweep_stats():
+    import wave4_y_validator as y
+    rows = [json.loads(l) for l in (OUT / "sweep.jsonl").read_text().splitlines()]
+    tests = {"strict": lambda c: y.fails(c, y.STRICT)} | {k: (lambda c, v=v: gap_fails(c, v)) for k, v in CALS.items()}
+    valid, out = {}, {}
+    for name, f in tests.items():
+        valid[name] = {r["frame"]: [i for i, c in enumerate(r["cands"]) if not f(c)] for r in rows}
+        v = valid[name]
+        out[name] = {"frames": len(rows), ">=1 valid": sum(len(x) >= 1 for x in v.values()),
+                     ">=2 valid": sum(len(x) >= 2 for x in v.values()), "zero valid": sum(not x for x in v.values()),
+                     "valid candidates": sum(map(len, v.values()))}
+        rej = {}
+        for r in rows:
+            for c in r["cands"]:
+                for k in f(c)[:1]:
+                    rej[k] = rej.get(k, 0) + 1
+        out[name]["rejections (first rule)"] = rej
+    for name in CALS:
+        out[name]["gained frames"] = sorted(f for f, x in valid["strict"].items() if not x and valid[name][f])
+        out[name]["lost frames"] = sorted(f for f, x in valid["strict"].items() if x and not valid[name][f])
+        out[name]["candidates newly valid"] = sum(len(set(valid[name][f]) - set(valid["strict"][f])) for f in valid["strict"])
+        out[name]["candidates newly rejected"] = sum(len(set(valid["strict"][f]) - set(valid[name][f])) for f in valid["strict"])
+    (OUT / "sweep-stats.json").write_text(json.dumps(out, indent=1))
+    print(json.dumps({k: {a: (len(b) if isinstance(b, list) else b) for a, b in v.items()} for k, v in out.items()}, indent=1))
+
+
+def _cands(job):
+    """The sweep's candidate list for a frame, in the sweep's order."""
+    from firm_memory import compose as cp
+    sid, fam, i, st, z, sl = job
+    bank = st if isinstance(st, str) else None
+    splits = cp.BANKS.get(bank, cp.BANKS[None])["splits"]
+    seen, out = set(), []
+    for form, base in [("as written", sl)] + cp.redrawn(sl):
+        for fam_, cand in cp.candidates(base, tuple(splits)):
+            if repr(cand) not in seen:
+                seen.add(repr(cand))
+                out.append(cand)
+    return out
+
+
+def _draw(a):
+    import wave4_y_validator as y
+    from firm_memory import compose as cp
+    from firm_memory import render_pptx as rp
+    job, idx, lim, d, tag = a
+    sid, fam, i, st, z, sl = job
+    if idx is None:
+        cand = cp.distinct(sl, style=st, size=z, k=1, limits=lim)["picked"][0]["slide"]
+    else:
+        cand = _cands(job)[idx]
+    opts = cp.measure(cand, st, z)["opts"]
+    name = f"{tag}-{y._fid(job).replace(':', '-')}" + ("" if idx is None else f"-c{idx}")
+    pptx = Path(d) / f"{name}.pptx"
+    rp.render({"spec": 2, "deck": y.DECK, "slides": [cand]}, pptx, z, style=st, **opts)
+    png = rp.to_png(pptx, d, width=1600)[0]
+    return name, str(png), cp.rule_values(cp.read(pptx))["bands"]
+
+
+def eye(n="12"):
+    """Registered eye check: newly admitted (best GAP pick of gained frames) and newly rejected (STRICT-valid
+    candidates G now blocks), up to n each, seed 20261227; plus, post hoc, newly admitted under mid-only."""
+    import random
+    import wave4_y_validator as y
+    from firm_memory import compose as cp
+    st = json.loads((OUT / "sweep-stats.json").read_text())
+    rows = {r["frame"]: r for r in map(json.loads, (OUT / "sweep.jsonl").read_text().splitlines())}
+    jobs = y._job_by_frame()
+    rng = random.Random(20261227)
+    gained = sorted(rng.sample(st["gap"]["gained frames"], min(int(n), len(st["gap"]["gained frames"]))))
+    rej = [(f, i) for f, r in rows.items() for i, c in enumerate(r["cands"])
+           if not y.fails(c, y.STRICT) and gap_fails(c, CALS["gap"])]
+    rej = sorted(rng.sample(rej, min(int(n), len(rej))))
+    extra = [f for f in st["mid-only (post hoc)"]["gained frames"] if f not in st["gap"]["gained frames"]]
+    extra = sorted(rng.sample(extra, min(int(n), len(extra))))
+    mid_only = dict(cp.STRICT, max_mid=CALS["gap"]["max_mid"], max_tail=9.9)
+    d = OUT / "eye"
+    d.mkdir(exist_ok=True)
+    todo = [(jobs[f], None, cp.GAP, str(d), "admit") for f in gained] + \
+           [(jobs[f], i, cp.GAP, str(d), "reject") for f, i in rej] + \
+           [(jobs[f], None, mid_only, str(d), "midonly") for f in extra]
+    res = []
+    with multiprocessing.Pool(6) as pool:
+        for name, png, b in pool.imap_unordered(_draw, todo):
+            res.append({"name": name, "png": png, "bands": b})
+            print(name, b, flush=True)
+    res.sort(key=lambda r: r["name"])
+    (d / "eye.json").write_text(json.dumps(res, indent=1))
+    for tag in ("admit", "reject", "midonly"):
+        rs = [r for r in res if r["name"].startswith(tag)]
+        if rs:
+            y.sheet([r["png"] for r in rs], [f"{i + 1}. {r['name'][:60]} " + " ".join(f"{p[0]}{h:.2f}" for p, _, h in r["bands"])
+                                             for i, r in enumerate(rs)], OUT / f"sheet-{tag}.png")
+
+
 if __name__ == "__main__":
-    {"bands": bands, "fit": fit, "test": test, "sweep": sweep}[sys.argv[1]](*sys.argv[2:])
+    {"bands": bands, "fit": fit, "test": test, "sweep": sweep, "conventions": conventions, "sweep-stats": sweep_stats, "eye": eye}[sys.argv[1]](*sys.argv[2:])

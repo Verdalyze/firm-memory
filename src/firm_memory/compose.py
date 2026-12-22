@@ -533,12 +533,21 @@ GAP = dict(STRICT, max_mid=0.10, max_tail=0.39)  # shape limits: pixel fit on re
 CALIBRATIONS = {"strict": STRICT, "y1": STRICT_Y1, "gap": GAP}
 
 
+def _advise(res, style, size):
+    """Adds each pick's advisory convention findings (conventions.check on its spec and drawn XML) under "advice"."""
+    from . import conventions
+    for p in res["picked"]:
+        p["advice"] = conventions.check(slide=p["slide"], xml=measure(p["slide"], style, size).get("xml"), style=style)
+    return res
+
+
 def compose(slide, style=None, size=(1056, 816), k=4, bank=None, min_pt=7.0, slack=0.15, min_dist=0.12, limits=STRICT,
-            min_diff=None):
+            min_diff=None, conventions=False):
     """Up to k diverse, valid layouts for `slide`, best first: [{"slide", "family", "score", "terms", "desc",
     "opts" (render options it needs)}]. With `min_diff` (e.g. DISTINCT), a pick must also be at least that far,
     by `difference`, from every other pick: no near-duplicates a reader would call one layout.
-    plus, under key "rejected", the count of candidates each hard constraint removed."""
+    plus, under key "rejected", the count of candidates each hard constraint removed. `conventions` (opt-in, wave 5
+    AA) adds each pick's advisory convention findings under "advice"; they never reject a candidate."""
     bank = bank if bank is not None else (style if isinstance(style, str) else None)
     splits = BANKS.get(bank, BANKS[None])["splits"]
     pool, rejected = [], {}
@@ -567,7 +576,8 @@ def compose(slide, style=None, size=(1056, 816), k=4, bank=None, min_pt=7.0, sla
         if not cands:
             break
         picked.append(max(cands, key=lambda x: (x[0], x[1]["score"]))[1])
-    return {"picked": picked, "pool": len(pool), "rejected": rejected}
+    res = {"picked": picked, "pool": len(pool), "rejected": rejected}
+    return _advise(res, style, size) if conventions else res
 
 
 # --- clearly different variants (opt-in; wave 3 K) ------------------------------------------------------------
@@ -742,7 +752,7 @@ def archetypes(sig, slide):
 
 
 def distinct(slide, style=None, size=(1056, 816), k=4, bank=None, min_pt=7.0, slack=0.25, min_diff=None,
-             limits=STRICT):
+             limits=STRICT, conventions=False):
     """Up to k strict-valid layouts of `slide` that a reader sees as different (`difference` >= min_diff, default
     DISTINCT, to every other pick), best first. Candidates are compose's arrangements of the slide as written and
     of each other visual form of its numbers (`redrawn`). After the best, each pick is the one that adds the most
@@ -777,7 +787,8 @@ def distinct(slide, style=None, size=(1056, 816), k=4, bank=None, min_pt=7.0, sl
         if c:
             picked[1] = dict(picked[1], **{x: c[x] for x in ("slide", "score", "terms", "desc", "opts", "sig")},
                              archetypes=picked[1]["archetypes"] | {"key row"})
-    return {"picked": picked, "pool": len(pool), "rejected": rejected}
+    res = {"picked": picked, "pool": len(pool), "rejected": rejected}
+    return _advise(res, style, size) if conventions else res
 
 
 def _try(cand, style, size, bank, min_pt, limits, rejected):
