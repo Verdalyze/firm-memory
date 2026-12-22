@@ -83,3 +83,30 @@ def test_recipe_match_is_exact_or_whole_word():
     assert library.recipe_for("### 1.1 Football field detail\nFD\n", "football field").startswith("### 1.1 Football field detail")
     got = library.recipe_for("### 1.1 Football field\nX\n### 1.2 Football field detail\nFD\n", "Football Field")
     assert "FD" not in got
+
+
+@pytest.mark.parametrize("last,expected", [
+    ("2026-01-02", ["A2-0", "A3-0", "A1-0"]),
+    ("2027-03-20", ["A2-0", "A1-0", "A2-1"]),
+    (None, ["A2-0", "A1-0", "A2-1"]),
+    ("broken", ["A2-0", "A1-0", "A2-1"]),
+])
+def test_layout_vintage_only(tmp_path, last, expected):
+    from datetime import date
+
+    corpus(tmp_path)
+    manifest = tmp_path / "edgar/manifest.jsonl"
+    rows = list(map(json.loads, manifest.read_text().splitlines()))
+    for row, day in zip(rows, ["2026-01-01", "2026-02-01", last], strict=True):
+        row["date"] = day
+        for j in range(2):
+            p = manifest.parent / row["accession"] / "ex99c" / f"img{j:03d}.json"
+            d = json.loads(p.read_text())
+            d["layout"] = f"{row['accession']}-{j}"
+            p.write_text(json.dumps(d))
+    manifest.write_text("\n".join(map(json.dumps, rows)))
+    new = library.build_library(tmp_path, None, tmp_path / "new.json", as_of=date(2026, 2, 1))
+    old = library.build_library(tmp_path, None, tmp_path / "old.json", recent_layouts=False)
+    assert new["entries"][0].pop("layouts") == expected
+    assert old["entries"][0].pop("layouts") == ["A1-0", "A1-1", "A2-0"]
+    assert new == old

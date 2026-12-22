@@ -54,22 +54,47 @@ def _strings(v):
             yield from _strings(x)
 
 
-def build_library(root: Path, pack_md: Path | None, out: Path) -> dict:
+def _recent_layouts(group, names, as_of):
+    """Filing date is a proxy for design vintage. Prefer a different issuer per slot."""
+    dated = []
+    for row, d in group:
+        try:
+            filed = date.fromisoformat(row.get("date"))
+        except (ValueError, TypeError):
+            continue
+        if filed <= as_of:
+            dated.append((filed, row["cik"], d["layout"]))
+    first, rest, seen = [], [], set()
+    for _, cik, raw in sorted(dated, key=lambda item: item[0], reverse=True):
+        clean = _scrub(raw, names).strip()
+        if not clean or clean in first or clean in rest:
+            continue
+        (rest if cik in seen else first).append(clean)
+        seen.add(cik)
+        if len(first) == 3:
+            break
+    return first + rest
+
+
+def build_library(root: Path, pack_md: Path | None, out: Path, *,
+                  recent_layouts: bool = True, as_of: date | None = None) -> dict:
     root = Path(root)
     slides = list(_load(train_slides(root, excluded_ciks(root))))
     pack_text = Path(pack_md).read_text() if pack_md else ""
     names = [*BANKS, *{b for _, _, d in slides for b in _split_banks(d.get("bank"))}]
     by = defaultdict(list)
-    for _, _, d in slides:
-        by[d["slide_type"]].append(d)
+    for _, row, d in slides:
+        by[d["slide_type"]].append((row, d))
     entries = []
     for typ in sorted(by):
-        ds = by[typ]
+        ds = [d for _, d in by[typ]]
         banks = set().union(*map(_banks, ds))
         if len(ds) < MIN_SLIDES or len(banks) < MIN_BANKS:
             continue
-        layouts = []
+        layouts = _recent_layouts(by[typ], names, as_of or date.today()) if recent_layouts else []
         for lay, _ in Counter(d["layout"] for d in ds).most_common():
+            if len(layouts) >= 3:
+                break
             clean = _scrub(lay, names).strip()
             if clean and clean not in layouts:
                 layouts.append(clean)
