@@ -338,3 +338,58 @@ def test_balance_stretch_never_centres():
     lim = dict(cp.RELAXED, max_stretch=9)
     picks = cp.compose(SHORT, style="citi", k=1, limits=dict(lim, max_band=0.9), balance="stretch")["picked"]
     assert picks and not picks[0]["slide"].get("frame")
+
+
+# --- HOR-r3 dense compose (opt-in): a commentary column beside a strip or reference group; side over first row ---
+def _ff_with_side():
+    from test_render_pptx import STRIP
+    sl = copy.deepcopy(EXAMPLE["slides"][0])
+    sl["strip"] = copy.deepcopy(STRIP)
+    sl["side"] = {"at": "right", "width": 0.28, "panels": [dict(BULLETS, title="Methodology", row=1)]}
+    return sl
+
+
+def test_dense_candidates_keep_a_football_fields_own_side_beside_its_strip_and_reference_group():
+    from collections import Counter
+    sl = _ff_with_side()
+    own = Counter(_texts({"p": sl["side"]["panels"]}))
+    plain, dense = cp.candidates(sl), cp.candidates(sl, dense=True)
+    assert [f for f, _ in plain] == [f for f, _ in dense]  # the same arrangements
+    assert any(own - Counter(_texts(c)) for _, c in plain)  # today the own column can be replaced
+    for (fam, c0), (_, c) in zip(plain, dense):
+        assert not Counter(_texts(c0)) - Counter(_texts(c)), fam  # nothing the plain candidate shows is lost
+        assert not own - Counter(_texts(c)), fam  # and the own column is always there, on top
+        assert c["side"]["panels"][0]["title"] == "Methodology", fam
+        assert [p.get("row") for p in c["side"]["panels"]] == list(range(1, len(c["side"]["panels"]) + 1)), fam
+
+
+def test_dense_candidates_without_an_own_side_are_unchanged():
+    sl = copy.deepcopy(EXAMPLE["slides"][0])
+    assert cp.candidates(sl, dense=True) == cp.candidates(sl)
+    assert cp.candidates(MS19_LIKE, dense=True) == cp.candidates(MS19_LIKE)
+
+
+def test_dense_ranges_table_keeps_the_side_column():
+    sl = _ff_with_side()
+    (tag, plain), = cp.redrawn(sl, wide=True)
+    assert "side" not in plain
+    (tag, dense), = cp.redrawn(sl, wide=True, dense=True)
+    assert dense["side"] == sl["side"] and dense["layout"] == "tables"
+
+
+def test_a_lone_first_row_of_short_bullets_is_a_notes_row():
+    rows = lambda n: [dict(copy.deepcopy(BULLETS), row=1), dict(TABLE, row=2)][:n]
+    assert cp.notes_row({"layout": "tables", "panels": rows(2)})
+    assert not cp.notes_row({"layout": "tables", "panels": rows(1)})  # nothing under it
+    beside = [dict(BULLETS, row=1), dict(TABLE, row=1), dict(GRID, row=2)]
+    assert not cp.notes_row({"layout": "tables", "panels": beside})  # shares its row
+    long = dict(BULLETS, row=1, rows=[{"cells": ["x" * 200]}])
+    assert not cp.notes_row({"layout": "tables", "panels": [long, dict(TABLE, row=2)]})  # wraps: not short
+
+
+def test_prefer_side_drops_notes_rows_only_when_another_layout_is_valid():
+    a = {"slide": {"layout": "tables", "panels": [dict(BULLETS, row=1), dict(TABLE, row=2)]}, "score": 0.9}
+    b = {"slide": {"layout": "tables", "panels": [dict(TABLE, row=1)],
+                   "side": {"at": "left", "width": 0.3, "panels": [dict(BULLETS, row=1)]}}, "score": 0.5}
+    assert cp._prefer_side([a, b]) == [b]
+    assert cp._prefer_side([a]) == [a]

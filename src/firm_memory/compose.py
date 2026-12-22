@@ -74,11 +74,15 @@ def _cuts(seq, most=3):
             yield [seq[:i]] + rest
 
 
-def candidates(slide, splits=(1 / 3, 0.5, 2 / 3)):
-    """(family, slide) pairs: spec v2 arrangements of the same content."""
+def candidates(slide, splits=(1 / 3, 0.5, 2 / 3), dense=False):
+    """(family, slide) pairs: spec v2 arrangements of the same content. With `dense` (opt-in, HOR-r3), a football
+    field's own side column (commentary, assumptions) is kept, and a reference or strip table that goes to the side
+    stacks under it instead of replacing it."""
     out = []
     sl = copy.deepcopy(slide)
     if sl["layout"] == "football_field":
+        own = (sl.get("side") or {}).get("panels", []) if dense else []
+        stack = lambda ps: [dict(p, row=i + 1) for i, p in enumerate(copy.deepcopy(own) + copy.deepcopy(ps))]
         strip = sl.pop("strip", None)
         refs = [g for g in sl["groups"] if g.get("reference")]
         keep = [g for g in sl["groups"] if not g.get("reference")]
@@ -100,7 +104,7 @@ def candidates(slide, splits=(1 / 3, 0.5, 2 / 3)):
                         b = copy.deepcopy(base)
                         b["below"] = {"height": h, "panels": [_strip_table(strip, False)]}
                         if extra:
-                            b["side"] = {"at": "right", "width": 0.3, "panels": copy.deepcopy(extra)}
+                            b["side"] = {"at": "right", "width": 0.3, "panels": stack(extra) if own else copy.deepcopy(extra)}
                         out.append((fam + "+table-below", b))
                     continue
                 elif mode == "strip-right":
@@ -110,8 +114,7 @@ def candidates(slide, splits=(1 / 3, 0.5, 2 / 3)):
                     for w in sorted({s for s in splits if 0.2 <= 1 - s <= 0.45} | {0.3}):
                         b = copy.deepcopy(base)
                         side_w = w if w <= 0.45 else 1 - w
-                        b["side"] = {"at": "right", "width": round(side_w, 3),
-                                     "panels": [dict(p, row=i + 1) for i, p in enumerate(copy.deepcopy(extra))]}
+                        b["side"] = {"at": "right", "width": round(side_w, 3), "panels": stack(extra)}
                         out.append((fam + "+side", b))
                     if len(extra) == 1 and mode != "strip-right":
                         for h in (0.6, 0.7):
@@ -797,13 +800,13 @@ def as_columns(p):
     return [ch] + ([rest] if rest else [])
 
 
-def redrawn(slide, wide=False):
+def redrawn(slide, wide=False, dense=False):
     """(tag, slide) for each other visual form of the same numbers: every bridge or columns redraw alone, then all
     of them together. Football fields have none here. With `wide` (opt-in, wave 4 V), also: peer-multiple columns
     beside a comps table (or with its statistics as a strip), precedents by date, premia columns, key terms as cards,
     and a football field as a table of its ranges."""
     if wide and slide.get("layout") == "football_field":
-        return [("ranges table", as_ranges_table(slide))]
+        return [("ranges table", as_ranges_table(slide, keep_side=dense))]
     if slide.get("layout") != "tables":
         return []
     subs = []
@@ -896,8 +899,26 @@ def archetypes(sig, slide):
     return tags
 
 
+SHORT_BULLET = 150  # characters: a bullet this short runs on one line across the full width
+
+
+def notes_row(slide):
+    """True when a tables slide's first row is a bullets panel alone, of short bullets, above other rows: the full-width
+    commentary row that row stretch spreads into mid-page bands (HOR-r1 SOHO3.1@6, @8)."""
+    ps = slide.get("panels") or [] if slide.get("layout") == "tables" else []
+    first = [p for p in ps if p.get("row", 1) == 1]
+    return (len(first) == 1 and first[0]["kind"] == "bullets" and len(ps) > 1
+            and all(len(" ".join(map(str, r.get("cells", [])))) <= SHORT_BULLET for r in first[0].get("rows", [])))
+
+
+def _prefer_side(pool):
+    """The valid layouts without a notes row, if there are any; else all of them (no frame is lost)."""
+    rest = [c for c in pool if not notes_row(c["slide"])]
+    return rest or pool
+
+
 def distinct(slide, style=None, size=(1056, 816), k=4, bank=None, min_pt=7.0, slack=0.25, min_diff=None,
-             limits=STRICT, wide=False, conventions=False, balance=False):
+             limits=STRICT, wide=False, conventions=False, balance=False, dense=False):
     """Up to k strict-valid layouts of `slide` that a reader sees as different (`difference` >= min_diff, default
     DISTINCT, to every other pick), best first. Candidates are compose's arrangements of the slide as written and
     of each other visual form of its numbers (`redrawn`). After the best, each pick is the one that adds the most
@@ -905,13 +926,15 @@ def distinct(slide, style=None, size=(1056, 816), k=4, bank=None, min_pt=7.0, sl
     key row, the second pick gets one when the content has a result row and it stays valid.
     Returns compose's dict; each pick also carries "sig", "form" ("as written" or the redraw) and "archetypes".
     With `wide` (opt-in, wave 4 V): the wider redraws of `redrawn(wide=True)`, a page form (table, chart, mixed, ...)
-    not yet picked ranks before new archetypes, and a Median row may be the key row. `balance`: as compose."""
+    not yet picked ranks before new archetypes, and a Median row may be the key row. `balance`: as compose.
+    With `dense` (opt-in, HOR-r3): `candidates(dense=True)`, a ranges-table redraw keeps the side column, and a layout
+    with a full-width first row of short bullets (`notes_row`) is used only when no other layout is valid."""
     min_diff = DISTINCT if min_diff is None else min_diff
     bank = bank if bank is not None else (style if isinstance(style, str) else None)
     splits = BANKS.get(bank, BANKS[None])["splits"]
     pool, rejected, seen = [], {}, set()
-    for form, base in [("as written", slide)] + redrawn(slide, wide):
-        for fam, cand in candidates(base, tuple(splits)):
+    for form, base in [("as written", slide)] + redrawn(slide, wide, dense):
+        for fam, cand in candidates(base, tuple(splits), dense):
             key = repr(cand)
             if key in seen:
                 continue
@@ -919,6 +942,8 @@ def distinct(slide, style=None, size=(1056, 816), k=4, bank=None, min_pt=7.0, sl
             c = _try(cand, style, size, bank, min_pt, limits, rejected, balance)
             if c:
                 pool.append(dict(c, family=fam, form=form))
+    if dense:
+        pool = _prefer_side(pool)
     pool.sort(key=lambda c: -c["score"])
     picked = pool[:1]
     while pool and len(picked) < k:
@@ -1141,7 +1166,7 @@ def as_cards(p):
     return [{"kind": "cards", "title": p.get("title", ""), "rows": rows}]
 
 
-def as_ranges_table(slide):
+def as_ranges_table(slide, keep_side=False):
     """A football field as a tables slide: one table of its ranges (group rows, each analysis with its basis and any
     comments or callout, low and high; alternative cases and markers as their own rows), its reference lines as a
     labelled panel (the emphasised one highlighted), and its strip as a table. Every number of the field, as written."""
@@ -1167,7 +1192,8 @@ def as_ranges_table(slide):
             for ln in slide["lines"]]})
     if slide.get("strip"):
         panels.append(_strip_table(slide["strip"], False))
-    keep = {k: copy.deepcopy(v) for k, v in slide.items() if k in ("title", "subtitle", "footnotes", "source")}
+    keep = {k: copy.deepcopy(v) for k, v in slide.items()
+            if k in ("title", "subtitle", "footnotes", "source") + (("side",) if keep_side else ())}
     return {"layout": "tables", **keep, "panels": panels}
 
 
