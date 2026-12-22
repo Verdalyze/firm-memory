@@ -7,8 +7,23 @@ STAGES = {
     "review": "Recalculate from original evidence. Compare the rendered page with the reference for lost context, overlap and legibility. Compare the whole deck for repeated layouts across different questions. Identify lost chart types, series, stage paths and qualifiers. List blocking discrepancies by location.",
 }
 
+INDEPENDENT = {
+    "design": "Use the approved rules for style. Derive the exhibit from the decision and the available evidence. "
+              "Consider two ways to show the comparison. Choose the one that makes the decisive relationship "
+              "easiest to verify. Specify the title, units, labels, assumptions and sources. "
+              "Do not import a prior deal's facts or require an example page.",
+    "review": "Rebuild the conclusion from the current evidence. Test the strongest competing explanation and "
+              "check that the reader can trace each assumption to its effect. Inspect the rendered exhibit for "
+              "misleading scales, overlap, repeated layouts and deviations from approved rules.",
+}
+
 # A question, a guard against a misleading conclusion, and an optional layout.
 TOPICS = {
+    "pricing": (
+        "What price can the buyer pay while meeting its required return?",
+        "Separate temporary cash costs from recurring earnings effects. Hold unrelated assumptions fixed. "
+        "Reconcile debt and exit proceeds, solve the break-even price and identify the evidence that would change the bid.",
+        "Compare the price limit and the bid on a common scale across cases."),
     "operations": (
         "How did per-unit economics change relative to peers?",
         "Compare like periods and units. Exclude interim observations from full-year CAGR. Separate actual margins from forecast assumptions.",
@@ -30,7 +45,7 @@ TOPICS = {
         "Reconcile unique parties across stages, re-entry and withdrawals. Separate an invitation from a submitted bid and distinguish dates from deadlines.",
         "Use a funnel for attrition with parallel bidder tracks and explicit consortium membership. Use a dated timeline when timing or re-entry is the question."),
 }
-OPTIONS = {"stage": list(STAGES), "topic": list(TOPICS), "mode": ["house", "enhance"]}
+OPTIONS = {"stage": list(STAGES), "topic": list(TOPICS), "mode": ["house", "enhance", "independent"]}
 SCHEMA = {"type": "object", "additionalProperties": False, "required": ["stage", "topic"],
           "properties": {k: {"type": "string", "enum": v} for k, v in OPTIONS.items()}}
 
@@ -42,7 +57,8 @@ def instructions(args, rules, failed):
         raise ValueError("Invalid work brief option")
     stage = args["stage"]
     question, check, visual = TOPICS[args["topic"]]
-    parts = [question, STAGES[stage], check]
+    stages = INDEPENDENT if args.get("mode") == "independent" else {}
+    parts = [question, stages.get(stage, STAGES[stage]), check]
     if stage in ("design", "review"):
         approved = rules({})
         if approved == failed:
