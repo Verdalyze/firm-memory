@@ -9,6 +9,12 @@ import pymupdf
 
 
 def profile(page):
+    result = heading_profile(page)
+    return result[0] if result else None
+
+
+def heading_profile(page):
+    """Existing profile plus estimated cap top in displayed coordinates."""
     scale = 960 / page.rect.width
     h = page.rect.height
     rotation = page.rotation_matrix
@@ -30,12 +36,13 @@ def profile(page):
     sizes = Counter()
     for s in body:
         sizes[round(s["size"] * scale, 1)] += len(s["text"].strip())
+    origin = pymupdf.Point(heading["origin"]) * rotation
     return (
         heading["font"],
         heading["size"] * scale,
         heading["bbox"][0] * scale,
         sizes.most_common(1)[0][0],
-    )
+    ), (origin.y - 0.716 * heading["size"]) / h
 
 
 def summary(path):
