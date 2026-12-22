@@ -97,3 +97,17 @@ the before pages (the pages board 4 showed), of the real pages where kept, and t
 
 ## Results
 (appended below after the data)
+
+### Results (appended 22 December 2026, after all 315 calls were on disk)
+- 315 calls (230 main, 85 retest), 0 retries, 0 invalid replies; $23.06 and 555k output tokens as logged per call.
+- (a) retest Spearman 0.897 (bar ≥ 0.85) — pass.
+- (b) median |after − before| on the 7 byte-identical pages **3.2 points** (bar ≤ 3.0) — **fail**.
+- (c) rose on 8 of 10 changed pages (bar ≥ 7) — pass.
+- (d) mean real 58.5 vs ours 40.2 over 12 keys: +18.3, bootstrap 95% interval 6.4 to 29.8 — pass.
+- (e) 0 of our 17 after pages with a processing tell from ≥ 2 judges (bar ≤ 3) — pass.
+- Not saturated.
+- **Registered bar not met (4 of 5). `bank_made` is not adopted as the reward; step 4 (scoring the r2 arms) was not
+  run.**
+- Recomputed by a separately written script (`check/recompute.py`) from the raw reply text; every number matches
+  (its own bootstrap, 10000 resamples with another seed, gives 6.6 to 29.5).
+- Write-up: `docs/research/2026-12-23-hor-r3-bankmade-reward.md`.
