@@ -1,0 +1,659 @@
+"""Spec v2 chart panels (docs/research/2026-12-23-wave2-i-charts.md): `bridge` (waterfall), `line` (share price
+history with event markers and reference lines), `columns` (stacked or clustered, with data labels), `ring` (donut
+with a centre label) and `timeline` (deal chronology).
+
+They are panel kinds of a v2 `tables` slide, so they share panel rows and side columns with tables, grids and bullets.
+Each chart is one group of native DrawingML shapes: bars are rectangles, slices are block arcs, series are freeform
+paths, labels are text boxes. A banker can move, recolour and retype every element, but not "Edit Data" as in a
+native c:chart. That is the trade-off: a c:chart part hands label placement to PowerPoint, so the renderer could no
+longer promise that labels fit and never collide, and it needs chart parts in the package writer. Here every label
+box is known; a chart that cannot be drawn without a collision raises ValueError, like any panel that does not fit.
+
+`check(panel)` validates a chart panel for spec.check: shapes, bare numbers as strings (so the receipt rule sees
+them), bridge and stacked totals that add up, ring shares that sum to 100%.
+"""
+import math
+import re
+from xml.sax.saxutils import escape as esc
+
+from . import render_pptx as rp
+
+KINDS = ("bridge", "line", "columns", "ring", "timeline")
+IN = rp.EMU_IN
+
+
+def value(v):
+    """A spec number as a float ("$1,234.5", "62%", "(27)", "-0.12"); None for "n.a." and other text."""
+    s = str(v).strip().replace("\u2212", "-")
+    neg = s.startswith("(") and s.endswith(")")
+    try:
+        f = float(re.sub(r"[$,%x×()\s]", "", s))
+    except ValueError:
+        return None
+    return -abs(f) if neg else f
+
+
+def _fmt(fmt, default):
+    f = rp._numfmt(fmt or default)
+    return lambda v: f"({f(abs(v))})" if v < 0 else f(v)
+
+
+def _palette():
+    t = rp.THEME
+    return list(dict.fromkeys([f[0] for f in rp._families()] + [t["primary"], t["accent"], t["primary_mid"],
+                                                                 t["accent_light"], t["grey"], t["grey_light"]]))
+
+
+def _ink(fill):
+    """White text on a dark fill, body text on a light one."""
+    r, g, b = (int(fill[i:i + 2], 16) for i in (0, 2, 4))
+    return rp.THEME["white"] if 0.299 * r + 0.587 * g + 0.114 * b < 150 else rp.THEME["text"]
+
+
+def _clash(boxes):
+    """boxes: [(name, x, y, w, h)]; raises on the first pair that overlaps."""
+    for i, a in enumerate(boxes):
+        for b in boxes[i + 1:]:
+            if a[1] < b[1] + b[3] and b[1] < a[1] + a[3] and a[2] < b[2] + b[4] and b[2] < a[2] + a[4]:
+                raise ValueError(f"labels collide: {a[0]!r} and {b[0]!r}")
+
+
+def _label(s, boxes, name, cx, y, txt, pt, color=None, bold=True):
+    """A one-line label centred on cx, recorded for the collision check."""
+    w = rp.text_w(txt, pt, bold) + 0.02 * IN
+    h = pt * rp.LINE * rp.PT
+    rp.text(s, name, cx - w / 2, y, w, h, [txt], pt, color, bold=bold, algn="ctr")
+    boxes.append((name, cx - w / 2, y, w, h))
+    return w
+
+
+def _ring_mark(s, name, cx, y, w, h):
+    """An emphasis ellipse round a label (Morgan Stanley's and J.P. Morgan's circled figures)."""
+    rp.shape(s, name, cx - w / 2 - 0.07 * IN, y - 0.015 * IN, w + 0.14 * IN, h + 0.03 * IN, prst="ellipse",
+             line=rp._ln(rp._line_style(True)[0], 1.25))
+
+
+def _arrow_line(s, name, x, y1, y2, color, head):
+    """A vertical connector from y1 to y2 with an arrowhead at y2."""
+    end = '<a:tailEnd type="triangle" w="sm" len="sm"/>' if y2 > y1 else '<a:headEnd type="triangle" w="sm" len="sm"/>'
+    s.add(f'<p:cxnSp><p:nvCxnSpPr><p:cNvPr id="{s._id()}" name="{esc(name)}"/><p:cNvCxnSpPr/><p:nvPr/></p:nvCxnSpPr>'
+          f'<p:spPr>{rp._xfrm(x, min(y1, y2), 0, abs(y2 - y1))}<a:prstGeom prst="line"><a:avLst/></a:prstGeom>'
+          f'<a:ln w="{round(0.75 * rp.PT)}">{rp._fill(color)}{end if head else ""}</a:ln></p:spPr></p:cxnSp>')
+
+
+def _seg(s, name, x1, y1, x2, y2, color, pt=0.5):
+    """A straight line from (x1, y1) to (x2, y2); unlike render_pptx.line it keeps the diagonal's direction."""
+    flip = (' flipH="1"' if x2 < x1 else "") + (' flipV="1"' if y2 < y1 else "")
+    s.add(f'<p:cxnSp><p:nvCxnSpPr><p:cNvPr id="{s._id()}" name="{esc(name)}"/><p:cNvCxnSpPr/><p:nvPr/></p:nvCxnSpPr>'
+          f'<p:spPr>{rp._xfrm(min(x1, x2), min(y1, y2), abs(x2 - x1), abs(y2 - y1)).replace("<a:xfrm>", f"<a:xfrm{flip}>")}'
+          f'<a:prstGeom prst="line"><a:avLst/></a:prstGeom>{rp._ln(color, pt)}</p:spPr></p:cxnSp>')
+
+
+def _path(s, name, pts, color, pt=1.5, fill=None, base=None):
+    """A freeform polyline through pts (EMU); with `fill` and `base`, closed down to y=base as an area."""
+    x0, y0 = min(p[0] for p in pts), min([p[1] for p in pts] + ([base] if base is not None else []))
+    x1, y1 = max(p[0] for p in pts), max([p[1] for p in pts] + ([base] if base is not None else []))
+    w, h = max(round(x1 - x0), 1), max(round(y1 - y0), 1)
+    pt_ = lambda x, y: f'<a:pt x="{round(x - x0)}" y="{round(y - y0)}"/>'
+    body = f"<a:moveTo>{pt_(*pts[0])}</a:moveTo>" + "".join(f"<a:lnTo>{pt_(*p)}</a:lnTo>" for p in pts[1:])
+    if fill:
+        body = (f"<a:moveTo>{pt_(pts[0][0], base)}</a:moveTo><a:lnTo>{pt_(*pts[0])}</a:lnTo>"
+                + "".join(f"<a:lnTo>{pt_(*p)}</a:lnTo>" for p in pts[1:]) + f"<a:lnTo>{pt_(pts[-1][0], base)}</a:lnTo><a:close/>")
+    s.add(f'<p:sp><p:nvSpPr><p:cNvPr id="{s._id()}" name="{esc(name)}"/><p:cNvSpPr/><p:nvPr/></p:nvSpPr><p:spPr>'
+          f'{rp._xfrm(x0, y0, w, h)}<a:custGeom><a:avLst/><a:gdLst/><a:ahLst/><a:cxnLst/><a:rect l="0" t="0" r="r" b="b"/>'
+          f'<a:pathLst><a:path w="{w}" h="{h}"{"" if fill else " fill=\"none\""}>{body}</a:path></a:pathLst></a:custGeom>'
+          f'{rp._fill(fill)}{rp._ln(None if fill else color, pt)}</p:spPr></p:sp>')
+
+
+def _cats(labels, slot, pt, most=3):
+    out = [rp._wrap(str(c), pt, slot - 0.06 * IN) for c in labels]
+    return out if all(out) and max(len(o) for o in out) <= most else None
+
+
+def _legend(s, items, x, y, w, pt, draw=True):
+    """A row of swatches and names, wrapping; returns its height. items: [(name, colour, "box" | "line")]."""
+    lh, sw = pt * rp.LINE * rp.PT, 0.14 * IN
+    cx, cy = x, y
+    for name, c, kind in items:
+        iw = sw + 0.06 * IN + rp.text_w(name, pt) + 0.25 * IN
+        if cx + iw > x + w and cx > x:
+            cx, cy = x, cy + lh + 0.04 * IN
+        if draw:
+            if kind == "line":
+                rp.line(s, f"Legend line: {name}", cx, cy + lh / 2, cx + sw, cy + lh / 2, c, 2)
+            else:
+                rp.shape(s, f"Legend swatch: {name}", cx, cy + (lh - sw) / 2, sw, sw, fill=c)
+            rp.text(s, f"Legend: {name}", cx + sw + 0.06 * IN, cy, iw - sw - 0.06 * IN, lh, [name], pt)
+        cx += iw
+    return cy + lh - y + 0.08 * IN
+
+
+def draw(s, p, x, y, w, h):
+    """Draws chart panel `p` into the box as one group, at the largest body size that fits without collisions."""
+    fn = {"bridge": _bridge, "line": _line, "columns": _columns, "ring": _ring, "timeline": _timeline}[p["kind"]]
+    err = None
+    for pt in [rp.BODY_PT - k * 0.5 for k in range(max(int((rp.BODY_PT - rp.BODY_FLOOR) * 2), 0) + 1)]:
+        t = s.trial()
+        try:
+            fn(t, p, x, y, w, h, pt)
+        except ValueError as e:
+            err = e
+            continue
+        s.n = t.n
+        s.add(f'<p:grpSp><p:nvGrpSpPr><p:cNvPr id="{s._id()}" name="{esc(p["kind"].title() + ": " + (p.get("title") or ""))}"/>'
+              f'<p:cNvGrpSpPr/><p:nvPr/></p:nvGrpSpPr><p:grpSpPr><a:xfrm><a:off x="{round(x)}" y="{round(y)}"/>'
+              f'<a:ext cx="{round(w)}" cy="{round(h)}"/><a:chOff x="{round(x)}" y="{round(y)}"/>'
+              f'<a:chExt cx="{round(w)}" cy="{round(h)}"/></a:xfrm></p:grpSpPr>{"".join(t.parts)}</p:grpSp>')
+        return
+    raise ValueError(f"{p['kind']} {p.get('title')!r} does not fit: {err}")
+
+
+# --- bridge ---------------------------------------------------------------------------------------------------
+
+def _bridge_ends(steps):
+    ends, cur = [], 0.0
+    for st in steps:
+        v = value(st.get("value"))
+        if v is None:
+            raise ValueError(f"bridge step {st.get('label')!r} needs a number")
+        a, b = (0.0, v) if st.get("total") else (cur, cur + v)
+        cur = b
+        ends.append((a, b))
+    return ends
+
+
+def _bridge(s, p, x, y, w, h, pt):
+    """Waterfall (Morgan Stanley SOTP p11): totals rise from the axis, steps float from the running total, a
+    connector joins each bar's end to the next bar's start; values above (decreases below when there is room);
+    optional dashed `brackets` naming runs of bars; `emphasis` circles a value."""
+    t, steps = rp.THEME, p["steps"]
+    ends = _bridge_ends(steps)
+    if min(min(e) for e in ends) < 0:
+        raise ValueError("a bridge that crosses zero cannot be drawn")
+    top_v = max(max(e) for e in ends)
+    if top_v <= 0:
+        raise ValueError("a bridge needs a positive total")
+    f = _fmt(p.get("format"), "0")
+    up = next(c for c in _palette() if c != t["primary"])
+    lh, n = pt * rp.LINE * rp.PT, len(steps)
+    slot = w / n
+    bw = 0.62 * slot
+    labs = [f(value(st["value"])) for st in steps]
+    cats = _cats([st["label"] for st in steps], slot, pt)
+    if not cats or any(rp.text_w(lb, pt, True) > slot - 0.04 * IN for lb in labs):
+        raise ValueError("bridge labels are wider than their columns")
+    brackets = p.get("brackets") or []
+    bl = [rp._wrap(b["label"], pt, (b["to"] - b["from"] + 1) * slot - 0.25 * IN, True) for b in brackets]
+    if not all(bl):
+        raise ValueError("a bridge bracket label does not fit over its bars")
+    band = max(len(b) for b in bl) * lh + 0.2 * IN if bl else 0
+    base = y + h - max(len(c) for c in cats) * lh - 0.1 * IN
+    plot_top = y + band + lh + 0.08 * IN
+    if base - plot_top < max(6 * lh, 0.6 * IN):
+        raise ValueError("bridge plot is too short")
+    k = (base - plot_top) / top_v
+    Y = lambda v: base - v * k
+    boxes = []
+    rp.line(s, "Bridge axis", x, base, x + w, base, t["grey"], 0.75)
+    for i, (st, (a, b), lab, cat) in enumerate(zip(steps, ends, labs, cats)):
+        lo, hi = min(a, b), max(a, b)
+        bx = x + i * slot + (slot - bw) / 2
+        down = not st.get("total") and b < a
+        fill = t["primary"] if st.get("total") else t["grey"] if down else up
+        rp.shape(s, f"Bridge bar: {st['label']}", bx, Y(hi), bw, max((hi - lo) * k, 0.75 * rp.PT), fill=fill)
+        ly = Y(hi) - lh - 0.03 * IN
+        if down and Y(lo) + 0.06 * IN + lh <= base:
+            ly = Y(lo) + 0.03 * IN
+        lw = _label(s, boxes, f"Bridge value: {st['label']}", bx + bw / 2, ly, lab, pt, t["text"])
+        if st.get("emphasis"):
+            _ring_mark(s, f"Bridge emphasis: {st['label']}", bx + bw / 2, ly, lw, lh)
+        rp.text(s, f"Bridge label: {st['label']}", x + i * slot + 0.03 * IN, base + 0.06 * IN, slot - 0.06 * IN,
+                len(cat) * lh, cat, pt, t["text"], algn="ctr")
+        if p.get("connectors", True) and i + 1 < n:
+            rp.line(s, f"Bridge connector {i}", bx + bw, Y(b), bx + slot, Y(b), t["grey"], 0.75)
+    for j, (br, lines) in enumerate(zip(brackets, bl)):
+        c = t["primary"] if steps[br["from"]].get("total") else up
+        bx0, bx1 = x + br["from"] * slot + 0.05 * IN, x + (br["to"] + 1) * slot - 0.05 * IN
+        rp.shape(s, f"Bridge bracket: {br['label']}", bx0, y, bx1 - bx0, band - 0.1 * IN, prst="roundRect",
+                 line=rp._ln(c, 1.25, "dash"), anchor="ctr",
+                 paras=[rp._p([rp._run(ln, pt, c, True)], "ctr", pt) for ln in lines])
+    _clash(boxes)
+
+
+# --- columns --------------------------------------------------------------------------------------------------
+
+def _columns(s, p, x, y, w, h, pt):
+    """Stacked or clustered columns with data labels (Morgan Stanley management plan p8): one colour per series, a
+    legend for two or more series, values above clustered bars or inside stacked segments, optional `totals` (strings,
+    so each is a checked number) above each stack. A series with `"labels": false` is drawn without values."""
+    t, cats, series = rp.THEME, p["categories"], p["series"]
+    stacked = bool(p.get("stacked"))
+    f = _fmt(p.get("format"), "0")
+    vals = [[value(v) for v in sr["values"]] for sr in series]
+    if any(v is not None and v < 0 for vs in vals for v in vs) or (stacked and any(v is None for vs in vals for v in vs)):
+        raise ValueError("columns take non-negative values (n.a. only when clustered)")
+    pal = _palette()
+    colour = [pal[i % len(pal)] for i in range(len(series))]
+    lh, nc, ns = pt * rp.LINE * rp.PT, len(cats), len(series)
+    slot = w / nc
+    gw = (0.6 if stacked else 0.8) * slot
+    bw = gw if stacked else gw / ns
+    cl = _cats(cats, slot, pt, 2)
+    if not cl:
+        raise ValueError("column categories do not fit")
+    items = [(sr["name"], c, "box") for sr, c in zip(series, colour)]
+    leg_h = _legend(s, items, x, y, w, pt, draw=False) if ns > 1 else 0
+    tops = [sum(vs[i] for vs in vals) if stacked else max([vs[i] or 0 for vs in vals]) for i in range(nc)]
+    if max(tops) <= 0:
+        raise ValueError("columns need a positive value")
+    base = y + h - max(len(c) for c in cl) * lh - 0.1 * IN
+    plot_top = y + leg_h + lh + 0.08 * IN
+    if base - plot_top < max(5 * lh, 0.5 * IN):
+        raise ValueError("column plot is too short")
+    k = (base - plot_top) / max(tops)
+    boxes = []
+    if ns > 1:
+        _legend(s, items, x, y, w, pt)
+    rp.line(s, "Columns axis", x, base, x + w, base, t["grey"], 0.75)
+    totals = p.get("totals") or []
+    for i in range(nc):
+        gx = x + i * slot + (slot - gw) / 2
+        cum = 0.0
+        for j, (sr, vs) in enumerate(zip(series, vals)):
+            v = vs[i]
+            if v is None:
+                continue
+            bx = gx if stacked else gx + j * bw
+            y1 = base - (cum + v) * k
+            bh = v * k
+            rp.shape(s, f"Column: {sr['name']} {cats[i]}", bx, y1, bw - (0 if stacked else 0.01 * IN), bh, fill=colour[j])
+            if sr.get("labels", True):
+                lab = f(v)
+                if stacked:
+                    if bh < lh or rp.text_w(lab, pt, True) > bw:
+                        raise ValueError(f"segment {sr['name']} {cats[i]} is too small for its label")
+                    _label(s, boxes, f"Column value: {sr['name']} {cats[i]}", bx + bw / 2, y1 + (bh - lh) / 2, lab, pt,
+                           _ink(colour[j]))
+                else:
+                    _label(s, boxes, f"Column value: {sr['name']} {cats[i]}", bx + bw / 2, y1 - lh - 0.03 * IN, lab, pt)
+            if stacked:
+                cum += v
+        if stacked and i < len(totals) and value(totals[i]) is not None:
+            _label(s, boxes, f"Column total: {cats[i]}", gx + gw / 2, base - cum * k - lh - 0.03 * IN, f(value(totals[i])), pt)
+        rp.text(s, f"Column category: {cats[i]}", x + i * slot + 0.03 * IN, base + 0.06 * IN, slot - 0.06 * IN,
+                len(cl[i]) * lh, cl[i], pt, t["text"], bold=True, algn="ctr")
+    _clash(boxes)
+
+
+# --- line -----------------------------------------------------------------------------------------------------
+
+def _nice(span):
+    raw = span / 5
+    mag = 10 ** math.floor(math.log10(raw))
+    return next(m * mag for m in (1, 2, 2.5, 5, 10) if m * mag >= raw)
+
+
+def _line(s, p, x, y, w, h, pt):
+    """Share price history (Morgan Stanley p8): one freeform path per series (`area` fills below it), dashed
+    reference `lines` (offer, unaffected, VWAP) labelled at the right, and numbered `events` (`at`: index into `x`)
+    marked on the first series with their text in a key at the right. Ticks on `x` are thinned so they never touch."""
+    t, xs, series = rp.THEME, p["x"], p["series"]
+    f = _fmt(p.get("format"), "$0.00")
+    vals = [[value(v) for v in sr["values"]] for sr in series]
+    if any(v is None for vs in vals for v in vs) or any(len(vs) != len(xs) for vs in vals) or len(xs) < 2:
+        raise ValueError("each line series needs one number per x value")
+    refs, events = p.get("lines") or [], p.get("events") or []
+    allv = [v for vs in vals for v in vs] + [value(r["value"]) for r in refs]
+    ax = p.get("axis")
+    if ax:
+        lo, hi, step = float(ax["min"]), float(ax["max"]), float(ax["step"])
+    else:
+        step = _nice(max(allv) - min(0, min(allv)))
+        lo = 0.0 if min(allv) >= 0 else math.floor(min(allv) / step) * step
+        hi = math.ceil(max(allv) * 1.04 / step) * step
+    if hi <= lo or step <= 0 or min(allv) < lo or max(allv) > hi:
+        raise ValueError("line values lie off the axis")
+    pal = _palette()
+    colour = [pal[i % len(pal)] for i in range(len(series))]
+    lh = pt * rp.LINE * rp.PT
+    emph = rp._line_style(True)[0]
+    d = 1.45 * lh
+    boxes = []
+    kw = 0.27 * w if events else 0
+    key = []
+    if events:
+        for n_, ev in enumerate(events, 1):
+            wr = rp._wrap(ev["label"], pt, kw - d - 0.08 * IN)
+            if not wr:
+                raise ValueError(f"event {n_} does not fit the key")
+            key.append(wr)
+        if sum(max(len(k_) * lh, d) + 0.06 * IN for k_ in key) > h:
+            raise ValueError("event key is taller than the chart")
+    items = [(sr["name"], c, "line") for sr, c in zip(series, colour)]
+    leg_h = _legend(s, items, x, y, w - kw, pt, draw=False) if len(series) > 1 else 0
+    labelled = any(sr.get("labels") for sr in series)
+    ticks = [] if labelled else [lo + i * step for i in range(int(round((hi - lo) / step)) + 1)]  # labelled: no axis
+    yw = max([rp.text_w(f(v), pt) for v in ticks] + [0]) + 0.04 * IN
+    rlabs = [f"{r['label']}: {f(value(r['value']))}" for r in refs]  # right of the plot, so never on the line
+    rw = max([rp.text_w(lb, pt, True) + 0.1 * IN for lb in rlabs] + [0])
+    px0, px1 = x + yw + 0.08 * IN, x + w - (kw + 0.25 * IN if events else 0.05 * IN) - rw
+    py0, py1 = y + leg_h + 0.5 * lh, y + h - lh - 0.1 * IN
+    if py1 - py0 < max(6 * lh, 0.8 * IN) or px1 - px0 < 1.5 * IN:
+        raise ValueError("line plot is too small")
+    X = lambda i: px0 + (px1 - px0) * i / (len(xs) - 1)
+    Y = lambda v: py1 - (py1 - py0) * (v - lo) / (hi - lo)
+    if len(series) > 1:
+        _legend(s, items, x, y, w - kw, pt)
+    for v in ticks:
+        rp.text(s, f"Line tick: {f(v)}", x, Y(v) - lh / 2, yw, lh, [f(v)], pt, t["grey_dark"], algn="r")
+    rp.line(s, "Line axis", px0, py1, px1, py1, t["grey"], 0.75)
+    if lo < 0 < hi:
+        rp.line(s, "Line zero", px0, Y(0), px1, Y(0), t["grey_dark"], 0.75)
+    tw = max(rp.text_w(str(c), pt) for c in xs) + 0.12 * IN
+    every = max(1, math.ceil(tw / ((px1 - px0) / (len(xs) - 1))))
+    for i in range(0, len(xs), every):
+        cx = min(max(X(i), x + tw / 2), x + w - tw / 2)
+        rp.text(s, f"Line x: {xs[i]}", cx - tw / 2, py1 + 0.06 * IN, tw, lh, [str(xs[i])], pt, t["grey_dark"], algn="ctr")
+    pts = [[(X(i), Y(v)) for i, v in enumerate(vs)] for vs in vals]
+    for sr, c, ps in zip(series, colour, pts):
+        if sr.get("area"):
+            _path(s, f"Line area: {sr['name']}", ps, c, fill=rp.THEME["accent_light"] if c == colour[0] else c, base=py1)
+        _path(s, f"Line: {sr['name']}", ps, c, 1.5)
+    # every 0.02 in along each series, the zero line and the reference lines: labels and markers keep off them
+    flat = [(px0, Y(0)), (px1, Y(0))] if lo < 0 < hi else []
+    segs = [(a, b) for ps in pts for a, b in zip(ps, ps[1:])] + ([tuple(flat)] if flat else []) + [
+        ((px0, Y(value(r["value"]))), (px1, Y(value(r["value"])))) for r in refs]
+    dense = [(a[0] + (b[0] - a[0]) * u / n, a[1] + (b[1] - a[1]) * u / n) for a, b in segs
+             for n in [max(4, int(math.hypot(b[0] - a[0], b[1] - a[1]) / (0.02 * IN)))] for u in range(n + 1)]
+    hits = lambda bx, by, bw, bh: any(bx <= px <= bx + bw and by <= py <= by + bh for px, py in dense)
+    for sr, c, ps, vs in zip(series, colour, pts, vals):
+        if not sr.get("labels"):
+            continue
+        for i, ((qx, qy), v) in enumerate(zip(ps, vs)):  # a dot and its value, above the point or else below
+            rp.shape(s, f"Line point: {sr['name']} {i}", qx - 0.03 * IN, qy - 0.03 * IN, 0.06 * IN, 0.06 * IN, fill=c,
+                     prst="ellipse")
+            lab = f(v)
+            lw = rp.text_w(lab, pt) + 0.02 * IN
+            spots = [(min(max(qx + dx, x), px1 - lw), qy - lh - lift if up else qy + lift)
+                     for lift in (0.05 * IN, 0.14 * IN, 0.24 * IN) for dx in (-lw / 2, -lw - 0.03 * IN, 0.03 * IN)
+                     for up in (True, False)]  # nearest first: centred, then left, then right; above, then below
+            lx, ly = next(((a, b) for a, b in spots if py0 - lh <= b <= py1 - lh and not hits(a, b, lw, lh) and not
+                           any(q[1] < a + lw and a < q[1] + q[3] and q[2] < b + lh and b < q[2] + q[4] for q in boxes)),
+                          (None, None))
+            if lx is None:
+                raise ValueError(f"point label {lab} of {sr['name']!r} would cover the line")
+            rp.text(s, f"Line value: {sr['name']} {i}", lx, ly, lw, lh, [lab], pt, t["text"], algn="ctr")
+            boxes.append((f"Line value: {sr['name']} {i}", lx, ly, lw, lh))
+    placed = []
+    for r, lab in sorted(zip(refs, rlabs), key=lambda z: -value(z[0]["value"])):
+        v = value(r["value"])
+        color, lpt, dash = rp._line_style(r.get("emphasis"))
+        rp.line(s, f"Reference line: {r['label']}", px0, Y(v), px1, Y(v), color, lpt, dash)
+        ly = max(Y(v) - lh / 2, placed[-1] + 0.02 * IN if placed else y)  # pushed down off the label above
+        placed.append(ly + lh)
+        rp.text(s, f"Reference label: {r['label']}", px1 + 0.08 * IN, ly, rw - 0.08 * IN, lh, [lab], pt, color,
+                bold=True)
+        boxes.append((f"Reference label: {r['label']}", px1 + 0.08 * IN, ly, rw - 0.08 * IN, lh))
+    if placed and placed[-1] > py1 + lh:
+        raise ValueError("reference labels run below the chart")
+    for n_, ev in enumerate(events, 1):
+        i = ev["at"]
+        px_, my = X(i), Y(vals[0][i])
+        mx_ = min(max(px_, px0 + d / 2), px1 - d / 2)  # the badge stays inside the plot, off the tick labels
+        free = lambda cy: (py0 - 0.5 * lh <= cy - d / 2 and cy + d / 2 <= py1 and not hits(mx_ - d / 2, cy - d / 2, d, d)
+                           and not any(b[1] < mx_ + d / 2 and mx_ - d / 2 < b[1] + b[3] and b[2] < cy + d / 2
+                                       and cy - d / 2 < b[2] + b[4] for b in boxes))
+        # nearest free place above or below the point, lifted by whole badge heights on a leader when crowded
+        cy = next((c for k in range(6) for c in (my - 0.07 * IN - d / 2 - k * (d + 0.05 * IN),
+                                                  my + 0.07 * IN + d / 2 + k * (d + 0.05 * IN)) if free(c)), None)
+        if cy is None:
+            raise ValueError(f"event {n_} marker would cover the line")
+        if abs(cy - my) > d or mx_ != px_:
+            _seg(s, f"Event leader {n_}", px_, my, mx_, cy + (d / 2 if cy < my else -d / 2), emph)
+        rp.shape(s, f"Event point {n_}", px_ - 0.035 * IN, my - 0.035 * IN, 0.07 * IN, 0.07 * IN, fill=emph, prst="diamond")
+        rp._badge(s, str(n_), mx_, cy, d, emph)
+        boxes.append((f"Event {n_}", mx_ - d / 2, cy - d / 2, d, d))
+    ky = y + leg_h
+    for n_, wr in enumerate(key, 1):
+        kx = x + w - kw
+        rp._badge(s, str(n_), kx + d / 2, ky + d / 2, d, emph)
+        rp.text(s, f"Event key {n_}", kx + d + 0.08 * IN, ky + (d - lh) / 2 if len(wr) == 1 else ky, kw - d - 0.08 * IN,
+                len(wr) * lh, wr, pt)
+        ky += max(len(wr) * lh, d) + 0.06 * IN
+    if ky > y + h:
+        raise ValueError("event key is taller than the chart")
+    _clash(boxes)
+
+
+# --- ring -----------------------------------------------------------------------------------------------------
+
+THICK = 0.2  # ring thickness as a share of the diameter (J.P. Morgan p2)
+
+
+def _ring(s, p, x, y, w, h, pt):
+    """Donut (J.P. Morgan p2, Houlihan Lokey ownership): one block arc per slice clockwise from 12 o'clock, white
+    seams, each slice's name and share outside at its angle (pushed apart, with a leader, when crowded), an optional
+    `center` {value, label} in the hole; `emphasis` on a slice circles its share."""
+    t, sl = rp.THEME, p["slices"]
+    f = _fmt(p.get("format"), "0%")
+    vals = [value(c["value"]) for c in sl]
+    if any(v is None or v < 0 for v in vals) or not sum(vals):
+        raise ValueError("ring slices need non-negative numbers")
+    pal = _palette()
+    lh = pt * rp.LINE * rp.PT
+    labs = [(rp._wrap(c["label"], pt, 0.3 * w, True), f(v)) for c, v in zip(sl, vals)]
+    if not all(a for a, _ in labs):
+        raise ValueError("a ring label is wider than the panel allows")
+    lw = max(max(rp.text_w(ln, pt, True) for ln in a + [b]) for a, b in labs) + 0.04 * IN
+    D = min(h - 2 * lh, w - 2 * (lw + 0.2 * IN))
+    if D < max(10 * lh, 1.0 * IN):
+        raise ValueError("ring is too small")
+    R, cx, cy = D / 2, x + w / 2, y + h / 2
+    total, a0 = sum(vals), 0.0
+    sides = {1: [], -1: []}
+    for i, (c, v, (nm, vl)) in enumerate(zip(sl, vals, labs)):
+        a1 = a0 + 360 * v / total
+        if v:
+            rp.shape(s, f"Slice: {c['label']}", cx - R, cy - R, D, D, fill=pal[i % len(pal)], prst="blockArc",
+                     line=rp._ln(t["white"], 1.5),
+                     av=f'<a:gd name="adj1" fmla="val {round((a0 + 270) % 360 * 60000)}"/>'
+                        f'<a:gd name="adj2" fmla="val {round((a1 + 270) % 360 * 60000)}"/>'
+                        f'<a:gd name="adj3" fmla="val {round(THICK * 100000)}"/>')
+        mid = math.radians((a0 + a1) / 2)
+        side = 1 if math.sin(mid) >= 0 else -1
+        ah = (len(nm) + 1) * lh
+        sides[side].append([cy - (R + 0.12 * IN) * math.cos(mid) - ah / 2, ah, i, mid, nm, vl])
+        a0 = a1
+    boxes = []
+    for side, ls in sides.items():
+        ls.sort(key=lambda r: r[0])
+        for j in range(1, len(ls)):            # push down, then back up from the bottom
+            ls[j][0] = max(ls[j][0], ls[j - 1][0] + ls[j - 1][1] + 0.04 * IN)
+        if ls and ls[-1][0] + ls[-1][1] > y + h:
+            ls[-1][0] = y + h - ls[-1][1]
+            for j in range(len(ls) - 2, -1, -1):
+                ls[j][0] = min(ls[j][0], ls[j + 1][0] - ls[j][1] - 0.04 * IN)
+        if ls and ls[0][0] < y:
+            raise ValueError("ring labels do not fit beside the ring")
+        for top, ah, i, mid, nm, vl in ls:
+            ex, ey = cx + R * math.sin(mid), cy - R * math.cos(mid)
+            gx = cx + side * (R * abs(math.sin(mid)) + 0.15 * IN)
+            want = cy - (R + 0.12 * IN) * math.cos(mid) - ah / 2
+            if abs(top - want) > 0.05 * IN or abs(math.sin(mid)) < 0.35:  # displaced or near the poles: a leader
+                gx = cx + side * (R + 0.15 * IN)
+                ly = top + ah / 2
+                _seg(s, f"Ring leader: {sl[i]['label']}", ex, ey, gx - side * 0.04 * IN, ly, t["grey"])
+            lx = gx if side > 0 else gx - lw
+            if lx < x or lx + lw > x + w:
+                raise ValueError(f"ring label {sl[i]['label']!r} runs off the panel")
+            algn = "l" if side > 0 else "r"
+            rp.text(s, f"Ring label: {sl[i]['label']}", lx, top, lw, len(nm) * lh, nm, pt, t["text"], bold=True, algn=algn)
+            rp.text(s, f"Ring value: {sl[i]['label']}", lx, top + len(nm) * lh, lw, lh, [vl], pt, t["grey_dark"], algn=algn)
+            if sl[i].get("emphasis"):
+                vw = rp.text_w(vl, pt) + 0.02 * IN
+                _ring_mark(s, f"Ring emphasis: {sl[i]['label']}", lx + vw / 2 if side > 0 else lx + lw - vw / 2,
+                           top + len(nm) * lh, vw, lh)
+            boxes.append((sl[i]["label"], lx, top, lw, ah))
+    c = p.get("center")
+    if c:
+        hole = D * (1 - 2 * THICK) * 0.68
+        vpt, vl = rp.fit(c.get("value", ""), hole, 2 * pt * rp.LINE * rp.PT, 2 * pt, pt, bold=True) if c.get("value") else (pt, [])
+        cpt, cl = rp.fit(c.get("label", ""), hole, 2 * lh, pt, rp.BODY_FLOOR) if c.get("label") else (pt, [])
+        ch = len(vl) * vpt * rp.LINE * rp.PT + len(cl) * cpt * rp.LINE * rp.PT
+        if vl:
+            rp.text(s, "Ring centre value", cx - hole / 2, cy - ch / 2, hole, len(vl) * vpt * rp.LINE * rp.PT, vl, vpt,
+                    t["primary"], bold=True, algn="ctr")
+        if cl:
+            rp.text(s, "Ring centre label", cx - hole / 2, cy + ch / 2 - len(cl) * cpt * rp.LINE * rp.PT, hole,
+                    len(cl) * cpt * rp.LINE * rp.PT, cl, cpt, t["grey_dark"], algn="ctr")
+    _clash(boxes)
+
+
+# --- timeline -------------------------------------------------------------------------------------------------
+
+def _timeline(s, p, x, y, w, h, pt):
+    """Deal chronology (Goldman Sachs history p11): an arrow band with each event's date on it, boxed events
+    alternating above and below with an arrow to the band; a box holds a bold title and optional square-bullet
+    `text` lines; `emphasis` tints a box."""
+    t, ev = rp.THEME, p["events"]
+    lh, n = pt * rp.LINE * rp.PT, len(ev)
+    band_h, conn, pad, ind = 1.5 * lh + 0.06 * IN, 0.22 * IN, 0.06 * IN, 0.13 * IN
+    slot = (w - 0.3 * IN) / n
+    bw = min(1.5 * slot - 0.1 * IN, 3.2 * IN)
+    room = (h - band_h) / 2 - conn
+    for e in ev:
+        if rp.text_w(e["date"], pt, True) > slot - 0.06 * IN:
+            raise ValueError(f"date {e['date']!r} is wider than its slot")
+    boxes, plans = [], []
+    for i, e in enumerate(ev):
+        title = rp._wrap(e["title"], pt, bw - 2 * pad, True)
+        items = e.get("text") or []
+        items = [items] if isinstance(items, str) else items
+        body = [rp._wrap(b, pt, bw - 2 * pad - ind) for b in items]
+        if not title or not all(body):
+            raise ValueError(f"event {e['title']!r} is too wide for its box")
+        bh = (len(title) + sum(len(b) for b in body)) * lh + 2 * pad
+        if bh > room:  # each side gets half the panel, so the band can sit in the middle
+            raise ValueError(f"event {e['title']!r} is too tall")
+        cx = x + (i + 0.5) * slot
+        bx = min(max(cx - bw / 2, x), x + w - bw)
+        above = e.get("side", "above" if i % 2 == 0 else "below") == "above"
+        plans.append([e, cx, bx, 0, bh, above, title, body])
+    up = max([q[4] for q in plans if q[5]] + [0])
+    down = max([q[4] for q in plans if not q[5]] + [0])
+    band_y = y + (h - up - down - band_h - 2 * conn) / 2 + up + conn  # the whole composition centred in the panel
+    for q in plans:
+        q[3] = band_y - conn - q[4] if q[5] else band_y + band_h + conn
+        boxes.append((q[0]["title"], q[2], q[3], bw, q[4]))
+    _clash(boxes)
+    rp.shape(s, "Timeline band", x, band_y, w, band_h, fill=t["primary"], prst="homePlate")
+    for e, cx, bx, by, bh, above, title, body in plans:
+        rp.text(s, f"Timeline date: {e['date']}", cx - slot / 2, band_y + (band_h - lh) / 2, slot, lh, [e["date"]], pt,
+                t["white"], bold=True, algn="ctr")
+        rp.shape(s, f"Timeline box: {e['title']}", bx, by, bw, bh, fill=t["tint"] if e.get("emphasis") else t["white"],
+                 line=rp._ln(t["grey_dark"], 0.75))
+        ty = by + pad
+        rp.text(s, f"Timeline title: {e['title']}", bx + pad, ty, bw - 2 * pad, len(title) * lh, title, pt, t["text"], bold=True)
+        ty += len(title) * lh
+        for j, b in enumerate(body):
+            rp.text(s, f"Timeline bullet mark: {e['title']} {j}", bx + pad, ty, ind, lh, ["\u25aa"], pt, t["primary"])
+            rp.text(s, f"Timeline bullet: {e['title']} {j}", bx + pad + ind, ty, bw - 2 * pad - ind, len(b) * lh, b, pt)
+            ty += len(b) * lh
+        if above:
+            _arrow_line(s, f"Timeline connector: {e['title']}", cx, by + bh, band_y, t["grey_dark"], True)
+        else:
+            _arrow_line(s, f"Timeline connector: {e['title']}", cx, by, band_y + band_h, t["grey_dark"], True)
+
+
+# --- spec.check -----------------------------------------------------------------------------------------------
+
+_NA = re.compile(r"(?i)^\s*(n\.?a\.?|n/a|nm)\s*$")
+_BARE = re.compile(r"^\(?-?\$?\s?(\d{1,3}(,\d{3})+|\d+)(\.\d+)?\)?\s?(%|x)?$")
+
+
+def _decimals(v):
+    m = re.search(r"\.(\d+)", str(v))
+    return len(m.group(1)) if m else 0
+
+
+def check(p) -> list[str]:
+    """Problems with chart panel `p` (spec v2), before any drawing. Numbers must be strings, so that spec.check's
+    receipt rule sees every one; totals must add up to the displayed precision; events must not sit on each other."""
+    kind, name = p.get("kind"), p.get("title") or p.get("kind")
+    probs = []
+    bare = lambda v: isinstance(v, str) and bool(_BARE.match(v.strip()))
+    if kind == "bridge":
+        steps = p.get("steps") or []
+        if len(steps) < 2 or any(not st.get("label") or not bare(st.get("value")) for st in steps):
+            return [f"bridge {name!r}: needs 2+ steps, each with a label and a number as a string"]
+        if not steps[0].get("total") and value(steps[0]["value"]) < 0:
+            probs.append(f"bridge {name!r}: the first step cannot fall below zero")
+        cur, run = 0.0, 0
+        for st in steps:
+            v = value(st["value"])
+            if st.get("total"):
+                tol = 0.5 * 10 ** -_decimals(st["value"]) * (run + 1)  # each step is rounded on its own
+                if run and abs(v - cur) > tol + 1e-9:
+                    probs.append(f"bridge {name!r}: total {st['label']!r} is {st['value']} but the steps before it "
+                                 f"add up to {cur:g}")
+                cur, run = v, 0
+            else:
+                cur, run = cur + v, run + 1
+            if cur < 0:
+                probs.append(f"bridge {name!r}: the running total falls below zero at {st['label']!r}")
+        for br in p.get("brackets") or []:
+            if not (br.get("label") and type(br.get("from")) is int and type(br.get("to")) is int
+                    and 0 <= br["from"] <= br["to"] < len(steps)):
+                probs.append(f"bridge {name!r}: bracket {br.get('label')!r} is outside the steps")
+    elif kind == "columns":
+        cats, series = p.get("categories") or [], p.get("series") or []
+        if not cats or not series or any(not sr.get("name") for sr in series):
+            return [f"columns {name!r}: needs categories and named series"]
+        for sr in series:
+            vs = sr.get("values") or []
+            if len(vs) != len(cats) or not all(bare(v) or (not p.get("stacked") and bool(_NA.match(str(v)))) for v in vs):
+                probs.append(f"columns {name!r}: series {sr['name']!r} needs one number (as a string) per category")
+            elif any((value(v) or 0) < 0 for v in vs):
+                probs.append(f"columns {name!r}: series {sr['name']!r} has a negative value")
+        if p.get("totals") is not None:
+            if not p.get("stacked") or len(p["totals"]) != len(cats) or not all(bare(v) for v in p["totals"]):
+                probs.append(f"columns {name!r}: totals need a stacked chart and one number per category")
+            elif not probs:
+                for i, tv in enumerate(p["totals"]):
+                    got = sum(value(sr["values"][i]) for sr in series)
+                    if abs(value(tv) - got) > 0.5 * 10 ** -_decimals(tv) * len(series) + 1e-9:
+                        probs.append(f"columns {name!r}: total {tv} for {cats[i]!r} is not the sum {got:g}")
+    elif kind == "line":
+        xs, series = p.get("x") or [], p.get("series") or []
+        if len(xs) < 2 or not series:
+            return [f"line {name!r}: needs 2+ x values and a series"]
+        for sr in series:
+            if len(sr.get("values") or []) != len(xs) or not all(bare(v) for v in sr["values"]):
+                probs.append(f"line {name!r}: series {sr.get('name')!r} needs one number (as a string) per x value")
+        for r in p.get("lines") or []:
+            if not r.get("label") or not bare(r.get("value")):
+                probs.append(f"line {name!r}: reference lines need a label and a number as a string")
+        ats = [e.get("at") for e in p.get("events") or []]
+        if any(type(a) is not int or not 0 <= a < len(xs) for a in ats) or any(not e.get("label") for e in p.get("events") or []):
+            probs.append(f"line {name!r}: each event needs a label and an `at` index into x")
+        elif ats != sorted(ats):
+            probs.append(f"line {name!r}: events must be in x order")
+        elif any(b - a < max(1, len(xs) / 40) for a, b in zip(ats, ats[1:])):
+            probs.append(f"line {name!r}: two events are closer than 2.5% of the series; their markers would touch")
+    elif kind == "ring":
+        sl = p.get("slices") or []
+        if len(sl) < 2 or any(not c.get("label") or not bare(c.get("value")) for c in sl):
+            return [f"ring {name!r}: needs 2+ slices, each with a label and a number as a string"]
+        if any(value(c["value"]) < 0 for c in sl):
+            probs.append(f"ring {name!r}: a slice is negative")
+        if len(sl) > 10:
+            probs.append(f"ring {name!r}: more than 10 slices; group the smallest as Other")
+        if "%" in (p.get("format") or "0%") or all("%" in c["value"] for c in sl):
+            got, dec = sum(value(c["value"]) for c in sl), max(_decimals(c["value"]) for c in sl)
+            if abs(got - 100) > 0.5 * 10 ** -dec * len(sl) + 1e-9:
+                probs.append(f"ring {name!r}: shares add up to {got:g}%, not 100%")
+    elif kind == "timeline":
+        ev = p.get("events") or []
+        if not 2 <= len(ev) <= 10 or any(not e.get("date") or not e.get("title") for e in ev):
+            probs.append(f"timeline {name!r}: needs 2 to 10 events, each with a date and a title")
+    return probs

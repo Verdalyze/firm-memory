@@ -1285,6 +1285,9 @@ def _draw_panel(s, p, x, y, w, h, v2=False):
         _grid_panel(s, p, x, y, w, h)
     elif v2 and p["kind"] == "bullets":
         _bullets_panel(s, p, x, y, w, h)
+    elif v2 and p["kind"] in ("bridge", "line", "columns", "ring", "timeline"):  # spec v2 charts: render_charts.py
+        from . import render_charts
+        render_charts.draw(s, p, x, y, w, h)
     else:
         raise ValueError(f"unknown panel kind {p['kind']!r}")
 

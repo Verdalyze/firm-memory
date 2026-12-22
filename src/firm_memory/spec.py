@@ -5,7 +5,8 @@ import json
 import operator
 import re
 
-from . import llm
+from . import llm, render_charts
+from .render_charts import KINDS as CHARTS
 
 LAYOUTS = {"football_field", "tables"}
 _NUM = re.compile(r"(\$\s?)?\(?(-?(?:\d{1,3}(?:,\d{3})+|\d+)(?:\.\d+)?)\)?\s?(%|x\b|×)?")
@@ -155,8 +156,14 @@ def _check_v2(s: dict) -> list[str]:
         probs.append("more than 3 panels need explicit rows")
     for p in panels:
         kind, name, cols = p.get("kind"), p.get("title") or p.get("kind"), p.get("columns") or []
+        if kind in CHARTS:  # bridge, line, columns, ring, timeline: render_charts.check
+            probs += render_charts.check(p)
+            if len(panels) > 1 and "row" not in p:
+                probs.append(f"{kind} {name!r}: a chart beside other panels needs a row")
+            continue
         if kind not in ("table", "labelled", "grid", "bullets"):
-            probs.append(f"panel {name!r}: kind {kind!r} is not table, labelled, grid or bullets")
+            probs.append(f"panel {name!r}: kind {kind!r} is not table, labelled, grid, bullets or a chart "
+                         f"({', '.join(CHARTS)})")
             continue
         if not isinstance(p.get("row", 1), int) or p.get("row", 1) < 1:
             probs.append(f"panel {name!r}: row must be a positive integer")
