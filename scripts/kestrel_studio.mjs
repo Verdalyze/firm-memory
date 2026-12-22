@@ -1,3 +1,5 @@
+import {ranges} from './kestrel_ranges.mjs'
+import {special} from './kestrel_special.mjs'
 // Original, fictional case. Inputs in USD millions, annual year-end cash flows.
 import fs from 'node:fs/promises'
 import path from 'node:path'
@@ -84,6 +86,12 @@ function rail(items){
 function env(){return {s,label,rule,tab,head,rail,base,dcf,model,style,none,line,pos}}
 function ring(x,y,w,h){s.shapes.add({name:'Selected case',geometry:'ellipse',position:pos(x,y,w,h),fill:'none',line:line(red,1.5)})}
 const dollars='Amounts in $ millions, except multiples and percentages.'
+if(process.env.STAFFING){
+ n=0
+ page('Purchase Price Sensitivity to Technician Hiring', 'At a $63 Million Purchase Price, a Fifth Permanent Hire Brings the Equity Return Below 18%', 'Illustrative case. Six extra technicians cost $100,000 each per year. Incremental payroll is tax deductible. Financing, growth and savings follow the base case.\nAt an 18% discount rate the contingent $1 million has a present value of $0.72 million. Maximum EV assumes the entire price is payable at closing.', 'The $63 million figure is our opening bid. Obtain payroll and dispatch logs before agreeing on the conditional payment.')
+ const {staffing}=await import('./kestrel_staffing.mjs')
+ staffing(env())
+}else{
 s=pres.slides.add()
 label('Linden & Rowe',65,63,540,65,26)
 s.images.add({blob:await fs.readFile('facade.jpg'),contentType:'image/jpeg',fit:'cover',alt:'Blue glass office façade',position:pos(20,206,1160,126)})
@@ -159,7 +167,7 @@ rail([['Alder adds about $3 million of annual revenue in 2027. The forecast assu
 head('Financial Projections',342,209,792)
 small(dollars,342,239,792)
 tab(342,276,[222,114,114,114,114,114],33,[['December year-end',...yrs],row('Revenue','rev'),'% Growth|5.0%|5.0%|5.0%|5.0%|5.0%',row('EBITDA','core'),'% EBITDA margin|15.0%|15.0%|15.0%|15.0%|15.0%',row('Depreciation','da',-1),['Operating income',...base.rows.map(v=>f(v.core-v.da,2))],['Cash taxes',...base.rows.map(v=>f(-.25*(v.core-v.da),2))],row('Add depreciation','da'),row('Capital spending','cap',-1),row('Working capital','wc',-1),row('Free cash flow','fcf'),['% FCF / EBITDA',...base.rows.map(v=>pct(v.fcf/v.core))],['Cumulative cash flow',...base.rows.map((_,i)=>f(base.rows.slice(0,i+1).reduce((a,r)=>a+r.fcf,0),2))]],[1,3,11,13],10.5)
-import {special} from './kestrel_special.mjs'
+
 page('Potential Operating Savings','Parts and Fleet Savings Alone Fall $90,000 Short of the Annual Benefit Required for an 18% Return','Returns include $2.4 million of integration spending and assume a 7.0x exit. Benefits reach 30% in 2027, 75% in 2028 and 100% in 2029.','Confirm which vacancies would have been filled without the acquisition.','1')
 special(n,env())
 page('Integration Spending and Payback','After-Tax Savings Cover the $2.4 Million Integration Budget in Early 2030','The model assumes a 25% tax rate, no tax relief for integration costs and even monthly savings in 2030. Payback excludes financing costs.','Cash savings barely cover the transition costs by year three. Discuss how the business will fund a delayed migration.')
@@ -191,7 +199,7 @@ tab(776,252,[243,115],32,['2031|Value','EBITDA ($m)|$12.99','Exit multiple|7.0x'
 head('Increase in Equity Value',776,570,358)
 tab(776,604,[243,115],32,['Source|$m','Standalone growth|17.41','Savings at exit|10.50','Debt reduction and cash|27.15','Less initial fees|(1.50)','Increase in value|$53.55'],[5],10.5)
 label('Debt repayment and retained cash contribute $27.15 million, just over half of the $53.55 million gain in equity value.',66,708,656,78,13,ink,true)
-import {ranges} from './kestrel_ranges.mjs'
+
 page('Summary of Valuation Analyses','The $63 Million Bid Falls Within All Five Ranges','Enterprise value in $ millions. Five-year returns assume $27 million of opening debt and $1.5 million of fees. A and B show reference values.\nRows 1 through 3 show maximum prices for an 18% return. Markers indicate the base case under each method.','The high end of the combined cases requires several favorable assumptions at once.')
 ranges(env())
 page('Sensitivity to Purchase Price and Exit Multiple','Even an 8.0x Exit Leaves the $72 Million Asking Price Below the 18% Return Hurdle','Annualized equity returns over five years. The model holds financing and operating assumptions constant and varies enterprise value at entry and exit.','The same 7.0x at entry and exit assumes no multiple expansion. Discuss whether a 6.5x exit would be more prudent.','2')
@@ -229,5 +237,6 @@ for(const [i,[t,v]] of actions.entries()){
  disc(String(i+1),66,y+11,67)
 }
 assert.equal(n,20)
+}
 import {save} from './kestrel_export.mjs'
 await save({pres,tools,finalizePresentation,font,sources,tables,charts,height:927})
