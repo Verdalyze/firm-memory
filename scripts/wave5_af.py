@@ -20,7 +20,7 @@ from firm_memory import render_pptx as rp
 from firm_memory import style_extract as se
 
 AC_OUT = ac.OUT
-OUT = Path("<workspace>/firm-memory-wave5-af")
+OUT = Path(str(Path(__file__).resolve().parents[2]) + "/firm-memory-wave5-af")
 SEED, N = 20261224, 5
 
 

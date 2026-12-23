@@ -23,7 +23,7 @@ import wave3_n_type as nt
 from firm_memory import render_pptx as rp
 from firm_memory.fidelity import heading, heading_match, measure
 
-WAVE2G = Path("<workspace>/firm-memory-wave2-g")
+WAVE2G = Path(str(Path(__file__).resolve().parents[2]) + "/firm-memory-wave2-g")
 # wave 2 G banks whose face is not Arial: real family, substitute (None: the open face is the real one)
 W2G = {"CV-FF": {"title": "Gill Sans MT", "body": "Gill Sans MT", "render_substitute": "Cabin", "width_scale": 1.03},
        "MQ-FF": {"title": "MCQ Global", "body": "MCQ Global", "render_substitute": "Lato"},

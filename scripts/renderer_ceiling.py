@@ -338,7 +338,7 @@ def _fmt(m):
 
 if __name__ == "__main__":
     args = [a for a in sys.argv[1:] if not a.startswith("--")]
-    out = Path(args[0] if args else "<workspace>/firm-memory-renderer-ceiling")
+    out = Path(args[0] if args else str(Path(__file__).resolve().parents[2]) + "/firm-memory-renderer-ceiling")
     table = baseline()
     for key, m in run(out / "v1", 1).items():
         table[key]["oracle-v1"] = m

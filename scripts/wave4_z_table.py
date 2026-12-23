@@ -16,9 +16,9 @@ from statistics import median
 
 from firm_memory import style_extract as se
 
-CORPUS = Path("<workspace>/Firm_Memory_Verdalyze/corpus")
-OUT = Path("<workspace>/firm-memory-wave4-z")
-QOUT = Path("<workspace>/firm-memory-wave4-q")
+CORPUS = Path(str(Path(__file__).resolve().parents[2]) + "/Firm_Memory_Verdalyze/corpus")
+OUT = Path(str(Path(__file__).resolve().parents[2]) + "/firm-memory-wave4-z")
+QOUT = Path(str(Path(__file__).resolve().parents[2]) + "/firm-memory-wave4-q")
 LABELS = json.loads((Path(__file__).parent / "wave4_z_labels.json").read_text())
 EXTRA = {
     "HL": "0001104659-26-120740/tm2628180d1_ex99-cii/tm2628180d1_ex99-ciiimg011",

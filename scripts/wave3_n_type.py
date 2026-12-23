@@ -25,7 +25,7 @@ from pathlib import Path
 from firm_memory import render_pptx as rp
 
 CORPUS = Path("corpus")
-WAVE2G = Path("<workspace>/firm-memory-wave2-g")
+WAVE2G = Path(str(Path(__file__).resolve().parents[2]) + "/firm-memory-wave2-g")
 MS = "edgar/0001140361-25-035726/ny20055352x2_ex16-cii/ny20055352x2_ex16-ciislide9.jpg"
 GS = "edgar/0001104659-26-043531/tm2611660d2_ex99-cxiii/tm2611660d2_ex99-cxiiiimg006.jpg"
 JPM = "edgar/0001104659-26-063825/tm2611054d2_ex99-c3/tm2611054d2_ex99-c3img006.jpg"

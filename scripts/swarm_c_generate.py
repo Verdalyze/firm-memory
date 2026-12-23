@@ -16,8 +16,8 @@ from firm_memory import llm, render_pptx as rp
 from firm_memory import spec as sm
 from firm_memory.fidelity import measure
 
-CORPUS = Path("<workspace>/Firm_Memory_Verdalyze/corpus")
-OUT = Path("<workspace>/firm-memory-swarm-c")
+CORPUS = Path(str(Path(__file__).resolve().parents[2]) + "/Firm_Memory_Verdalyze/corpus")
+OUT = Path(str(Path(__file__).resolve().parents[2]) + "/firm-memory-swarm-c")
 MODEL, BUDGET = "claude-sonnet-5-5", 40
 PACK = (CORPUS / "packs/xbank-v3b.md").read_text()
 STYLES = {"Goldman Sachs": "goldman-sachs", "Morgan Stanley": "morgan-stanley", "Citi": "citi",

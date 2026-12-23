@@ -23,10 +23,10 @@ from firm_memory import render_pptx as rp
 from firm_memory import style_extract as se
 
 ROOT = Path(__file__).resolve().parents[1]
-RUN = Path("<workspace>/Firm_Memory_Verdalyze/corpus/bench/runs/"
+RUN = Path(str(Path(__file__).resolve().parents[2]) + "/Firm_Memory_Verdalyze/corpus/bench/runs/"
            "claude-sonnet-5-5-xbank-v3b-native-20261222081803")
-AUTO = Path("<workspace>/firm-memory-style-extract")
-OUT = Path("<workspace>/firm-memory-wave5-ac")
+AUTO = Path(str(Path(__file__).resolve().parents[2]) + "/firm-memory-style-extract")
+OUT = Path(str(Path(__file__).resolve().parents[2]) + "/firm-memory-wave5-ac")
 SIZE = (1600, 900)
 DECK = {"company": "Northwind Holdings", "firm": "Kestrel Lane Advisory", "date": "December 2026",
         "status": "Preliminary draft"}
@@ -410,7 +410,7 @@ def e2e(out=OUT, held=False, label="current"):
     (out / tag / f"e2e-{label}.json").write_text(json.dumps(res, indent=1))
 
 
-NATIVE = Path("<workspace>/firm-memory-native-decks")
+NATIVE = Path(str(Path(__file__).resolve().parents[2]) + "/firm-memory-native-decks")
 
 
 def _png(path, w, h, px):

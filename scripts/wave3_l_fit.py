@@ -20,7 +20,7 @@ from firm_memory import house, llm
 from firm_memory import spec as sm
 from firm_memory.fidelity import measure
 
-OUT = Path("<workspace>/firm-memory-wave3-l")
+OUT = Path(str(Path(__file__).resolve().parents[2]) + "/firm-memory-wave3-l")
 MODEL, BUDGET, K, SEED = "claude-sonnet-5-5", 45, 3, 20261224
 L = "0001104659-26-134396-tm2630555d2_ex16-"
 TASKS = {

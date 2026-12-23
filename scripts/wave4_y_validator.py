@@ -25,7 +25,7 @@ from firm_memory import style_extract as se
 
 ROOT = Path("<workspace>")
 REPO = Path(__file__).resolve().parents[1]
-CORPUS = Path("<workspace>/Firm_Memory_Verdalyze/corpus")
+CORPUS = Path(str(Path(__file__).resolve().parents[2]) + "/Firm_Memory_Verdalyze/corpus")
 OUT = ROOT / "firm-memory-wave4-y"
 Q = ROOT / "firm-memory-wave4-q"
 P = ROOT / "firm-memory-wave4-p"

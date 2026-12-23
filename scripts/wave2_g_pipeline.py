@@ -19,9 +19,9 @@ from firm_memory import house, llm
 from firm_memory import spec as sm
 from firm_memory.fidelity import measure
 
-CORPUS = Path("<workspace>/Firm_Memory_Verdalyze/corpus")
-OUT = Path("<workspace>/firm-memory-wave2-g")
-FIDELITY = Path("<workspace>/firm-memory-fidelity")
+CORPUS = Path(str(Path(__file__).resolve().parents[2]) + "/Firm_Memory_Verdalyze/corpus")
+OUT = Path(str(Path(__file__).resolve().parents[2]) + "/firm-memory-wave2-g")
+FIDELITY = Path(str(Path(__file__).resolve().parents[2]) + "/firm-memory-fidelity")
 MODEL, BUDGET, K, SEED = "claude-sonnet-5-5", 30, 3, 20261223
 PACK = (CORPUS / "packs/xbank-v3b.md").read_text()
 EV = "0001140361-25-040576-ny20057455x1_exc10img27"  # Evercore's set-A task: its facts are Evercore's opinion section

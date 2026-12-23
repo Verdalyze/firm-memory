@@ -24,7 +24,7 @@ from firm_memory import collide, house
 from firm_memory import compose as cp
 from firm_memory import render_pptx as rp
 
-OUT = Path("<workspace>/firm-memory-wave5-ae")
+OUT = Path(str(Path(__file__).resolve().parents[2]) + "/firm-memory-wave5-ae")
 SDK = "/Library/Developer/CommandLineTools/SDKs/MacOSX26.sdk"  # the default SDK is newer than this swiftc
 ARMS = ("w", "aenotes", "ae", "aeanchor")  # aeanchor: the addendum arm
 CLUSTER = 1.18
