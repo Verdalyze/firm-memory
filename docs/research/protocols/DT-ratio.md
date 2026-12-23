@@ -86,3 +86,17 @@ native title/body-mode within 0.15 of 2.24 (our sample reproduces the native stu
 `docs/research/2026-12-23-dt-ratio.md`: aggregates only, verdict per the rule, a concrete recommendation for
 `src/firm_memory/render_pptx.py` `TITLE_PT, TITLE_FLOOR` (line 67) and the `fit()` title shrink (line 378). No code
 change in this study.
+
+## Amendment 1 (2026-12-23, after the first measuring pass, before any aggregate was computed)
+
+The registered title rule failed on 16 of 36 raster pages: titles with no flat capital and no digit (e.g. "Selected
+Companies Analysis") gave no value, and the tallest-line rule picked a logo, a numbered pill or a reversed band on 5.
+
+- **A1.** Title line = the candidate line (top 22%, at least 5 letters) with the tallest measured capitals; flat caps
+  where the line has any, otherwise any capital except J and Q (round and pointed capitals overshoot by a few percent;
+  flagged `anycap`).
+- **A2.** On the 16 reviewer pages the title is taken inside the reviewer-coded title region (`type-review-codes.json`,
+  `region_1600`), inverted where the reviewer marked it reversed (Lincoln). On two PJT pages, whose titles sit in a
+  left column below the 22% line, the region was drawn by hand.
+
+Prose and table measures are unchanged. Both the registered and the amended title figures are reported.
