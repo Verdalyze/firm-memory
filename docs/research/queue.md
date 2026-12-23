@@ -4,6 +4,8 @@ Resume in priority order during active sessions. Owner instructions take precede
 
 ## Next investigations
 
+First test the [placement study](heading-placement.md) on a linked sequence. Show independent readers the full sequence or only its last page. Check scope, period, comparator and exception. Require a common horizontal scale for stacked comparisons. [Source census](heading-census.md) identifies staged and paired examples.
+
 1. Counterbalance fresh authors and readers across new books. Hold the data fixed and vary the question. Test status-only and value-only changes separately. Score deferral, supported answers, reader time and preference separately. Compare a compact chart with aligned details against the common table fallback. Include exact lookup controls.
 2. Compare a full layout example with its calculation checks alone and a source-only baseline. Give separate authors equal revision time. Preserve rate placement, case labels, benchmark extents and note anchors. Use actual role and canvas retrieval. Treat cross-format suggestions as a separate intervention. Ask reviewers to answer from rendered pages alone.
 3. Extend the raster check to fresh signed values, missing estimates and valid-looking digit substitutions. Compare one format-checked crop at 1280 against six reads. Score association separately from token recovery.
