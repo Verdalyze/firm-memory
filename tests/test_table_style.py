@@ -27,7 +27,8 @@ def _page(path, bold_row=4, fill_row=6, italic_row=2):
             for dy in (0, 9):   # serifs centred on the stem: no lean of their own
                 box(sx(dy) - 1, y + dy, sx(dy) + stem + 1, y + dy + 1, (20, 20, 20))
 
-    box(60, 20, 400, 44, (30, 40, 90))           # a title, so the content starts below it
+    for i in range(24):                          # a title of glyph stems, so the content starts below it (a solid
+        box(60 + i * 14, 20, 66 + i * 14, 44, (30, 40, 90))   # block would read as a filled badge, not a title)
     box(60, 100, 940, 130, (20, 50, 110))        # header band (white text is not ink)
     for c in (400, 560, 720, 860):
         box(c, 110, c + 40, 120, (250, 250, 250))

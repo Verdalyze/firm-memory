@@ -50,3 +50,21 @@ Driver: `scripts/wave4_u.py`, committed with the banker prompt hash before any m
 - So the direction holds outside the form confound, on very few pairs.
 
 Combined with wave 3 O (16/22 on board 1, exploratory) this is the only signal that has appeared twice. It is still fragile: the owner reproduced 1 of 6 repeats, and the Holm adjustment depends on the pending H-gpt arm.
+
+## Addendum, 23 Dec: H-gpt scored by the custodian (aggregates only)
+
+Codex ran the registered H-gpt arm (OpenAI reviewer, R05 setup) blind on the board-2 pairs after the owner's answers were frozen (`docs/research/board2-openai.md`). Claude Code scored it as custodian, under the registered rule, without changing it.
+- Inputs: votes file sha256 8be43278…, answers file sha256 5c0a97ff… (both unchanged).
+- Population: the 30 base pairs. The 6 swapped repeats are used only for the flip rate.
+
+| arm | result | raw p | Holm, 3 tests |
+|---|---|---|---|
+| H-type | 15 of 20 decisive pairs | 0.021 | **0.062** |
+| H-banker (Opus) | 18 of 30 | 0.181 | 0.181 |
+| H-gpt (OpenAI) | **21 of 30** (70%; Wilson 0.52–0.83) | 0.021 | **0.062** |
+
+- Order-swap: GPT chose the same page on 6 of 6 repeats. Position share: A on 15 of 36.
+- **Registered decision.** With all three arms in, Holm over 3 tests puts H-type at 0.062. **H-type is no longer supported**, which the earlier note warned could happen. H-gpt is not supported either (0.062).
+- **Consequence:** the decision rule "`type_spread` enters compose as a penalty" no longer holds. `type_spread` currently appears only as a secondary readability feature in `rank.py`, not as a compose penalty, so nothing in the default changes. It must not be promoted on the strength of this board.
+- **Reading:** both H-type and GPT sit at about 70% on raw counts, but the owner reproduced 1 of 6 repeats on this board. No arm here can claim a taste signal.
+- GPT matching the owner more often than Opus (21 vs 18 of 30) is exploratory, as on board 1 (21 vs 17 of 32).

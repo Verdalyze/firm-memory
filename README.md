@@ -131,6 +131,8 @@ New public visual libraries and cross-bank packs use the [30 selected M&A advise
     uv run firm-memory library build --root corpus --out library.json   # optional visual library
     claude mcp add firm-memory -- uv --directory /path/to/firm-memory run firm-memory serve --firm NAME --library /path/to/library.json
 
+To include only inspected public pages within a document-date window, [prepare a review checklist](docs/reviewed-library.md) with `library review`, then build with `--reviews` and `--since`. This filters the statistics and examples together. Older originals remain in the archive.
+
 Claude Desktop (`claude_desktop_config.json`; `"command"` may need the full path to uv, the output of `which uv`):
 
     {"mcpServers": {"firm-memory": {"command": "uv", "args": ["--directory", "/path/to/firm-memory", "run", "firm-memory", "serve", "--firm", "NAME", "--library", "/path/to/library.json"]}}}

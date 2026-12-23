@@ -223,9 +223,15 @@ def main(argv: list[str] | None = None) -> None:
     sv.add_argument("--store", type=Path, default=None)
     sv.add_argument("--library", type=Path, default=None, help="visual library file from `library build`")
     lb = sub.add_parser("library", help="build the visual library").add_subparsers(dest="lib_cmd", required=True)
+    review = lb.add_parser("review", help="prepare a local checklist of eligible public pages")
+    review.add_argument("--root", type=Path, default=Path("corpus"))
+    review.add_argument("--out", type=Path, required=True, help="new local JSONL file")
     lbb = lb.add_parser("build", help="build the visual library from the read public board books")
     lbb.add_argument("--root", type=Path, default=Path("corpus"))
     lbb.add_argument("--pack", type=Path, default=None)
+    lbb.add_argument("--reviews", type=Path, help="reviewed checklist, requires --since and no pack")
+    lbb.add_argument("--since", type=library._review_date, metavar="YYYY-MM-DD", help="earliest reviewed book date")
+    lbb.add_argument("--as-of", type=library._review_date, metavar="YYYY-MM-DD", help="latest filing date for reviewed builds")
     lbb.add_argument("--out", type=Path, required=True)
     dm = sub.add_parser("demo", help="see what the kit learns from a fictional firm's decks (no model, no network)")
     dm.add_argument("--out", type=Path, default=None, help="new or empty folder (default: a new temp folder)")
@@ -400,7 +406,21 @@ def main(argv: list[str] | None = None) -> None:
         return
     if a.cmd == "library":
         try:
-            lib = library.build_library(a.root, a.pack, a.out)
+            if a.lib_cmd == "review":
+                rows = list(library.review_candidates(a.root))
+                a.out.parent.mkdir(parents=True, exist_ok=True)
+                with a.out.open("x", encoding="utf-8") as stream:
+                    for row in rows:
+                        print(json.dumps(row), file=stream)
+                print(f"{len(rows)} public pages pending review")
+                return
+            if a.as_of and not a.reviews:
+                p.error("--as-of requires --reviews and --since")
+            lib = library.build_library(a.root, a.pack, a.out, reviews=a.reviews, since=a.since, as_of=a.as_of)
+        except FileExistsError:
+            p.error("choose a new output file")
+        except OSError:
+            p.error("check the local library input and output files")
         except ValueError as e:
             raise SystemExit(f"error: {e}")
         print(f"{a.out}\n{len(lib['entries'])} slide types")

@@ -123,3 +123,49 @@ The xfail test should start passing after step 1.
 - **One coder.** Contact sheets were read first, and full resolution was used only for D20 and the extraction overlays. The approximate title tops in `codes.tsv` were estimated from thumbnails.
 - **Deviations from the protocol.** Codes are stored as `codes.tsv`, not `codes.json`. Matched normals for PJT come from another adviser. The x-distance title rule was added after seeing results and is reported alongside the pre-registered rule.
 - **Truth for normals equals the extractor output after visual confirmation.**
+
+## Fix (23 December 2026)
+
+`style_extract.measure_page`, `style_extract.extract` and `fidelity._heading` now handle side titles. The renderer is unchanged.
+
+**What changed.**
+- **Side detection** (`fidelity.side_gutter`). A page counts as side-titled when three things hold. First, a run of columns between 15% and 30% of width has no ink from 2% to 92% of page height. Second, that run is at least 0.6% of width wide. Third, there is ink on both sides of it. The title is then read from the column left of the gutter. If that column holds no title, the top-band search runs as before.
+- **Word-space guard** (`fidelity.same_line`). A word space in a top title can leave an empty band of columns when nothing below it crosses that x. One Perella Weinberg page (C121) and one Macquarie page (C083) did this during development. So the side reading is dropped when the strip just right of the gutter holds a text run (not a near-solid band) that starts on the title line's top row and is 0.7 to 1.5 times its height.
+- **Badge guard** (`fidelity.boxy`, both detectors). A title candidate is rejected if it is under half the page wide and at least 80% of its own span is ink, at the median row. Heavy bold titles reach about 65%; the PJT section badge is about 91%. A first-and-last-row "box border" rule was tried and dropped: it rejected a real title (C049) and never matched the dashed "For reference only" box. That box is now only avoided because it sits right of the gutter.
+- **Profile.** In side mode, `measure_page` makes three changes. It sets `title.position` to `"side"` and records the gutter's left edge in `title.column`. It takes `content_top` as the first ink right of the gutter, starting 0.02 above the title's top. It takes `margin` as the first inked column right of the gutter. `extract` writes `title.position` by majority, with its confidence, and the median `title.column`.
+- **Confidence.** `title.flush` is false when other ink sits more than 0.05 of width left of the title on the title's own rows. That is what happens when the panel header is found next to the real title. `extract` then scales `title.top` confidence by the share of flush pages. The study's "page left text edge" was read as the left edge of ink on the title's own rows, not the body margin. The existing fixture puts its title 0.15 to the right of its body and must keep confidence 1.0.
+
+**Before and after.** Same 18 exceptions and 18 matched normals, same truth and rules as the Extraction check above. The script is `evalx.py` run on `measure_fix.json`. All 218 pages were re-measured.
+
+| Measure | Exceptions before | Exceptions after | Normals before | Normals after |
+|---|---|---|---|---|
+| Title, pre-registered rule | 12/18 | 0/18 | 0/18 | 0/18 |
+| Title, also counting x off by > 0.05 | 17/18 | 0/18 | 0/18 | 0/18 |
+| `fidelity.heading` top | 13/18 | 1/18 (D20) | 0/18 | 0/18 |
+| Body grid, study truth | 17/18 | 9/18 | 0/18 | 0/18 |
+| Body grid, panel-edge truth for side pages | — | 1/18 (D20) | — | 0/18 |
+
+- **Body-grid rows.** The study's truth puts the body's left edge at 0.015 on the 8 PJT pages whose left column holds body content (D25, D28, D32, C109, C110, C113, C115, C116). The fix instead sets `margin` to the panel edge (about 0.26), as the side-frame recommendation asks. Under the study's truth those 8 pages still fail; under the panel-edge definition they pass. The row "panel-edge truth" uses 0.257 for them.
+- **D20** (Morgan Stanley inset) is unchanged. Its title is correct. `fidelity.heading` still takes the overlaid table's top edge, and `content_top` still ignores the table.
+- **All 218 pages.** `title.position` is `side` on exactly the 17 PJT pages and on none of the 201 others. `measure_page`'s title, `content_top` and `margin` are byte-identical to before on all 201 non-PJT pages. `fidelity.heading` changed on one non-PJT page, C016 (BofA Securities): it went from 0.128 to none. 0.128 was a filled bar 0.40 of width wide, now rejected as a badge. The true title is at 0.065, so that page was already wrong before the fix.
+- **House profile.** `extract()` was re-run over the 8 DT PJT pages and, separately, the 9 corpus PJT pages.
+
+  | PJT pages | Title top | x | Colour | `title.top` confidence | position | column | margin |
+  |---|---|---|---|---|---|---|---|
+  | 8 DT | 0.138 | 0.017 | black | 1.0 | `side` | 0.24 | 0.265 |
+  | 9 corpus | 0.135 | 0.018 | black | 1.0 | `side` | 0.24 | 0.263 |
+
+  Before the fix, the DT pages gave the badge (0.038, maroon, confidence 1.0) and the corpus pages gave the table header (0.127, x 0.363, navy). The corpus subtitle is now the navy italic line, as it should be.
+
+**Tests.** The strict-xfail test now passes and its marker is removed. It also checks `position`, line count, colour and the body top beside the title. New tests cover:
+- the extracted side profile;
+- `fidelity.heading` on the side page;
+- a badge in the top window, in both detectors, with `_page` unchanged;
+- a top title over a legend/chart gutter, which must not be read as side;
+- the flush confidence.
+
+`tests/test_style_extract.py` and `tests/test_fidelity.py` pass, and so does the golden renderer test. One fixture changed: `tests/test_table_style.py` drew its stand-in title as a solid 0.34-width block, which the badge guard now rejects. It is now drawn as glyph stems, like the other fixtures.
+
+**Limits.**
+- **Narrow margins.** The two closest calls were a 0.0045-width word space (C083, rejected by the 0.006 minimum) and PJT gutters as narrow as 0.008 of width (C116). A house with tighter side gutters would be missed, and a top title whose word space is wider than 0.006 of width, over a gutter, depends on the word-space guard alone.
+- **Tuning is not independent.** The thresholds were tuned on these 218 pages, so their zero false-positive rate is in-sample.

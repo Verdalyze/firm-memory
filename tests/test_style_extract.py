@@ -289,8 +289,67 @@ def _side_title_page(px):
             _rect(px, 15 + i * 6, 600 + k * 8, 17 + i * 6, 605 + k * 8, (90, 90, 90))
 
 
-@pytest.mark.xfail(strict=True, reason="measure_page searches only the top band for the title (TP study, 2026-12-23)")
 def test_side_column_title_is_found_and_body_grid_starts_right_of_it(tmp_path):
     p = se.measure_page(_bmp(tmp_path / "side.bmp", _side_title_page))
     assert p["title"] and abs(p["title"]["top"] - 100 / H) < 0.02 and p["title"]["x"] < 0.03
+    assert p["title"]["position"] == "side" and p["title"]["lines"] == 3 and p["title"]["color"] == "000000"
     assert abs(p["margin"] - 260 / W) < 0.02
+    assert abs(p["content_top"] - 95 / H) < 0.01           # the body panel starts level with the title, not below it
+
+
+def test_extract_records_a_side_title_and_the_body_edge(tmp_path):
+    pages = [_bmp(tmp_path / f"s{i}.bmp", _side_title_page) for i in range(3)]
+    prof = se.extract(pages, slug="t")
+    assert prof["title"]["position"] == "side" and abs(prof["title"]["column"] - 0.2) < 0.02
+    assert abs(prof["margin"] - 0.26) < 0.02 and prof["confidence"]["title.top"] == 1.0
+
+
+def test_fidelity_heading_reads_the_side_column_title(tmp_path):
+    from firm_memory.fidelity import heading
+    hd = heading(_bmp(tmp_path / "side.bmp", _side_title_page))
+    assert abs(hd["top"] - 100 / H) < 0.01 and hd["color"] == (0, 0, 0)
+
+
+def _badge_page(px):
+    _page(px)
+    _rect(px, 100, 20, 230, 46, (0, 40, 120))             # a filled section badge reaching into the title window
+
+
+def test_top_title_pages_are_unchanged_and_a_badge_is_not_the_title(tmp_path):
+    from firm_memory.fidelity import heading
+    p = se.measure_page(_bmp(tmp_path / "a.bmp", _page))
+    assert p["title"]["position"] == "top" and abs(p["margin"] - 0.05) < 0.005
+    b = se.measure_page(_bmp(tmp_path / "b.bmp", _badge_page))
+    assert abs(b["title"]["top"] - 80 / H) < 0.003 and b["title"]["color"] == "002878"
+    assert abs(heading(tmp_path / "b.bmp")["top"] - 80 / H) < 0.003
+    assert se.extract([tmp_path / "a.bmp"] * 2, slug="t")["title"]["position"] == "top"
+
+
+def _narrow_left_column_page(px):
+    # a top title that crosses 15-30% of the width, then a legend column and a chart with a gutter between them:
+    # not a side title
+    for i in range(30):
+        _rect(px, 50 + i * 14, 80, 56 + i * 14, 104, (0, 40, 120))
+    for k in range(5):
+        _rect(px, 50, 200 + k * 30, 150, 210 + k * 30, (0, 0, 0))
+    for k in range(20):
+        _rect(px, 320, 200 + k * 20, 320 + 30 * (k + 1), 210 + k * 20, (0, 40, 120))
+
+
+def test_a_gutter_under_a_top_title_is_not_a_side_title(tmp_path):
+    from firm_memory.fidelity import heading
+    p = se.measure_page(_bmp(tmp_path / "n.bmp", _narrow_left_column_page))
+    assert p["title"]["position"] == "top" and abs(p["title"]["top"] - 80 / H) < 0.003 and p["margin"] < 0.06
+    assert abs(heading(tmp_path / "n.bmp")["top"] - 80 / H) < 0.003
+
+
+def test_title_confidence_drops_when_other_text_sits_left_of_the_title_on_its_rows(tmp_path):
+    # the found "title" is not the leftmost text on its rows (the PJT panel-header case): unsure, so not 1.0
+    def paint(px):
+        _page(px)
+        for i in range(8):
+            _rect(px, 50 + i * 12, 82, 56 + i * 12, 100, (0, 0, 0))
+    f = _bmp(tmp_path / "c.bmp", paint)
+    assert se.measure_page(f)["title"]["flush"] is False
+    assert se.measure_page(_bmp(tmp_path / "a.bmp", _page))["title"]["flush"] is True
+    assert se.extract([f, f], slug="t")["confidence"]["title.top"] < 1.0

@@ -76,26 +76,94 @@ def heading(path) -> dict:
     return _heading(*_load(path))
 
 
-def _heading(w, h, rows, n) -> dict:
-    """The page title: the topmost inked row run in the top 30% of the page, between 16% and 75% of the width (clear
-    of corner logos, badges and right-hand marks), that is taller than 1.8% of the page and inks at least a tenth of
-    that width on some row (rules and stray wordmark edges fail one test or the other). Returns its top and height
-    as fractions of page height and its core colour: the per-channel median of the darkest 30% of its ink pixels."""
-    x0, x1 = int(0.16 * w), int(0.75 * w)
-    ink = lambda p: min(p) < 160 or max(p) - min(p) > 60
-    px = lambda x, y: (rows[y][x * n + 2], rows[y][x * n + 1], rows[y][x * n])
-    prof = [sum(ink(px(x, y)) for x in range(x0, x1)) for y in range(int(0.3 * h))]
-    runs, y = [], 0
-    while y < len(prof):
-        if prof[y]:
+def side_gutter(col, w):
+    """A side-title page (PJT; docs/research/2026-12-23-title-position.md): the title sits in a left column, cut off
+    from the body by an empty vertical gutter that runs the full page height. `col(x)` says whether column x has ink
+    between 2% and 92% of the height. Returns the widest empty run of columns between 15% and 30% of the width,
+    (x0, x1) px, if it is at least 0.6% of the width wide with ink on both sides; else None. A top title that
+    crosses that band breaks the gutter, so top-title pages are not read as side-titled."""
+    a, b = int(0.15 * w), int(0.30 * w)
+    best, run = None, None
+    for x in range(a, b + 1):
+        if x < b and not col(x):
+            run = (run[0], x + 1) if run else (x, x + 1)
+        elif run:
+            best = max(best or run, run, key=lambda r: r[1] - r[0])
+            run = None
+    if (not best or best[1] - best[0] < max(3, 0.006 * w)
+            or not any(col(x) for x in range(int(0.01 * w), best[0])) or not any(col(x) for x in range(best[1], w))):
+        return None
+    return best
+
+
+def same_line(b, i0, i1, width):
+    """b: per-row ink counts of a strip `width` px wide just right of a gutter, over a band of rows; [i0, i1): the
+    band rows of the title's first line, found left of the gutter. True when the strip holds a run of text rows
+    (not a near-solid band, such as a table header level with the title) that starts with that line (within 2 px or
+    12% of its height; row breaks up to 15% of it bridged) and is 0.7 to 1.5 times as tall (descenders may show on one side
+    only; a smaller panel heading level with the title is shorter): the title runs on across
+    the gutter (it was a word space), so the page is not side-titled."""
+    tol, gap, y = max(2, 0.12 * (i1 - i0)), max(1, 0.15 * (i1 - i0)), 0
+    while y < len(b):
+        if b[y]:
             e = y
-            while e < len(prof) and prof[e]:
+            while e < len(b) and (b[e] or any(b[e:e + int(gap) + 1])):  # light text breaks for a row or two
                 e += 1
-            if e - y > 0.018 * h and max(prof[y:e]) >= 0.1 * (x1 - x0):
-                runs.append((y, e))
+            if (abs(y - i0) <= tol and 0.7 <= (e - y) / (i1 - i0) <= 1.5
+                    and sorted(b[y:e])[(e - y) // 2] < 0.8 * width):
+                return True
             y = e
         else:
             y += 1
+    return False
+
+
+def boxy(counts, span, w):
+    """A title candidate that is a filled badge, not text: its rows are mostly ink across its own span (median 80% or
+    more; heavy bold titles reach about 65%). Wide bands (half the page or more) are left alone: a title can sit in
+    a full-width band."""
+    if not counts or span <= 0 or span >= 0.5 * w:
+        return False
+    return sorted(c / span for c in counts)[len(counts) // 2] >= 0.8
+
+
+def _heading(w, h, rows, n) -> dict:
+    """The page title: the topmost inked row run in the top 30% of the page, between 16% and 75% of the width (clear
+    of corner logos, badges and right-hand marks), that is taller than 1.8% of the page and inks at least a tenth of
+    that width on some row (rules and stray wordmark edges fail one test or the other); filled badges (`boxy`) are
+    skipped. On a side-title page (`side_gutter`) the window is the left column instead.
+    Returns its top and height as fractions of page height and its core colour: the per-channel median of the
+    darkest 30% of its ink pixels."""
+    ink = lambda p: min(p) < 160 or max(p) - min(p) > 60
+    px = lambda x, y: (rows[y][x * n + 2], rows[y][x * n + 1], rows[y][x * n])
+    ys = range(int(0.02 * h), int(0.92 * h))
+    gut = side_gutter(lambda x: any(ink(px(x, y)) for y in ys), w)
+    runs = []
+    for x0, x1 in ([(int(0.005 * w), gut[0])] if gut else []) + [(int(0.16 * w), int(0.75 * w))]:
+        prof = [sum(ink(px(x, y)) for x in range(x0, x1)) for y in range(int(0.3 * h))]
+        y = 0
+        while y < len(prof):
+            if prof[y]:
+                e = y
+                while e < len(prof) and prof[e]:
+                    e += 1
+                if e - y > 0.018 * h and max(prof[y:e]) >= 0.1 * (x1 - x0):
+                    cols = [x for x in range(x0, x1) if any(ink(px(x, yy)) for yy in range(y, e))]
+                    if not boxy(prof[y:e], cols[-1] + 1 - cols[0], w):
+                        runs.append((y, e))
+                        if x0 < int(0.16 * w):   # side window: the first title line must not run on across the gutter
+                            k = e - y
+                            band = range(max(0, y - k), min(h, e + k))
+                            sx = range(gut[1], min(w, gut[1] + 3 * k))
+                            strip = [sum(ink(px(x, yy)) for x in sx) for yy in band]
+                            if same_line(strip, y - band[0], e - band[0], len(sx)):
+                                runs = []
+                        break
+                y = e
+            else:
+                y += 1
+        if runs:   # no title in the left column: not a side-title page after all, so search the top band
+            break
     if not runs:
         return {"top": None, "height": 0.0, "color": None}
     y0, y1 = runs[0]

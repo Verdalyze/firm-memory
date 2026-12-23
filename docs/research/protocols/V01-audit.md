@@ -1,0 +1,9 @@
+# V01 and V02 extraction checks
+
+23 December 2026. The runs at `cabaffa` have started. The Excel run completed and the larger run is still extracting. No outcome file or score has been read. Preserve that run and its exact code. A separate reviewer checked source hashes, workbook structure, PDF rotations and file dates. Do the checks below before recommending any cutoff.
+
+1. Implement the [V02 numerical tie rule](V02.md) in both replays. In a two-issue control, an exact tie between self-overlaps of 100 and 99.99999999999999 incorrectly favored the older issue. Record changes separately by arm.
+2. Repeat with the four FY2023 Citi report issues, FY2023Q3 RBC deck and FY2023Q3 Bank of America report hidden. The first five store their pages rotated by 90 degrees. The sixth carries a later modification date than the 2026Q1 and 2026Q2 reports. This does not establish that the file changed substantively. Never silently treat a modification date as the release date. The original scores use native pre-rotation axes. Check visible axes independently.
+3. Compare workbook runs after excluding empty and whitespace-only shared strings, checking zero-height rows, resolving indexed palette colors and detecting themes. Report eligibility and impact separately. Cached style records cannot establish the visible result of conditional formatting, number formats or rich-text overrides.
+4. Keep the primary cohort fixed. The source team examined Goldman results releases and Wells Fargo presentation headings for 2026Q2 and Q3 after freezing the manifest, without running the scorer. Repeat the analysis without those four targets. Inspect disagreements before attributing a gain to date.
+5. For each new arm verify raw source hashes, independent full rerun equality and at least one independent calculation from per-file features. Keep corrections and stress tests distinct from the primary decision. Record which changes affect conclusions.

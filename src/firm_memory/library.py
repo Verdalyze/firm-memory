@@ -4,6 +4,8 @@ import re
 import statistics
 from collections import Counter, defaultdict
 from datetime import date
+from hashlib import sha256
+from itertools import groupby
 from pathlib import Path
 
 from .harvest import atomic_write
@@ -74,6 +76,100 @@ DESIGN_STARTS = {
 }
 
 
+def _current_issue(d, as_of, design_starts):
+    start = design_starts.get(d.get("design_series"))
+    if start is None:
+        return True
+    issue = d.get("design_issue") or ""
+    return (isinstance(issue, str) and bool(re.fullmatch(r"[0-9]{4}-Q[1-4]", issue))
+            and start <= issue <= f"{as_of.year:04}-Q{(as_of.month - 1) // 3 + 1}")
+
+
+def _image(path, row):
+    image, = [name for name in row["images"] if Path(name).stem == path.stem]
+    return image
+
+
+def _pages(slides):
+    """The sorted public manifest repeats the same exhibit for each co-filer."""
+    for path, group in groupby(slides, key=lambda item: item[0]):
+        items = list(group)
+        _, row, slide = items[0]
+        if any(any(r.get(k) != row.get(k) for k in ("date", "accession", "exhibit", "images"))
+               for _, r, _ in items[1:]):
+            raise ValueError("conflicting manifest records for a page")
+        filers = sorted({r["cik"] for _, r, _ in items})
+        yield path, dict(row, filers=filers, cik=filers[0]), slide
+
+
+def _candidate(path, row, slide):
+    def digest(file):
+        if not file.is_file() or not file.stat().st_size:
+            raise ValueError("missing source for design review")
+        return sha256(file.read_bytes()).hexdigest()
+
+    image = _image(path, row)
+    return {
+        "accession": row["accession"], "exhibit": row["exhibit"], "image": image,
+        "filers": row["filers"], "filed": row.get("date"), "role": slide["slide_type"],
+        "cover_sha256": digest(path.parent / Path(row["images"][0]).name),
+        "image_sha256": digest(path.parent / Path(image).name),
+        "reading_sha256": sha256(json.dumps(slide, sort_keys=True).encode()).hexdigest(),
+    }
+
+
+def review_candidates(root):
+    """Local checklist only. Inspect the original cover, page and reading before inclusion."""
+    for path, row, slide in _pages(_load(design_slides(root, excluded_ciks(root)))):
+        yield {**_candidate(path, row, slide), "book_date": None, "decision": "pending"}
+
+
+def _review_date(value, *, month_ok=False):
+    if month_ok and isinstance(value, str) and re.fullmatch(r"[0-9]{4}-[0-9]{2}", value):
+        # A month-only cover clears a lower bound only if the entire month does.
+        value += "-01"
+    if not isinstance(value, str) or not re.fullmatch(r"[0-9]{4}-[0-9]{2}-[0-9]{2}", value):
+        raise ValueError("invalid date in design review")
+    return date.fromisoformat(value)
+
+
+def _reviewed(slides, reviews, since, as_of, design_starts):
+    if not since <= as_of <= date.today():
+        raise ValueError("require since on or before as-of and as-of no later than today")
+    decisions, dates = {}, {}
+    for review in map(json.loads, Path(reviews).read_text().splitlines()):
+        if not isinstance(review, dict) or review.get("decision") not in ("include", "exclude", "pending"):
+            raise ValueError("invalid design review decision")
+        key = tuple(review.get(f) for f in ("accession", "exhibit", "image"))
+        if not all(isinstance(x, str) and x for x in key) or key in decisions:
+            raise ValueError("missing or duplicate page in design review")
+        decisions[key] = review
+        if review["decision"] == "include":
+            book = _review_date(review.get("book_date"), month_ok=True)
+            filed = _review_date(review.get("filed"))
+            if book > filed or dates.setdefault(key[:2], review["book_date"]) != review["book_date"]:
+                raise ValueError("inconsistent book date in design review")
+
+    seen = set()
+    for path, row, slide in _pages(slides):
+        key = (row["accession"], row["exhibit"], _image(path, row))
+        review = decisions.get(key)
+        if not review or review["decision"] != "include":
+            continue
+        book = _review_date(review["book_date"], month_ok=True)
+        if not since <= book <= _review_date(row.get("date")) <= as_of:
+            continue
+        if not _current_issue(slide, as_of, design_starts):
+            continue
+        evidence = _candidate(path, row, slide)
+        if any(review.get(k) != v for k, v in evidence.items()):
+            raise ValueError("reviewed evidence changed, inspect the page again")
+        if evidence["image_sha256"] in seen:
+            continue
+        seen.add(evidence["image_sha256"])
+        yield path, dict(row, date=book.isoformat()), slide
+
+
 def _recent_layouts(group, names, as_of, design_starts, *, curated=True):
     """Filing date is a proxy for design vintage. Prefer a different issuer per slot."""
     dated = []
@@ -82,14 +178,7 @@ def _recent_layouts(group, names, as_of, design_starts, *, curated=True):
             filed = date.fromisoformat(row.get("date"))
         except (ValueError, TypeError):
             continue
-        start = design_starts.get(d.get("design_series"))
-        if start is not None:
-            issue = d.get("design_issue") or ""
-            if not re.fullmatch(r"[0-9]{4}-Q[1-4]", issue) or issue < start:
-                continue
-            if issue > f"{as_of.year:04}-Q{(as_of.month - 1) // 3 + 1}":
-                continue
-        if filed <= as_of:
+        if filed <= as_of and _current_issue(d, as_of, design_starts):
             dated.append((filed, row["cik"], d["layout"]))
     first, rest, seen = [], [], set()
     for _, cik, raw in sorted(dated, key=lambda item: item[0], reverse=True):
@@ -105,11 +194,19 @@ def _recent_layouts(group, names, as_of, design_starts, *, curated=True):
 
 def build_library(root: Path, pack_md: Path | None, out: Path, *,
                   curated: bool = True, recent_layouts: bool = True, as_of: date | None = None,
-                  design_starts: dict[str, str] | None = None) -> dict:
+                  design_starts: dict[str, str] | None = None,
+                  reviews: Path | None = None, since: date | None = None) -> dict:
     if design_starts is None:
         design_starts = DESIGN_STARTS
     root = Path(root)
+    if (reviews is None) != (since is None):
+        raise ValueError("supply both --reviews and --since")
+    if reviews is not None and (not curated or not recent_layouts or pack_md is not None):
+        raise ValueError("reviewed builds require curated recent layouts and cannot use an external pack")
+    as_of = as_of or date.today()
     slides = list(_load((design_slides if curated else train_slides)(root, excluded_ciks(root))))
+    if reviews is not None:
+        slides = list(_reviewed(slides, reviews, since, as_of, design_starts))
     if curated and pack_md and (metadata := Path(pack_md).with_suffix(".json")).is_file():
         info = json.loads(metadata.read_text())
         if "train_accessions" in info and info.get("reference_firms") != sorted(FIRMS):
@@ -125,7 +222,7 @@ def build_library(root: Path, pack_md: Path | None, out: Path, *,
         banks = set().union(*(identify(d.get("bank")) if curated else _banks(d) for d in ds))
         if len(ds) < MIN_SLIDES or len(banks) < MIN_BANKS:
             continue
-        layouts = _recent_layouts(by[typ], names, as_of or date.today(), design_starts, curated=curated) if recent_layouts else []
+        layouts = _recent_layouts(by[typ], names, as_of, design_starts, curated=curated) if recent_layouts else []
         fallback = [] if recent_layouts else Counter(d["layout"] for d in ds).most_common()
         for lay, _ in fallback:
             if len(layouts) >= 3:
@@ -143,10 +240,16 @@ def build_library(root: Path, pack_md: Path | None, out: Path, *,
             "layouts": layouts[:3], "recipe": _scrub(recipe, names) if recipe else None,
             "source": "public board books"})
     lib = {"built": date.today().isoformat(), "pack": Path(pack_md).name if pack_md else None, "entries": entries}
+    if reviews is not None:
+        lib["reviewed"] = {"since": since.isoformat(), "as_of": as_of.isoformat()}
     blob = json.dumps(lib, indent=1)
     rx = _rx(names)
     if any(rx.search(re.sub(r"\s+", " ", v)) for v in _strings(lib)):
         raise ValueError("bank name survived scrubbing")
     Path(out).parent.mkdir(parents=True, exist_ok=True)
-    atomic_write(Path(out), blob.encode())
+    if reviews is not None:
+        with Path(out).open("x", encoding="utf-8") as stream:
+            stream.write(blob)
+    else:
+        atomic_write(Path(out), blob.encode())
     return lib

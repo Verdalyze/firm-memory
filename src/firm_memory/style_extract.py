@@ -18,7 +18,7 @@ import zipfile
 import xml.etree.ElementTree as ET
 from pathlib import Path
 
-from .fidelity import _read_bmp
+from .fidelity import _read_bmp, boxy, same_line, side_gutter
 
 CAP = 0.716          # Arial-class cap height / em
 TEXT_H = 0.93        # ascender-to-descender ink height of a mixed-case text line / em
@@ -269,15 +269,41 @@ def measure_page(path, baseline=False) -> dict:
     rule_rows = {y for s in out["rules"] if s["x1"] - s["x0"] >= 0.6  # page-wide rules; table rules are content
                  for y in range(round(s["y"] * H), round((s["y"] + s["h"]) * H) + 1)}
 
-    # title: the first tall line in the top 30%, between 16% and 75% of the width (as fidelity.heading)
-    x0, x1 = int(0.16 * W), int(0.75 * W)
-    cand = [r for r in p.runs(0, int(0.3 * H), x0, x1, floor=0.02) if r[1] - r[0] > 0.018 * H and r[2] >= 0.1 * (x1 - x0)
-            and r[0] > 0.005 * H]  # ink from the page's top edge is a corner shape or band (Kroll), not a title
+    def inked(y0, y1, a, b):  # which columns of [a, b) have ink on rows [y0, y1): one byte each, nonzero = ink
+        acc = 0
+        for y in range(y0, y1):
+            acc |= int.from_bytes(p.ink[y][a:b], "big")
+        return acc.to_bytes(b - a, "big")
+
+    def boxed(r, a, b):
+        cs = [i for i, v in enumerate(inked(r[0], r[1], a, b)) if v]
+        return boxy([sum(p.ink[y][a:b]) for y in range(r[0], r[1])], cs[-1] + 1 - cs[0], W)
+
+    # title: the first tall line in the top 30%, between 16% and 75% of the width (as fidelity.heading), skipping
+    # filled badges; on a side-title page (a full-height gutter at 15-30% of the width) the
+    # left column instead, falling back to the top band if that column holds no title
+    colink = inked(int(0.02 * H), int(0.92 * H), 0, W)
+    gut = side_gutter(lambda x: colink[x] != 0, W)
+    cand, side = [], None
+    for x0, x1, sd in ([(int(0.005 * W), gut[0], gut)] if gut else []) + [(int(0.16 * W), int(0.75 * W), None)]:
+        cand = [r for r in p.runs(0, int(0.3 * H), x0, x1, floor=0.02) if r[1] - r[0] > 0.018 * H
+                and r[2] >= 0.1 * (x1 - x0) and r[0] > 0.005 * H  # ink from the top edge is a corner shape or band
+                and not boxed(r, x0, x1)]                         # (Kroll), not a title
+        if cand and sd:   # the first title line must not run on across the gutter (a word space, not a gutter)
+            k = cand[0][1] - cand[0][0]
+            band = range(max(0, cand[0][0] - k), min(H, cand[0][1] + k))
+            sw = min(W, sd[1] + 3 * k) - sd[1]
+            if same_line([sum(p.ink[y][sd[1]:sd[1] + sw]) for y in band], cand[0][0] - band[0],
+                         cand[0][1] - band[0], sw):
+                cand = []
+        if cand:
+            side = sd
+            break
     title = sub = None
     end = int(0.12 * H)
     if cand:
         t0, t1, _ = cand[0]
-        seg = _segment(p, t0, t1, max(6, int(1.2 * (t1 - t0)))) or (x0, x1)
+        seg = (x0, x1) if side else _segment(p, t0, t1, max(6, int(1.2 * (t1 - t0)))) or (x0, x1)
         ln = _line(p, t0, t1, seg[0], seg[1])
         ln["x0"] = _lead(p, ln, seg[1])
         def tail(y, x0_, x1_, k):  # a line's sparse descender rows, below the dense rows the floor kept
@@ -309,17 +335,30 @@ def measure_page(path, baseline=False) -> dict:
                 break
             y = tail(r[1], seg[0], max(seg[1], x1), 0.4 * (r[1] - r[0]))
         end = y
+        # flush: no other text sits more than 0.05 of the width left of the title on its own rows (when some does,
+        # the line found is probably a panel header beside the real title)
+        lo = min(int(0.015 * W), ln["x0"])
+        edge = next((lo + i for i, v in enumerate(inked(ln["top"], ln["top"] + ln["cap"], lo, ln["x0"] + 1)) if v),
+                    ln["x0"])
         title = {"top": ln["top"] / H, "cap": ln["cap"] / H, "x": ln["x0"] / W, "color": ln["color"],
                  "stroke": ln["stroke"], "lines": len(lines), "pitch": (lines[1]["top"] - ln["top"]) / H
-                 if len(lines) > 1 else None}
+                 if len(lines) > 1 else None, "position": "side" if side else "top",
+                 "flush": ln["x0"] - edge <= 0.05 * W}
+        if side:
+            title["column"] = side[0] / W
         if sub:
             sub = {"top": sub["top"] / H, "cap": sub["cap"] / H, "color": sub["color"], "stroke": sub["stroke"],
                    "after_title": (sub["top"] - lines[-1]["top"]) / H}
     out["title"], out["subtitle"] = title, sub
 
-    # content: the first ink row below the heading block, skipping rules
-    prof = [sum(p.ink[y]) for y in range(H)]
-    ct = next((y for y in range(end, int(0.5 * H)) if prof[y] and y not in rule_rows), None)
+    # content: the first ink row below the heading block, skipping rules; beside a side title, the first ink row
+    # right of the gutter from just above the title's top (the body panel starts level with the title)
+    if side:
+        ct = next((y for y in range(max(0, int(title["top"] * H - 0.02 * H)), int(0.5 * H))
+                   if any(p.ink[y][side[1]:]) and y not in rule_rows), None)
+    else:
+        prof = [sum(p.ink[y]) for y in range(H)]
+        ct = next((y for y in range(end, int(0.5 * H)) if prof[y] and y not in rule_rows), None)
     out["content_top"] = ct / H if ct is not None else None
 
     # margins: columns inked on at least 2% of the rows between 12% and 92% of the height
@@ -329,7 +368,8 @@ def measure_page(path, baseline=False) -> dict:
         for x, v in enumerate(p.ink[y]):
             if v:
                 colc[x] += 1
-    on = [x for x in range(int(0.015 * W), int(0.985 * W)) if colc[x] >= 0.02 * H]  # not page-edge frames
+    on = [x for x in range(side[1] if side else int(0.015 * W), int(0.985 * W))  # not page-edge frames or, on a
+          if colc[x] >= 0.02 * H]                                                  # side-title page, the title column
     out["margin"] = on[0] / W if on else None
     out["margin_right"] = 1 - (on[-1] + 1) / W if on else None
 
@@ -489,7 +529,8 @@ def extract(paths, slug="auto", body=None) -> dict:
         conf[path] = c
 
     T = [p["title"] for p in pages]
-    put("title.top", *_agg([t and t["top"] for t in T], n, 0.006))
+    v, c = _agg([t and t["top"] for t in T], n, 0.006)
+    put("title.top", v, round(c * sum(1 for t in T if t and t.get("flush", True)) / max(1, sum(1 for t in T if t)), 2))
     v, c = _agg([t and t["cap"] / CAP for t in T], n, 0.08, rel=True)
     put("title.size", v, c)
     put("title.color", *_aggc([t and t["color"] for t in T], n))
@@ -502,6 +543,12 @@ def extract(paths, slug="auto", body=None) -> dict:
     if prof.get("title"):
         prof["title"].update(italic=False, case="as-is", max_lines=max(2, max((t["lines"] for t in T if t),
                                                                              default=1)))
+        sides = [t.get("position") == "side" for t in T if t]
+        maj = sum(sides) * 2 > len(sides)
+        prof["title"]["position"] = "side" if maj else "top"
+        conf["title.position"] = round(sum(s == maj for s in sides) / n, 2)
+        if maj:
+            put("title.column", *_agg([t.get("column") for t in T if t], n, 0.01))
     S = [p["subtitle"] for p in pages]
     if sum(1 for s in S if s) * 2 >= n:
         put("subtitle.size", *_agg([s and s["cap"] / CAP for s in S], n, 0.1, rel=True))
