@@ -11,7 +11,7 @@ A single firm standard can reflect multiple engagements. Only combine matters th
 | Operation | Information and boundary |
 | --- | --- |
 | Ingest | Reads local Office documents. Raw files, author names, comments, edits, dates, values and file paths may be sensitive. Extracted records remain in the local store. |
-| Standard draft | Local rules are the default. An explicitly selected external model gets redacted examples, comments and counts **before human approval**. Do not enable it where external processing is prohibited. |
+| Standard draft | Local rules are the default. With explicit external drafting, the CLI sends fixed edit categories and aggregate support counts **before human approval**. It omits example text, reviewer comments and free-form chart labels. Counts can still disclose firm practices. Do not enable it where external processing is prohibited. |
 | Review and approval | The local review includes the firm name, store path and draft material. Inspect it in a trusted environment. The approval ledger keeps the supplied reviewer label, time and export information. The reviewer label is self-reported. |
 | Landscape | Use trusted local CSV, PowerPoint and authorized PNG inputs. The slide includes company names, source text and selected images. PNG ancillary metadata such as ICC profiles is stripped, which may affect color. The style sample supplies a color only. Protect inputs, command history and rendered outputs. |
 | MCP | The local stdio server returns the verified approved standard, rules and exemplars to its host. The host can forward or retain those results. Use an authorized host and provider. The optional visual library is separate and must contain only approved public material. |

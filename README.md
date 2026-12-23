@@ -1,10 +1,10 @@
 # Firm Memory
 
-Open-source tool for M&A consulting firms. It learns a firm's standard and taste from its past deliverables (Word, Excel, PowerPoint), including their version history and review comments, and makes that standard available inside the AI tools the team already uses (Claude, ChatGPT, Copilot, or a self-hosted open model).
+Firm Memory turns recurring edits in PowerPoint, Word and Excel histories into proposed house rules and examples. A reviewer approves a snapshot for use in an AI client. Agents can request instructions through a local MCP server or use the exported files. They still need current deal evidence and a review of the finished work.
 
 Local ingestion and default standard drafting run without a model or network connection. Optional model drafting, SharePoint sync and connected AI clients have different data flows. Read [Security and deployment](SECURITY.md) before using confidential material.
 
-Status: design stage. See [docs/DESIGN.md](docs/DESIGN.md) and [GLOSSARY.md](GLOSSARY.md).
+See [how the workflows connect](docs/DESIGN.md) and [which claims survived replay](docs/research/pipeline-review.md). Steps 1–3 cover public benchmark research. Start at step 4 to build a local standard. Public harvesting and benchmarking are optional.
 
 ## Use your existing tools
 
@@ -64,10 +64,10 @@ uv run firm-memory report                               # scores per model and j
 - Every `claude` call is locked down to the Read tool only; the generating model never sees the real slide.
 
 ### What the benchmark has shown so far
-The judges are tested before they are trusted. Hypotheses are pre-registered, and results are only appended: see `docs/research/2026-12-19-benchmark-validity.md` and `docs/research/2026-12-19-related-work.md`. Every number there can be rerun with `firm-memory bench compare` and `firm-memory bench perturb`.
+These are historical results from particular tasks, models and judges. The [validity study](docs/research/2026-12-19-benchmark-validity.md) records protocols and amendments. Reproduction may require the original run data, model access and study-specific scripts. Later experiments include exploratory work.
 
 - The pair judge catches wrong figures, but only because it sees the real slide: corrupted slides lost on every task. Do not use it as a standalone fact-checker.
-- Run-to-run noise is about as large as the first pack effect we saw, so any claim needs at least 24 tasks and several runs per condition.
+- Run-to-run noise is about as large as the first pack effect we saw, so that study recommended at least 24 tasks and repeated runs. Choose sample sizes for new studies using independent transactions and the effect of interest.
 - The content rubric written from proxy text rewards coverage: real banker slides meet only about 62% of it. Content is therefore also reported "calibrated", scored only on the items the real slide meets.
 - A house-style pack with a word ceiling lowered the judged AI look on the original 8 deals (−0.146) and again on 12 held-out deals it never saw (−0.156). Every interval excludes 0, and flaws per word did not rise. On the held-out deals content did not fall. On the original deals, the content guard missed by 0.001. The pre-registered rule needed both sets to pass, so the claim stays **not confirmed** under that rule. The human rating is the remaining test.
 - 10 of the 30 tasks come from one deal. Intervals that resample deals rather than tasks (`bench compare --by-deal`) are wider and are reported next to the pre-registered ones.
@@ -81,7 +81,7 @@ Learn a cross-bank house standard from the read slides, leaving out every benchm
 It writes `corpus/packs/v1.md` (the pack) and `v1.json` (provenance), and removes any line that names a bank. Use it with `bench run --pack corpus/packs/v1.md`.
 
 ## A 5-slide deck for one deal (uses Claude)
-`firm-memory deck <accession> --start "<first words of the financial-analysis section>" --end "<first words after it>" --pack <pack.md> --out <new folder>` writes a transaction overview, valuation summary, comparables, precedents and DCF slide from a harvested deal's proxy, under a fictional brand. Slide 1 is the template for the rest. It prints the seconds per slide and writes `deck.pdf`. Figures the model derives (sensitivity grids, implied equity values) are labelled in footnotes but not verified: check them before use.
+`firm-memory deck <accession> --start "<first words of the financial-analysis section>" --end "<first words after it>" --pack <pack.md> --out <new folder>` writes a transaction overview, valuation summary, comparables, precedents and DCF slide from a harvested deal's proxy, under a fictional brand. The HTML route uses slide 1 as the template. The native route uses a common PowerPoint renderer. It prints the seconds per slide and writes `deck.pdf`. Figures the model derives (sensitivity grids, implied equity values) are labelled in footnotes but not verified: check them before use.
 
 ## Step 4: learn from your firm's deliverables (local only)
 Point it at a folder of your firm's PowerPoint, Word and Excel deliverables:
@@ -91,7 +91,7 @@ Point it at a folder of your firm's PowerPoint, Word and Excel deliverables:
 - Ingestion runs entirely on this machine: no network, no subprocess, no model call.
 - Each first-level subfolder is one matter. Versions of a deliverable are grouped, diffed and graded.
 - PowerPoint is read slide by slide, Word section by section (each heading starts one) and Excel sheet by sheet. Word tracked changes count as the reviewer's own edits, even with a single saved version; Excel number-format changes (8.5 to 8.5x) count as edits. Formulas are never evaluated. Comment threads and resolved status are kept in all three formats; the reviewers' account emails stored in Word and Excel files are never read.
-- A pattern becomes a rule only if it recurs across at least a quarter of the deliverables that could show it (minimum 2) and in a consistent direction. This was tested on 560 generated firm histories: see `docs/research/2026-12-20-rule-recovery.md`.
+- A pattern needs support from at least two deliverables and a quarter of eligible deliverables with graded edits. Opposite-direction checks cover specific pattern pairs. Review the edit coverage before generalizing. The original simulator used 560 generated histories: see `docs/research/2026-12-20-rule-recovery.md`.
 - Data is stored in `~/.firm-memory/NAME/` (or `--store`), never in this repo; a store inside the repo is refused.
 - The store holds `deliverables.jsonl`, `edits.jsonl`, `comments.jsonl`, `errors.jsonl` and `summary.json`. These files contain firm content: keep them private.
 - `roles.json` maps a person's name to a role (partner, md, director, vp, associate, analyst).

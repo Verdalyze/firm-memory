@@ -22,7 +22,7 @@ Drivers: `scripts/wave5_ag.py` and `scripts/wave5_ag_board.py`. Outputs are loca
   - No page is gained or lost.
   - Median layout distance is 0.219, against W's 0.217. Against W, best wins on 4 pages, loses on 4 and ties on 11.
   - AD's balance step left all 19 drawn pages "as drawn". The pieces after W add nothing on these pages.
-- **Test 3: 0 invented numbers.** We checked 774 pages from test 1 and the 20 drawn pages.
+- **Test 3, corrected 23 December.** The check flagged zero foreign numeric tokens in 774 specifications from test 1 and the assessed subset of test 2. Only 19 of 20 pages rendered per arm. The original summary called this “0 invented numbers” and counted 20 drawn pages. The [replay](pipeline-evidence-audit.md) shows why the check cannot establish factual accuracy.
 - **Test 4: the suite is green.** 1260 passed and 6 skipped, after the merge of `research/benchmark-validity`. Before the merge it was 1212 passed.
 - **Board 4 is built.** It has 24 items: 17 real-versus-ours pairs, 4 repeats and 3 attention checks.
   - 3 of Q's 20 pages were excluded as broken.

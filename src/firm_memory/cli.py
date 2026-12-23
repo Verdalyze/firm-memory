@@ -85,7 +85,10 @@ def standard_draft(firm: str, store: Path, names_file=None, allow_file=None, mod
     files = {"standard.md": std, "exemplars.jsonl": jl(exemplars),
              "redactions.jsonl": jl({"kind": s["kind"], "placeholder": s["placeholder"]} for s in spans if not s["hash"]),
              "uncertain.jsonl": jl({"placeholder": s["placeholder"], "hash": s["hash"]} for s in spans if s["hash"])}
-    did, h = export.write_draft(store, files, {"firm": firm, "rules": len(rules), "exemplars": len(exemplars),
+    observed = {(row["matter"], row["deliverable"]) for row in edits}
+    inventory = {(row["matter"], row["deliverable"]) for row in _rows(store, "deliverables.jsonl")}
+    coverage = [len(observed), len(inventory)] if inventory and observed <= inventory else None
+    did, h = export.write_draft(store, files, {"firm": firm, "coverage": coverage, "rules": len(rules), "exemplars": len(exemplars),
                                                "model": model, "names": len(names), "allow": len(allow),
                                                "names_digest": _names_digest(names, salt) if names else None})
     d = store / "drafts" / did

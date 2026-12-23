@@ -4,7 +4,9 @@ Resume in priority order during active sessions. Owner instructions take precede
 
 ## Next investigations
 
-First test the [placement study](heading-placement.md) on a linked sequence. Show independent readers the full sequence or only its last page. Check scope, period, comparator and exception. Require a common horizontal scale for stacked comparisons. [Source census](heading-census.md) identifies staged and paired examples.
+Start with the five content/profile pairs that failed both canvases in the [pipeline review](pipeline-review.md). The fallback replay recovered 33 unflagged pages with a second subtitle line. Verify that change on fresh books with adjacent-price checks. Log measurement failures before returning empty candidate lists. Count complete decks and reconcile source facts before scoring aesthetics.
+
+Then test the [placement study](heading-placement.md) on a linked sequence. Show independent readers the full sequence or only its last page. Check scope, period, comparator and exception. Require a common horizontal scale for stacked comparisons. [Source census](heading-census.md) identifies staged and paired examples.
 
 1. Counterbalance fresh authors and readers across new books. Hold the data fixed and vary the question. Test status-only and value-only changes separately. Score deferral, supported answers, reader time and preference separately. Compare a compact chart with aligned details against the common table fallback. Include exact lookup controls.
 2. Compare a full layout example with its calculation checks alone and a source-only baseline. Give separate authors equal revision time. Preserve rate placement, case labels, benchmark extents and note anchors. Use actual role and canvas retrieval. Treat cross-format suggestions as a separate intervention. Ask reviewers to answer from rendered pages alone.

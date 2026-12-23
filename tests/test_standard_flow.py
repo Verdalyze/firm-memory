@@ -166,3 +166,40 @@ def test_model_receives_only_known_patterns_and_counts(tmp_path, monkeypatch):
     prompt, = captured
     assert "2 edits" in prompt
     assert all(token not in prompt for token in ("wordy", "pricing", "unknownmarker", "overview"))
+
+
+@pytest.mark.parametrize("reply", [
+    "1. Compare margins.\n2. Label forecasts.",
+    "- Compare margins.\n- Label forecasts.",
+    "1) Compare margins.\n2) Label forecasts.",
+    "Compare margins.\nLabel forecasts.",
+    "## Charts\nCompare margins.\n## Notes\nLabel forecasts.",
+    "Compare margins.\n1. Label forecasts.",
+])
+def test_approved_wording_reaches_both_briefs(tmp_path, monkeypatch, reply):
+    from firm_memory import serve
+
+    store, names = _store(tmp_path)
+    monkeypatch.setattr(cli, "ASK", lambda _: reply)
+    review, digest = cli.standard_draft("firm", store, names, model="stub")
+    tools = {t["name"]: t["fn"] for t in serve.tools_for(store, None, firm="firm")}
+    assert "Compare margins" not in tools["rules"]({})
+    cli.standard_approve("firm", store, review.parent.name, digest, "reviewer", names)
+    assert "Compare margins." in tools["house_standard"]({})
+    assert "Compare margins" in tools["rules"]({"query": "margins"})
+    for stage in ("design", "review"):
+        for mode in ("house", "enhance", "independent"):
+            result = tools["work_brief"]({"topic": "operations", "stage": stage, "mode": mode})
+            assert "Compare margins." in result and "Label forecasts." in result
+            assert "## Exemplars" not in result
+
+
+def test_edit_coverage_is_local_review_context(tmp_path):
+    store, names = _store(tmp_path)
+    with (store / "deliverables.jsonl").open("a") as f:
+        for _ in range(2):
+            print(json.dumps({"matter": "Third", "deliverable": "Final", "props": {}}), file=f)
+    review, digest = cli.standard_draft("firm", store, names)
+    assert "2 of 3 deliverables" in review.read_text()
+    approved = cli.standard_approve("firm", store, review.parent.name, digest, "reviewer", names)
+    assert "2 of 3 deliverables" not in (approved / "standard.md").read_text()
