@@ -195,14 +195,16 @@ def variants(task, refs, k, ask, *, out, pack=None, proxy_text=None, floor=None,
                     res["rejected"]["empty-band"] = res["rejected"].get("empty-band", 0) + 1
                     continue
                 d = fd.set_distance(f, ref_f, scale, fidelity_version)
+                # Tied anchors are undefined. Reversed anchors reward a worse match.
+                calibrated = fc and fc["floor"] > fc["ceiling"]
                 v.update(png=png, gap=f["gap"], dark=f["dark"], distance=d,
-                         style_pct=round(fd.progress(d, fc["ceiling"], fc["floor"]), 1) if fc else None)
+                         style_pct=round(fd.progress(d, fc["ceiling"], fc["floor"]), 1) if calibrated else None)
         except (ValueError, RuntimeError, subprocess.SubprocessError) as e:  # a render error drops the variant
             res["rejected"]["render"] = res["rejected"].get("render", 0) + 1
             res.setdefault("render_errors", []).append(str(e)[:200])
             continue
         v["pptx"] = pptx
-        # shortcut: equal weight on style % (0-1 scale) and compose score; neither ranks well alone (swarm B review)
+        # shortcut: equal weight on relative style progress (unbounded) and compose score; neither ranks well alone (swarm B review)
         v["rank_key"] = round((v.get("style_pct") or 0) / 100 + p["score"], 4)
         res["variants"].append(v)
     res["variants"].sort(key=lambda v: -v["rank_key"])

@@ -279,3 +279,16 @@ def test_calibrated_notes_wrap_short_of_the_page_number_instead_of_raising(tmp_p
     house.rp.render(_notes_spec(), tmp_path / "n.pptx", (1333, 749), style=st)
     x, w = map(int, re.search(r'name="Notes"/>.*?<a:off x="(\d+)" y="\d+"/><a:ext cx="(\d+)"', _xml(tmp_path / "n.pptx")[0], re.S).groups())
     assert x + w < 0.95 * house.rp.W
+
+
+@pytest.mark.parametrize("floor", [0.5058, 0.5602])
+def test_invalid_style_span_keeps_raw_distance_and_composition_rank(tmp_path, monkeypatch, floor):
+    refs = _refs(tmp_path)
+    monkeypatch.setattr(house, "span", lambda *args: {"floor": floor, "ceiling": 0.5602})
+    monkeypatch.setattr(house.rp, "to_png", lambda *args, **kwargs: [refs[0]])
+    result = house.variants(TASK, refs, 1, lambda _: json.dumps(SPEC), out=tmp_path / "out",
+                            floor=[house.fd.features(refs[1])])
+    variant, = result["variants"]
+    assert variant["style_pct"] is None
+    assert variant["distance"] >= 0
+    assert variant["rank_key"] == round(variant["compose_score"], 4)
