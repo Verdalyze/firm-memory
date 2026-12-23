@@ -21,8 +21,9 @@ from statistics import median
 sys.path.insert(0, str(Path(__file__).parent))
 from fidelity_validate import SKIP_TYPES, norm_bank, robust_scale  # noqa: E402
 from firm_memory import fidelity as fd  # noqa: E402
+from _workspace import WORKSPACE
 
-OUT = Path(__file__).resolve().parents[2] / "firm-memory-tc"
+OUT = WORKSPACE / "firm-memory-tc"
 BANKS = ("bac", "bar", "citi", "db", "gs", "jpm", "rbc", "ubs", "wf")
 D3 = {"gs": "goldman sachs", "citi": "citi", "bac": "bank of america", "jpm": "j.p. morgan", "bar": "barclays"}
 MONTHS = "january|february|march|april|may|june|july|august|september|october|november|december"
@@ -51,7 +52,11 @@ def _words(pdf):
             r'xMin="([\d.]+)" yMin="([\d.]+)" xMax="([\d.]+)" yMax="([\d.]+)">([^<]*)</word>', pm.group(3))]
         ws = [w[:4] + (html.unescape(w[4]),) for w in ws]
         pages.append((float(pm.group(1)), float(pm.group(2)), ws))
-    return pages
+    # Amendment 23 Dec: pdftotext reports the unrotated page size but word boxes in displayed space, so a /Rotate 90
+    # page (RBC 2023Q3, a landscape deck stored portrait) needs its width and height swapped.
+    info = subprocess.run(["pdfinfo", "-f", "1", "-l", str(len(pages)), str(pdf)], capture_output=True, text=True).stdout
+    rot = {int(n): int(r) for n, r in re.findall(r"Page\s+(\d+) rot:\s+(\d+)", info)}
+    return [(ph, pw, ws) if rot.get(i + 1, 0) % 180 else (pw, ph, ws) for i, (pw, ph, ws) in enumerate(pages)]
 
 
 def title_line(pw, ph, ws):

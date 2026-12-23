@@ -11,6 +11,7 @@ from pathlib import Path
 import renderer_ceiling as rc
 from firm_memory import render_pptx as rp
 from firm_memory.fidelity import heading, heading_match, measure
+from _workspace import WORKSPACE
 
 RUNS = {  # key -> (oracle, profile)
     "MS9": ("MS9", "morgan-stanley"),
@@ -60,7 +61,7 @@ if __name__ == "__main__":
         i = args.index("--corpus")
         rc.CORPUS = Path(args[i + 1])
         del args[i:i + 2]
-    out = Path(args[0] if args else str(Path(__file__).resolve().parents[2]) + "/firm-memory-house-style")
+    out = Path(args[0] if args else str(WORKSPACE) + "/firm-memory-house-style")
     table = run(out)
     (out / "metrics.json").write_text(json.dumps(table, indent=1))
     for key, cols in table.items():

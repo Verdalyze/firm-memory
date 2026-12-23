@@ -18,8 +18,9 @@ import wave4_q_teardown as q
 from firm_memory import collide, house
 from firm_memory import compose as cp
 from firm_memory import render_pptx as rp
+from _workspace import WORKSPACE
 
-OUT = Path(str(Path(__file__).resolve().parents[2]) + "/firm-memory-wave4-w")
+OUT = Path(str(WORKSPACE) + "/firm-memory-wave4-w")
 CHARS = [chr(c) for c in range(33, 127)]
 
 
@@ -650,7 +651,7 @@ def frames():
     profile, with Q's fixes, and with W's pooled calibration. Default-house frames (no profile) are not run."""
     import multiprocessing
     import wave3_k as wk
-    K = Path(str(Path(__file__).resolve().parents[2]) + "/firm-memory-wave3-k/sweep4/sweep.jsonl")
+    K = Path(str(WORKSPACE) + "/firm-memory-wave3-k/sweep4/sweep.jsonl")
     zero = {(r["content"], r["frame"]) for r in map(json.loads, K.read_text().splitlines()) if r["new_picks"] == 0}
     jobs = [(sid, i, st, z, sl) for sid, fam, fr, sl in wk.contents() for i, (st, z) in enumerate(fr) if (sid, i) in zero]
     skipped = [j for j in jobs if j[2] is None]

@@ -18,9 +18,10 @@ from pathlib import Path
 import wave5_ac as ac
 from firm_memory import render_pptx as rp
 from firm_memory import style_extract as se
+from _workspace import WORKSPACE
 
 AC_OUT = ac.OUT
-OUT = Path(str(Path(__file__).resolve().parents[2]) + "/firm-memory-wave5-af")
+OUT = Path(str(WORKSPACE) + "/firm-memory-wave5-af")
 SEED, N = 20261224, 5
 
 

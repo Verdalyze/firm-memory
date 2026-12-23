@@ -245,6 +245,12 @@ def main(argv: list[str] | None = None) -> None:
     dk.add_argument("--out", type=Path, required=True)
     dk.add_argument("--model", default="sonnet")
     dk.add_argument("--root", type=Path, default=Path("corpus"))
+    pf = sub.add_parser("preflight", help="check a local PDF export and optional source PowerPoint")
+    pf.add_argument("pdf", type=Path)
+    pf.add_argument("--pptx", type=Path)
+    pf.add_argument("--pages", type=int, help="expected number of visible pages")
+    pf.add_argument("--font", action="append", default=[], help="required PDF font family, repeatable")
+    pf.add_argument("--strict", action="store_true", help="also exit nonzero for review items")
     pipe = sub.add_parser("pipeline", help="render a reviewed pipeline with contract funnel and annual revenue coverage")
     pipe.add_argument("csv",type=Path)
     pipe.add_argument("--out",type=Path,required=True)
@@ -275,6 +281,15 @@ def main(argv: list[str] | None = None) -> None:
     ls.add_argument("--title-size-from", type=Path, help="scale up to three explicit content title sizes from a local PowerPoint")
     ls.add_argument("--style-from", type=Path, help="read only title or theme color from a local PowerPoint")
     a = p.parse_args(argv)
+    if a.cmd == "preflight":
+        from .preflight import preflight
+        if a.pages is not None and a.pages < 1:
+            p.error("--pages must be positive")
+        result = preflight(a.pdf, a.pptx, pages=a.pages, fonts=tuple(a.font))
+        print(json.dumps(result, indent=2))
+        if result["status"] == "failed" or a.strict and result["status"] == "review":
+            raise SystemExit(1)
+        return
     if a.cmd == "pipeline":
         import csv
         from .pipeline import build
@@ -363,6 +378,9 @@ def main(argv: list[str] | None = None) -> None:
                        route=a.route)
         print(f"deck: {r['pdf']}" + (f"\npowerpoint: {r['pptx']}" if "pptx" in r else "")
               + f"\nseconds per slide: {r['slides']}\ntotal: {r['total_seconds']} s")
+        print(f"preflight {r['status']}  {r['preflight']}")
+        if r["status"] == "failed":
+            raise SystemExit(1)
         return
     if a.cmd == "demo":
         try:

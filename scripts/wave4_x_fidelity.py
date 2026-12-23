@@ -21,8 +21,9 @@ from statistics import median
 sys.path.insert(0, str(Path(__file__).parent))
 import fidelity_validate as fv  # noqa: E402
 from firm_memory import fidelity as fd  # noqa: E402
+from _workspace import WORKSPACE
 
-ROOT = Path(__file__).resolve().parents[2]
+ROOT = WORKSPACE
 OUT = ROOT / "firm-memory-wave4-x"
 CORPUS = ROOT / "Firm_Memory_Verdalyze" / "corpus"
 SEED = 20261223

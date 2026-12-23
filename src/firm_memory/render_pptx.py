@@ -1705,7 +1705,7 @@ def _draw_panel(s, p, x, y, w, h, v2=False):
         _grid_panel(s, p, x, y, w, h)
     elif v2 and p["kind"] == "bullets":
         _bullets_panel(s, p, x, y, w, h)
-    elif v2 and p["kind"] in ("bridge", "line", "columns", "ring", "timeline", "cards"):  # spec v2: render_charts.py
+    elif v2 and p["kind"] in ("bridge", "line", "columns", "ring", "timeline", "cards", "combo", "hbars", "scatter"):  # spec v2: render_charts.py
         from . import render_charts
         render_charts.draw(s, p, x, y, w, h)
     else:
@@ -2321,7 +2321,7 @@ def _font_files(families) -> list:
                    and want & {f.strip().lower() for f in ln.split("\t")[0].split(",")}})
 
 
-def _profile(td: Path, pptx: Path) -> str:
+def _profile(td: Path, pptx: Path, *, prefer_installed: tuple[str, ...] = ()) -> str:
     """A private LibreOffice profile, with the deck's font substitutes; returns its -env:UserInstallation value."""
     subs = render_substitutes(pptx)
     if subs:
@@ -2330,7 +2330,7 @@ def _profile(td: Path, pptx: Path) -> str:
     with zipfile.ZipFile(pptx) as z:
         named = {m for n in z.namelist() if n.startswith("ppt/") and n.endswith(".xml")
                  for m in re.findall(r'typeface="([^"+][^"]*)"', z.read(n).decode("utf-8", "ignore"))}
-    files = _font_files((named | set(subs.values())) - LO_METRIC_TWINS)
+    files = _font_files((named | set(subs.values())) - LO_METRIC_TWINS.difference(prefer_installed))
     if files:
         (td / "profile" / "user" / "fonts").mkdir(parents=True, exist_ok=True)
         for f in files:
@@ -2338,15 +2338,16 @@ def _profile(td: Path, pptx: Path) -> str:
     return f"-env:UserInstallation={(td / 'profile').as_uri()}"
 
 
-def to_pdf(pptx: Path, outdir: Path) -> Path:
+def to_pdf(pptx: Path, outdir: Path, *, prefer_installed: tuple[str, ...] = ()) -> Path:
     """The whole deck as PDF through LibreOffice with the deck's substitutes (check drawn faces with pdffonts)."""
     pptx, outdir = Path(pptx), Path(outdir)
     outdir.mkdir(parents=True, exist_ok=True)
     with tempfile.TemporaryDirectory() as td:
-        r = subprocess.run([_soffice(), _profile(Path(td), pptx), "--headless", "--convert-to", "pdf", "--outdir",
+        profile = _profile(Path(td), pptx, prefer_installed=prefer_installed)
+        r = subprocess.run([_soffice(), profile, "--headless", "--convert-to", "pdf", "--outdir",
                             str(outdir), str(pptx)], capture_output=True, text=True, timeout=300)
     pdf = outdir / (pptx.stem + ".pdf")
-    if not pdf.exists():
+    if r.returncode or not pdf.is_file() or not pdf.stat().st_size:
         raise RuntimeError(f"LibreOffice did not export {pptx.name}: {r.stderr.strip()[-300:]}")
     return pdf
 

@@ -23,8 +23,9 @@ import sys
 from collections import Counter
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
+from _workspace import WORKSPACE
 
-ROOT = Path(__file__).resolve().parents[2]
+ROOT = WORKSPACE
 HP = ROOT / "firm-memory-human-pairs"
 OUT = ROOT / "firm-memory-hor" / "r1-owner-proxy"
 MODEL = "claude-opus-5-5"

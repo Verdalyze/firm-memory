@@ -10,9 +10,10 @@ import sys
 from pathlib import Path
 
 from firm_memory import style_extract as se
+from _workspace import WORKSPACE
 
-CORPUS = Path(str(Path(__file__).resolve().parents[2]) + "/Firm_Memory_Verdalyze/corpus")
-OUT = Path(str(Path(__file__).resolve().parents[2]) + "/firm-memory-style-extract")
+CORPUS = Path(str(WORKSPACE) + "/Firm_Memory_Verdalyze/corpus")
+OUT = Path(str(WORKSPACE) + "/firm-memory-style-extract")
 E = "edgar/"
 MS = E + "0001140361-25-035726/ny20055352x2_ex16-cii/ny20055352x2_ex16-ciislide{}.jpg"
 CT = E + "0001104659-26-120740/tm2628180d1_ex99-cv/tm2628180d1_ex99-cvimg{:03d}.jpg"

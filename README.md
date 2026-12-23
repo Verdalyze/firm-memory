@@ -83,6 +83,8 @@ It writes `corpus/packs/v1.md` (the pack) and `v1.json` (provenance), and remove
 ## A 5-slide deck for one deal (uses Claude)
 `firm-memory deck <accession> --start "<first words of the financial-analysis section>" --end "<first words after it>" --pack <pack.md> --out <new folder>` writes a transaction overview, valuation summary, comparables, precedents and DCF slide from a harvested deal's proxy, under a fictional brand. The HTML route uses slide 1 as the template. The native route uses a common PowerPoint renderer. It prints the seconds per slide and writes `deck.pdf`. Figures the model derives (sensitivity grids, implied equity values) are labelled in footnotes but not verified: check them before use.
 
+After export, both routes write a local [preflight report](docs/preflight.md) with file digests, issues and a status. Recheck an edited pair with `firm-memory preflight deck.pdf --pptx deck.pptx --pages 5`. Use `--strict` to stop for inconclusive checks too.
+
 ## Step 4: learn from your firm's deliverables (local only)
 Point it at a folder of your firm's PowerPoint, Word and Excel deliverables:
 

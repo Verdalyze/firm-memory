@@ -19,8 +19,9 @@ import sys
 import tempfile
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
+from _workspace import WORKSPACE
 
-ROOT = Path(__file__).resolve().parents[2]
+ROOT = WORKSPACE
 HUMAN = ROOT / "firm-memory-human-pairs"
 WAVE2J = ROOT / "firm-memory-wave2-j"
 PRIVATE = ROOT / "firm-memory-wave3-o"

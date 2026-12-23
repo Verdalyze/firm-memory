@@ -10,8 +10,9 @@ from pathlib import Path
 import renderer_ceiling as rc
 from firm_memory import compose as cp
 from firm_memory import render_pptx as rp
+from _workspace import WORKSPACE
 
-SOHO = Path(str(Path(__file__).resolve().parents[2]) + "/firm-memory-deck-soho-native/deck.spec.json")
+SOHO = Path(str(WORKSPACE) + "/firm-memory-deck-soho-native/deck.spec.json")
 ORACLES = {"MS9": "morgan-stanley", "GS6": "goldman-sachs", "MS19": "morgan-stanley", "CITI14": "citi"}
 
 

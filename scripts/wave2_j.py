@@ -20,8 +20,9 @@ from firm_memory import compose as cp
 from firm_memory import llm
 from firm_memory import rank
 from firm_memory import render_pptx as rp
+from _workspace import WORKSPACE
 
-ROOT = Path(__file__).resolve().parents[2]
+ROOT = WORKSPACE
 SWARM_C = ROOT / "firm-memory-swarm-c"
 SOHO = [ROOT / f"firm-memory-deck-soho-native{s}/deck.spec.json" for s in ("", "-2", "-3")]
 SHAPES = [(1056, 816), (1600, 900)]  # letter landscape and 16:9

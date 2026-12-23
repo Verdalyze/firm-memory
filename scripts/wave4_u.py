@@ -16,8 +16,9 @@ from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 from wave3_o import binom_tail, clopper_pearson, holm, prompts
+from _workspace import WORKSPACE
 
-ROOT = Path(__file__).resolve().parents[2]
+ROOT = WORKSPACE
 HUMAN, SWEEP = ROOT / "firm-memory-human-pairs", ROOT / "firm-memory-wave3-k/sweep4"
 PRIVATE = ROOT / "firm-memory-board2-arms"
 REPO = Path(__file__).resolve().parent.parent

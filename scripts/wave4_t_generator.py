@@ -22,8 +22,9 @@ from firm_memory import fit as ft
 from firm_memory import house, llm
 from firm_memory import spec as sm
 from firm_memory.fidelity import measure
+from _workspace import WORKSPACE
 
-OUT = Path(str(Path(__file__).resolve().parents[2]) + "/firm-memory-wave4-t")
+OUT = Path(str(WORKSPACE) + "/firm-memory-wave4-t")
 REPO = Path(__file__).resolve().parents[1]
 SONNET, FABLE = "claude-sonnet-5-5", "claude-fable-5-2"
 # Fable: 1 smoke call already spent, 12 for critic round 1, at most 27 for (b); round 2 gets what (b) leaves

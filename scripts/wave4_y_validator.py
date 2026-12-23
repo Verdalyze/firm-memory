@@ -22,10 +22,11 @@ from pathlib import Path
 from firm_memory import compose as cp
 from firm_memory import render_pptx as rp
 from firm_memory import style_extract as se
+from _workspace import WORKSPACE
 
-ROOT = Path(__file__).resolve().parents[2]
+ROOT = WORKSPACE
 REPO = Path(__file__).resolve().parents[1]
-CORPUS = Path(str(Path(__file__).resolve().parents[2]) + "/Firm_Memory_Verdalyze/corpus")
+CORPUS = Path(str(WORKSPACE) + "/Firm_Memory_Verdalyze/corpus")
 OUT = ROOT / "firm-memory-wave4-y"
 Q = ROOT / "firm-memory-wave4-q"
 P = ROOT / "firm-memory-wave4-p"

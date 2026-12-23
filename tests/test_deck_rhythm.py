@@ -113,3 +113,12 @@ def test_dp_with_continuation_chains_matches_brute_force():
                    key=lambda ks: deck.objective(pages, list(ks), **kw))
         got = deck.choose(pages, **kw)
         assert abs(deck.objective(pages, got, **kw) - deck.objective(pages, list(best), **kw)) < 1e-9
+
+
+def test_prior_is_opt_in_and_moves_the_pick():
+    pages = [{"candidates": [c(0.95, "table"), c(0.94, "football_field", SPLIT)],
+              "prior": {"football_field": 0.8, "table": 0.2}}]
+    assert deck.choose(pages) == [0]  # no "prior" weight: the key is ignored
+    assert deck.choose(pages, weights=dict(deck.WEIGHTS, prior=0.1)) == [1]
+    kw = {"weights": dict(deck.WEIGHTS, prior=0.1)}
+    assert abs(deck.objective(pages, [1], **kw) - deck.objective(pages, [1]) - 0.08) < 1e-9

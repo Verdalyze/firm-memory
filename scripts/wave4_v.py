@@ -17,8 +17,9 @@ import wave4_r as r4
 from firm_memory import compose as cp
 from firm_memory import deck as dk
 from firm_memory import render_pptx as rp
+from _workspace import WORKSPACE
 
-ROOT = Path(__file__).resolve().parents[2]
+ROOT = WORKSPACE
 OLD = ROOT / "firm-memory-wave3-k/sweep4/sweep.jsonl"
 R_DECKS = ROOT / "firm-memory-wave4-r/decks/decks.json"
 HELD = ROOT / "firm-memory-wave4-r/books/books.json"

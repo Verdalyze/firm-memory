@@ -200,3 +200,102 @@ Page level: the bank's own earnings deck is closer to its fairness pages than ot
 - **Fairness data are thin:** 7 advisers, 2–3 filings each, all filed in 2025–26.
 - **Fonts:** title width comes from PDF word boxes (advance widths), and bbox height depends on font metrics, so height ratios across faces are approximate.
 - **Untested:** whether the owner sees the flagged pairs as "different template".
+
+## Amendment (23 Dec)
+
+A reviewer raised two factual errors. I checked both against the PDFs. Both are right, with one qualification on
+the GS cover. The tables and scores above are left as frozen; corrected numbers are given here only. The frozen outputs are
+kept as `pages.frozen.json` and `results.frozen.json` next to the new `pages.json` and `results.json`.
+
+### A. Goldman 2Q→3Q26: what the titles are set in
+
+**What was wrong.** §3 and summary item 5 say "GS Serif Light was dropped and Arial Bold came in", and the §2 inspection
+table credits the 1Q→2Q26 redesign to "a new title face (GS Serif)". Both read the document-level font list
+(`pdffonts`), not the fonts the titles are set in. Font resources often list faces that no title uses.
+
+**Corrected facts** (placed spans: PyMuPDF `get_text("dict")`, font name and size of every span):
+
+- **All 13 matched titles** are set in `GSSansCondensed-Regular` 30 pt in 2026Q2 and in `ArialMT` 30 pt (regular, not
+  bold) in 2026Q3. On page 5 ("Global Banking & Markets Net Revenues") the bbox width is 447.84 pt vs 570.24 pt
+  (+27.3%), as the reviewer said. Across the 13 titles the bbox widens by 22–32% (median +25%). The earlier +23% per
+  character came from `pdftotext` word boxes; that number stands as measured.
+- **GS Serif Light is placed in the 2Q26 deck, but never in a title.** It sets the cover (78 pt, "Second Quarter 2026 /
+  Earnings Results Presentation") and the CEO quote on page 2 (20 pt). Page 5's font list has no GS Serif, as the
+  reviewer said. So the 1Q→2Q26 redesign is: titles from Arial Bold 19 pt to GS Sans Condensed 30 pt, body from Arial
+  to GS Sans, and a canvas of 960×540 → 1152×648 pt. The aspect ratio is the same 16:9, so control (b) cannot see it.
+  The verdict "real redesign" stands; its stated cause was wrong.
+- **The face change in 3Q26 covers the whole deck, not just the titles.** Of 242 text spans that match between the decks
+  (same page, same text), 241 keep their point size and 169 keep their x position within 1 pt. Every face maps to its
+  Arial counterpart by style:
+  - GS Sans Regular → ArialMT (176 spans);
+  - GS Sans Bold → Arial Bold (24);
+  - GS Sans Condensed → ArialMT (13);
+  - GS Sans Italic → Arial Italic (13);
+  - GS Serif Light → ArialMT, on the cover and the quote.
+
+  The 2Q26 geometry is kept: canvas, 30 pt title size, title at x = 36 pt. Goldman's decks from 2023Q1 to 2026Q1 were
+  all set in Arial.
+
+**What the file alone can tell about the cause.** I found no evidence that settles it.
+
+Points that lean towards an authoring-side fallback rather than a redesign:
+- the mapping is one-to-one by style, at the same sizes and positions;
+- a display serif (cover, quote) and a condensed title face both become plain Arial;
+- the title size of 30 pt was set for a condensed face and was not adjusted, although the titles are now about 25%
+  wider;
+- GS Sans Italic is still placed on pages 2 and 9 ("$ in millions"), and a GS Sans Regular subset is embedded but not
+  used;
+- the Workiva export changed from version 015.001 to 017.002.
+
+Points against, or neutral:
+- Arial is Goldman's long-standing deck face, so going back to it is plausible as a choice;
+- every font in both files is embedded, so this is not substitution by our renderer or by a viewer. If it is a
+  substitution, it happened when Goldman's own pipeline made the file.
+
+Telling a deliberate change from an export fallback needs outside evidence that is not in the corpus: the 4Q26 deck,
+or other Goldman documents from 3Q26. I therefore call the cause **undetermined**, with the pattern consistent with a
+fallback at export.
+
+**Impact on conclusions.**
+- Threat (e) is still confirmed. The pixel yardstick is still blind to it (naive ratio 0.94).
+- Recommendation 6 gets stronger: do not let a single latest deck re-teach Goldman's face.
+- One wording is retracted: "font substitution" as an *established cause*. What is established is a face change at
+  constant layout, of unknown cause.
+- A font check should read the fonts of **placed spans**, not `pdffonts` resources (recommendation 6, first bullet).
+
+### B. RBC 2023Q3 is a deck, stored with /Rotate 90
+
+**What was wrong.** §3 and the threats table say the RBC 2023Q3 file is "a portrait document (aspect 0.77), not a deck",
+and recommendation 5 cites it as a wrong file in a slot. It is the real deck ("2023q3slides vFinal", 48 pages, printed
+to PDF through Distiller). It is stored as 612×792 pt with `/Rotate 90` on all 48 pages, so it is displayed at 792×612
+like its neighbours. On page 3 the same ArialMT 19.8 pt spans sit at the same displayed positions as in 2023Q2 and
+2023Q4. `pdftoppm` applies the rotation, so the rendered PNGs and every pixel feature were already correct. `pdftotext
+-bbox` reports the unrotated page size but word boxes in displayed space. Only the aspect ratio and the title-line
+measures (width and height divided by the wrong page side) were wrong.
+
+**Fix.** `_words` in `scripts/template_change.py` now swaps the page width and height on pages whose rotation is 90 or
+270 (read from `pdfinfo`). I re-ran `extract` and `analyse`. Only the 48 pages of `rbc-deck-2023q3` changed. What moved:
+
+| quantity | frozen | amended |
+|---|---|---|
+| RBC 2023Q3 aspect | 0.773 | 1.294 (same as 2023Q1–2025Q1) |
+| RBC 2Q→3Q23 / 3Q→4Q23 title width per char | +29% / −22% | −0.3% / +0.3% |
+| RBC 2Q→3Q23 / 3Q→4Q23 title bbox height | −7% / +8% | +20% / −17% (a `pdftotext` bbox artefact of the distilled file: the placed spans are the same font and size) |
+| RBC 2023–24, control (b) | 0.99 | 1.01 |
+| RBC 2023–24, all controls | 0.99 (p 0.66) | 1.11 (p 0.11, not significant) |
+| RBC 2Q→3Q23 and 3Q→4Q23, (b) and all | NA | (b) 1.02, 1.02; all 1.41, 2.59 |
+| D1 years, all controls CHANGE | 24/27 | 25/27 |
+| D1 adjacent quarters, all controls CHANGE | 27/73 | 29/75 |
+| D1 placebo, all controls CHANGE | 86/218 (39%) | 89/221 (40%) |
+| D1 placebo, (b) CHANGE | 16/288 (6%) | 16/291 (5%) |
+
+The naive ratio is unchanged everywhere, because it uses pixel features only.
+
+**Impact on conclusions.**
+- The headline numbers do not move: placebo 7% / 17%, the six naive yearly CHANGEs and their attribution, and the
+  verdicts on the inspected flags.
+- The new "all controls" flags on RBC 2023 come from the degenerate exhibit-matched ratio (§1) and support the warning
+  already given against it.
+- Retracted: "wrong document in a slot (RBC 2023Q3 portrait)" under threat (b), and the RBC line in §3.
+- Recommendation 5 still holds, but its example is wrong. Read page rotation before page size: with `/Rotate` applied,
+  every RBC deck before 2Q25 is 792×612. The corpus has no confirmed case of a wrong file in a slot.

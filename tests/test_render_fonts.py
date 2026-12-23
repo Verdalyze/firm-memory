@@ -106,6 +106,16 @@ def test_to_png_draws_the_substitute_and_a_missing_one_degrades(tmp_path):
 
 
 
+def test_private_delivery_profile_can_load_a_specific_installed_twin(tmp_path, monkeypatch):
+    out = tmp_path / "deck.pptx"
+    render(EXAMPLE, out, style=dict(STYLE, font="Arial"))
+    calls = []
+    monkeypatch.setattr(rp, "_font_files", lambda choices: calls.append(choices) or [])
+    rp._profile(tmp_path / "control", out)
+    rp._profile(tmp_path / "delivery", out, prefer_installed=("Arial",))
+    assert "Arial" not in calls[0] and calls[1] == calls[0] | {"Arial"}
+
+
 def _has_family(name):
     fc = shutil.which("fc-list")
     return bool(fc) and name.lower() in subprocess.run([fc, ":", "family"], capture_output=True, text=True).stdout.lower()

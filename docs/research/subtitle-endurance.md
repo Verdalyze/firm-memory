@@ -1,8 +1,50 @@
-# Subtitle endurance study, first checkpoint
+# Subtitle endurance study
 
-23 December 2026. Exploratory. The [study plan](protocols/subtitle-endurance.md) precedes the runner. This is an interim development result from one public deal and generated stress inputs. No production setting has been changed. The cases were examined during execution. They cannot serve as future holdouts.
+23 December 2026. Exploratory. The [study plan](protocols/subtitle-endurance.md) precedes the runner. This is a development study from one public deal and generated stress inputs. No production setting has been changed. The cases were examined during execution. They cannot serve as future holdouts.
 
-## A complete prefix
+## Complete run
+
+All **8,232 matched cases** reached a recorded outcome. For the five mapped Soho House slides under eight style and canvas combinations, two lines cleared 34/40 against 30/40. The six remaining cases consist of the five text extraction disagreements and the comparable companies layout below. There was only one actual deal.
+
+| Synthetic layout | Both clear | Only two clear | Only one clear | Neither clear | Total |
+|---|---:|---:|---:|---:|---:|
+| Valuation ranges | 1,009 | 668 | 6 | 2,413 | 4,096 |
+| Tables | 1,726 | 979 | 1 | 1,390 | 4,096 |
+
+Across the two synthetic families the net gain was 1,640 clear exports per 8,192 paired attempts, or 20.0 percentage points. Every regression was a body fit failure. The six range cases lost room for a group label. Three were J.P. Morgan letter cases, two Citi widescreen and one Morgan Stanley widescreen. A key terms panel no longer fit in one J.P. Morgan letter case. One seed contributed two of these seven cases. A policy that simply replaces the one-line export would lose them.
+
+The table gives the full contingency counts. Fits, collisions and missing words are flags. A missing word and a collision can occur together. A fit failure prevents export, which means a reduction in fit failures can expose further failures downstream. The increase in collision flags from 66 to 122 is entirely in range charts. The 56 new collisions all follow one-line fit failures. No new collision displaced a previously clear export. There were no joined-decimal or subtitle-token flags.
+
+| Family · width · profile | Both clear | Two only | One only | Neither | Fit 1 | Fit 2 | Overlap 1 | Overlap 2 | Missing 1 | Missing 2 |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|
+| Ranges · 1056 · citi | 150 | 135 | 0 | 227 | 353 | 206 | 9 | 21 | 0 | 0 |
+| Ranges · 1056 · goldman-sachs | 108 | 77 | 0 | 327 | 399 | 317 | 5 | 10 | 0 | 0 |
+| Ranges · 1056 · jp-morgan | 207 | 115 | 3 | 187 | 290 | 167 | 12 | 23 | 0 | 0 |
+| Ranges · 1056 · morgan-stanley | 150 | 141 | 0 | 221 | 354 | 201 | 8 | 20 | 0 | 0 |
+| Ranges · 1600 · citi | 149 | 51 | 2 | 310 | 352 | 301 | 9 | 11 | 0 | 0 |
+| Ranges · 1600 · goldman-sachs | 97 | 98 | 0 | 317 | 412 | 306 | 3 | 11 | 0 | 0 |
+| Ranges · 1600 · jp-morgan | 0 | 0 | 0 | 512 | 296 | 275 | 11 | 14 | 216 | 237 |
+| Ranges · 1600 · morgan-stanley | 148 | 51 | 1 | 312 | 354 | 301 | 9 | 12 | 0 | 0 |
+| soho · 1056 · citi | 4 | 0 | 0 | 1 | 1 | 1 | 0 | 0 | 0 | 0 |
+| soho · 1056 · goldman-sachs | 1 | 4 | 0 | 0 | 4 | 0 | 0 | 0 | 0 | 0 |
+| soho · 1056 · jp-morgan | 5 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 |
+| soho · 1056 · morgan-stanley | 5 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 |
+| soho · 1600 · citi | 5 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 |
+| soho · 1600 · goldman-sachs | 5 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 |
+| soho · 1600 · jp-morgan | 0 | 0 | 0 | 5 | 0 | 0 | 0 | 0 | 5 | 5 |
+| soho · 1600 · morgan-stanley | 5 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 |
+| Tables · 1056 · citi | 165 | 158 | 0 | 189 | 347 | 189 | 0 | 0 | 0 | 0 |
+| Tables · 1056 · goldman-sachs | 202 | 100 | 0 | 210 | 310 | 210 | 0 | 0 | 0 | 0 |
+| Tables · 1056 · jp-morgan | 355 | 116 | 1 | 40 | 156 | 41 | 0 | 0 | 0 | 0 |
+| Tables · 1056 · morgan-stanley | 207 | 206 | 0 | 99 | 305 | 99 | 0 | 0 | 0 | 0 |
+| Tables · 1600 · citi | 301 | 102 | 0 | 109 | 211 | 109 | 0 | 0 | 0 | 0 |
+| Tables · 1600 · goldman-sachs | 197 | 197 | 0 | 118 | 315 | 118 | 0 | 0 | 0 | 0 |
+| Tables · 1600 · jp-morgan | 0 | 0 | 0 | 512 | 75 | 76 | 0 | 0 | 437 | 436 |
+| Tables · 1600 · morgan-stanley | 299 | 100 | 0 | 113 | 213 | 113 | 0 | 0 | 0 | 0 |
+
+Profiles identify test configurations. These are repeated variants of generated cases, with no inference about a bank's actual error rate. See the [repair replay](subtitle-recovery.md) for the separate geometry and export checks on 3,029 two-line fit failures.
+
+## First checkpoint retained for comparison
 
 Take all five archived Soho House specifications and the first 16 consecutive synthetic seeds (62000–62015) in both generators. Each case appears under four profiles and two canvas sizes. There are 296 pairs. Each arm sets an explicit subtitle line limit. The one-line arm differs from profiles already allowing two lines. These are not estimates of the current default's performance.
 
@@ -26,7 +68,7 @@ digest=$(.venv/bin/python -m scripts.subtitle_endurance "$spec" "$out")
 .venv/bin/python -m scripts.subtitle_endurance "$spec" "$out" --digest "$digest"
 ```
 
-The active local run uses ignored `corpus/research/endurance-01/`, a snapshot at local revision `cf747c9`, the preserved input and fingerprint `7b172af7a147a06e9129bab34a7e953076a85a698db2a56e965f083361af18f5`. The fingerprint covers Python version, runner, generator, top-level package Python files, style JSONs, plan, input and tool version output. Font installations and system configuration can still differ. A mismatch is a new run. Historical scores remain unchanged.
+The completed local run used ignored `corpus/research/endurance-01/`, a snapshot at local revision `cf747c9`, the preserved input and fingerprint `7b172af7a147a06e9129bab34a7e953076a85a698db2a56e965f083361af18f5`. The fingerprint covers Python version, runner, generator, top-level package Python files, style JSONs, plan, input and tool version output. Font installations and system configuration can still differ. A mismatch is a new run. Historical scores remain unchanged.
 
 The output lock prevents simultaneous writers. Inspect `results/status.json` and compare its PID with the running process. The progress file refreshes every ten pairs and at shutdown. Per-pair files are authoritative after an interruption. Use a STOP file in the results directory to pause between new pairs. Move it aside before resuming the original snapshot with `sh corpus/research/endurance-01/start.sh`. Each invocation stops after four hours or completion, whichever comes first, allowing a pair in progress to finish. Nothing restarts automatically. Model calls, publishing and external messaging are absent from the worker.
 

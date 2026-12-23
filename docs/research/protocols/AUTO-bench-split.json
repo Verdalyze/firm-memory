@@ -1,0 +1,25 @@
+{
+ "frozen": "2026-12-23, before any AUTO-bench generation or render",
+ "houses": ["morgan-stanley", "goldman-sachs", "citi", "jp-morgan"],
+ "sizes": [[1056, 816], [1600, 900]],
+ "splits": {
+  "dev": ["soho-a", "soho-b", "mix-2"],
+  "heldout": ["surgery", "bumble", "mix-1"]
+ },
+ "decks": {
+  "soho-a": ["SOHO1.1", "SOHO1.2", "MS9", "SOHO1.3", "MS18", "SOHO1.4", "MS19", "SOHO1.5"],
+  "soho-b": ["SOHO2.1", "SOHO2.2", "SOHO2.3", "SOHO2.4", "SOHO2.5", "SOHO3.1", "SOHO3.2", "SOHO3.3", "SOHO3.4", "SOHO3.5"],
+  "mix-2": ["KR-COMPS-v1", "KR-COMPS-v2", "G:KR-PREC", "GS5", "GS6", "GS-DCF-v1", "GS-DCF-v2-s2", "GS-DCF-v2", "CITI14", "CITI14.a"],
+  "surgery": ["G:CV-FF", "G:MO-FF", "G:CV-PREC", "CV-DCF-v1", "CV-DCF-v2-s2", "CV-DCF-v2", "MO-DCF-v1", "MO-DCF-v2", "G:LE-DCF"],
+  "bumble": ["GS-FF-v1", "GS-FF-v2-s2", "GS-FF-v2-s3", "GS-FF-v2-s4", "GS-FF-v2", "MS-FF-v1", "MS-FF-v2-s2", "MS-FF-v2-s3", "MS-FF-v2-s4", "MS-FF-v2"],
+  "mix-1": ["G:MQ-FF", "MQ-DCF-v1", "MQ-DCF-v2", "G:EV-COMPS", "EV-PREC-v1", "EV-PREC-v2", "EV-PREC-v2.a", "G:EV-DCF"]
+ },
+ "filings": {
+  "soho-a": "Soho House (Morgan Stanley book, draft 1 plus MS9/MS18/MS19)",
+  "soho-b": "Soho House (drafts 2 and 3 of the same book)",
+  "mix-2": "Lakeshore (Kroll), 5and2 (Goldman), Select Medical (Goldman), Ulysses (Citi): 4 filings",
+  "surgery": "one filing (0001104659-26-134396): Centerview, Moelis and Leerink pages",
+  "bumble": "Bumble (Goldman and Morgan Stanley football fields)",
+  "mix-1": "Golden (Macquarie) and CoolCo (Evercore): 2 filings"
+ }
+}

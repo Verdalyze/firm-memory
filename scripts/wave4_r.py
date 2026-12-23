@@ -10,8 +10,9 @@ from collections import Counter, defaultdict
 from pathlib import Path
 
 from firm_memory import fidelity
+from _workspace import WORKSPACE
 
-ROOT = Path(__file__).resolve().parents[2]
+ROOT = WORKSPACE
 CORPUS = Path(__file__).resolve().parents[1] / "corpus"
 if not (CORPUS / "edgar").exists():  # a worktree has no corpus; the main checkout does
     CORPUS = ROOT / "Firm_Memory_Verdalyze/corpus"

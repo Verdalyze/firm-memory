@@ -519,9 +519,9 @@ def difference(a, b):
     box_b = dict(zip(ob, (o[2] for o in b["order"])))
     wsum = sum(box_a[k][2] * box_a[k][3] for k in common) or 1
     iou = sum(_iou(box_a[k], box_b[k]) * box_a[k][2] * box_a[k][3] for k in common) / wsum if common else 0.0
-    lead = (a["lead"] != b["lead"]) if same else (a["lead"][0] != b["lead"][0])
+    lead = (a["lead"] != b["lead"]) if same or None in (a["lead"], b["lead"]) else (a["lead"][0] != b["lead"][0])
     emph = sum(abs(a["share"].get(c, 0) - b["share"].get(c, 0)) for c in ("table", "chart", "text")) / 2
-    fam = 0.0 if a["family"] == b["family"] else 0.5 if a["exhibits"] == b["exhibits"] else 1.0
+    fam = 0.0 if a["family"] == b["family"] else 0.5 if a.get("exhibits") == b.get("exhibits") else 1.0
     if not fam and not order:
         lead = False  # same skeleton and order: a lead that changes with sizes is a size effect (IoU, emphasis)
     terms = {"family": fam, "order": order, "lead": float(lead), "emphasis": min(emph / 0.25, 1.0), "iou": 1 - iou}
@@ -800,7 +800,7 @@ def as_columns(p):
     return [ch] + ([rest] if rest else [])
 
 
-def redrawn(slide, wide=False, dense=False):
+def redrawn(slide, wide=False, dense=False, repertoire=False):
     """(tag, slide) for each other visual form of the same numbers: every bridge or columns redraw alone, then all
     of them together. Football fields have none here. With `wide` (opt-in, wave 4 V), also: peer-multiple columns
     beside a comps table (or with its statistics as a strip), precedents by date, premia columns, key terms as cards,
@@ -815,6 +815,8 @@ def redrawn(slide, wide=False, dense=False):
         fns += (("peer columns", as_peer_columns), ("peer strip", lambda p: as_peer_columns(p, strip=True)),
                 ("date columns", lambda p: as_date_columns(p, slide["panels"])), ("premia columns", as_premia),
                 ("cards", as_cards))
+    if repertoire:  # opt-in (AUTO-repertoire): combo bar+line, horizontal bars, scatter
+        fns += (("combo", as_combo), ("hbars", as_hbars), ("scatter", lambda p: as_scatter(p, slide["panels"])))
     for i, p in enumerate(slide["panels"]):
         for tag, f in fns:
             if p.get("rest"):  # what an earlier redraw left as a table is not redrawn again (amendment V1)
@@ -918,7 +920,7 @@ def _prefer_side(pool):
 
 
 def distinct(slide, style=None, size=(1056, 816), k=4, bank=None, min_pt=7.0, slack=0.25, min_diff=None,
-             limits=STRICT, wide=False, conventions=False, balance=False, dense=False):
+             limits=STRICT, wide=False, conventions=False, balance=False, dense=False, repertoire=False):
     """Up to k strict-valid layouts of `slide` that a reader sees as different (`difference` >= min_diff, default
     DISTINCT, to every other pick), best first. Candidates are compose's arrangements of the slide as written and
     of each other visual form of its numbers (`redrawn`). After the best, each pick is the one that adds the most
@@ -928,12 +930,14 @@ def distinct(slide, style=None, size=(1056, 816), k=4, bank=None, min_pt=7.0, sl
     With `wide` (opt-in, wave 4 V): the wider redraws of `redrawn(wide=True)`, a page form (table, chart, mixed, ...)
     not yet picked ranks before new archetypes, and a Median row may be the key row. `balance`: as compose.
     With `dense` (opt-in, HOR-r3): `candidates(dense=True)`, a ranges-table redraw keeps the side column, and a layout
-    with a full-width first row of short bullets (`notes_row`) is used only when no other layout is valid."""
+    with a full-width first row of short bullets (`notes_row`) is used only when no other layout is valid.
+    With `repertoire` (opt-in, AUTO-repertoire): the combo, horizontal-bar and scatter redraws, and a pick drawing a
+    chart kind not yet picked ranks after a new page form and before new archetypes."""
     min_diff = DISTINCT if min_diff is None else min_diff
     bank = bank if bank is not None else (style if isinstance(style, str) else None)
     splits = BANKS.get(bank, BANKS[None])["splits"]
     pool, rejected, seen = [], {}, set()
-    for form, base in [("as written", slide)] + redrawn(slide, wide, dense):
+    for form, base in [("as written", slide)] + redrawn(slide, wide, dense, repertoire):
         for fam, cand in candidates(base, tuple(splits), dense):
             key = repr(cand)
             if key in seen:
@@ -953,7 +957,9 @@ def distinct(slide, style=None, size=(1056, 816), k=4, bank=None, min_pt=7.0, sl
         if not ok:
             break
         forms = {page_form(p["slide"]) for p in picked}
+        charts = set().union(*(_chart_kinds(p["slide"]) for p in picked))
         picked.append(max(ok, key=lambda c: (wide and page_form(c["slide"]) not in forms,
+                                             repertoire and bool(_chart_kinds(c["slide"]) - charts),
                                              len(c["archetypes"] - have), c["score"])))
     if len(picked) >= 2 and not any("key row" in p["archetypes"] for p in picked):
         kr = key_row(picked[1]["slide"], median=wide)
@@ -1211,3 +1217,144 @@ def continuation(slide):
                  panels=[{k: v for k, v in q.items() if k not in ("row", "width")} for q in copy.deepcopy(slide["panels"][i:])])
         out.append((f"split{i}", a, b))
     return out
+
+
+# --- repertoire redraws (opt-in, AUTO-repertoire: docs/research/protocols/AUTO-repertoire.md) -------------------
+# As the wide redraws: every chart label is a cell of the source panel, as written; nothing is computed.
+
+_PCT_ROW = re.compile(r"%|margin|growth", re.I)
+_GROWTH = re.compile(r"growth|cagr", re.I)
+
+
+def _chart_kinds(slide):
+    from . import render_charts as rc
+    return {p.get("kind") for p in _all_panels(slide)} & (set(rc.KINDS) - {"cards"})
+
+
+def _gap(c):
+    """n.a., NM or a dash: a cell with no number to draw."""
+    return _na(c) or str(c).strip() in ("", "\u2013", "-", "\u2014")
+
+
+def _drawn(c):
+    """A cell for a chart series: as written, or "n.a." for a gap (gaps are never drawn)."""
+    return "n.a." if _gap(c) else str(c).strip()
+
+
+def _unit(cells, suffix):
+    """Share test: at least 80% of the non-gap cells end with the suffix ("x" or "%"), and there is at least one."""
+    got = [str(c).strip().lower().rstrip(")") for c in cells if not _gap(c)]
+    return bool(got) and sum(g.endswith(suffix) for g in got) >= 0.8 * len(got)
+
+
+def as_combo(p):
+    """A projection table's % row (margin or growth, 3+ numbers over 3+ period columns) with the nearest amount row
+    above it (non-negative): the amount as columns and the % as a line, over the period columns. The two rows leave
+    the table unless they hold cells outside the period columns, then the table stays whole.
+    [combo, rest] or [combo, table], or None."""
+    from . import render_charts as rc
+    cols, rows = p.get("columns", []), p.get("rows", [])
+    if p["kind"] != "table" or len(cols) < 4:
+        return None
+    per = [j for j in range(1, len(cols)) if _PERIOD.search(str(cols[j])) and not re.search(r"terminal", str(cols[j]), re.I)]
+    if len(per) < 3 or len(per) < 0.6 * (len(cols) - 1):
+        return None
+    for n, r in enumerate(rows):
+        lab = str(r["cells"][0]).strip()
+        pc = [r["cells"][j] for j in per]
+        if not _PCT_ROW.search(lab) or not _unit(pc, "%") or sum(not _gap(c) for c in pc) < 3:
+            continue
+        m = next((i for i in range(n - 1, -1, -1) if not _PCT_ROW.search(str(rows[i]["cells"][0]))), None)
+        if m is None or _LESS.match(str(rows[m]["cells"][0])) or _PLUS.match(str(rows[m]["cells"][0])):
+            continue
+        am = [rows[m]["cells"][j] for j in per]
+        vals = [rc.number(c) for c in am]
+        if any(v is None and not _gap(c) for v, c in zip(vals, am)) or any(v is not None and v < 0 for v in vals) \
+                or sum(v is not None for v in vals) < 3:
+            continue
+        name = str(rows[m]["cells"][0]).strip()
+        ch = {"kind": "combo", "title": f"{name} and {lab}", "categories": [str(cols[j]).strip() for j in per],
+              "bars": {"name": name, "values": [_drawn(c) for c in am]},
+              "line": {"name": lab, "values": [_drawn(c) for c in pc]}}
+        if rc.check(ch):
+            continue
+        outside = [j for j in range(1, len(cols)) if j not in per]
+        lossy = any(not _gap(rows[i]["cells"][j]) for i in (m, n) for j in outside if j < len(rows[i]["cells"]))
+        if lossy:
+            return [ch, copy.deepcopy(p)]
+        ch["title"] = p.get("title") or ch["title"]  # _rest blanks the table title: the chart keeps it (and its unit)
+        rest = _rest(p, [i for i in range(len(rows)) if i not in (m, n)])
+        return [ch] + ([rest] if rest else [])
+    return None
+
+
+def _entity_col(p, rows):
+    """The column naming each row: the first, unless it holds dates (a precedents table), then the Target column."""
+    first = [str(p["rows"][n]["cells"][0]) for n in rows]
+    if not re.search(r"date|announced", str(p["columns"][0]), re.I) and sum(bool(_DATE.match(c)) for c in first) < 0.8 * len(first):
+        return 0
+    return next((j for j, c in enumerate(p["columns"]) if re.search(r"target", str(c), re.I)), None)
+
+
+def as_hbars(p):
+    """A comps or precedents table's last multiple column as horizontal bars, one per entity (4 to 16), longest first,
+    with the table's own Median and Mean rows as reference lines; a highlighted row is a key bar. The table stays:
+    [table, hbars], or None."""
+    from . import render_charts as rc
+    cols = p.get("columns", [])
+    if p["kind"] != "table" or len(cols) < 2 or len(p["rows"]) < 4:
+        return None
+    stat = {n for n, r in enumerate(p["rows"]) if _STAT.match(str(r["cells"][0]))}
+    for j in range(len(cols) - 1, 0, -1):
+        ents = [n for n, r in enumerate(p["rows"]) if n not in stat and r.get("style") != "subtotal"
+                and j < len(r["cells"]) and rc.number(r["cells"][j]) is not None]
+        if not 4 <= len(ents) <= 16 or not _unit(_col(p, j), "x"):
+            continue
+        e = _entity_col(p, ents)
+        if e is None or e == j or any(rc.number(p["rows"][n]["cells"][j]) < 0 for n in ents):
+            continue
+        ents.sort(key=lambda n: -rc.number(p["rows"][n]["cells"][j]))
+        ch = {"kind": "hbars", "title": _head(p, j), "categories": [str(p["rows"][n]["cells"][e]).strip() for n in ents],
+              "values": [str(p["rows"][n]["cells"][j]).strip() for n in ents], "lines": _lines(p, j),
+              "key": [i for i, n in enumerate(ents) if p["rows"][n].get("style") == "highlight"]}
+        if not ch["lines"]:
+            ch.pop("lines")
+        if not rc.check(ch):
+            return [copy.deepcopy(p), ch]
+    return None
+
+
+def as_scatter(p, siblings=()):
+    """A comps table's last multiple column (y) against a growth or margin column (x) of the same table, or of a
+    sibling table whose first column names the same companies: one labelled point per company with both values (4+).
+    Growth columns are preferred to margin. The table stays: [table, scatter], or None."""
+    from . import render_charts as rc
+    cols, rows = p.get("columns", []), p.get("rows", [])
+    if p["kind"] != "table" or len(cols) < 2:
+        return None
+    stat = {n for n, r in enumerate(rows) if _STAT.match(str(r["cells"][0]))}
+    ents = [n for n, r in enumerate(rows) if n not in stat and r.get("style") != "subtotal"
+            and any(rc.number(c) is not None for c in r["cells"][1:])]
+    if len(ents) < 4 or _entity_col(p, ents) != 0:
+        return None
+    labels = [str(rows[n]["cells"][0]).strip() for n in ents]
+    yj = next((j for j in range(len(cols) - 1, 0, -1) if _unit(_col(p, j), "x")), None)
+    if yj is None:
+        return None
+    pool = []
+    for q in [p] + [q for q in siblings if q is not p and q.get("kind") == "table"]:
+        by = {str(r["cells"][0]).strip(): r for r in q.get("rows", [])}
+        if q is not p and not all(l in by for l in labels):
+            continue
+        for j, c in enumerate(q.get("columns", [])):
+            if j and _unit(_col(q, j), "%") and re.search(r"growth|cagr|margin", _head(q, j), re.I):
+                pool.append((not _GROWTH.search(_head(q, j)), q is not p, j, q, by))
+    for _, _, j, q, by in sorted(pool, key=lambda t: t[:3]):
+        xs = [_drawn(by[l]["cells"][j]) for l in labels]
+        ys = [_drawn(rows[n]["cells"][yj]) for n in ents]
+        ch = {"kind": "scatter", "title": f"{_head(p, yj)} vs. {_head(q, j)}", "labels": labels,
+              "x": {"name": _head(q, j), "values": xs}, "y": {"name": _head(p, yj), "values": ys},
+              "key": [i for i, n in enumerate(ents) if rows[n].get("style") == "highlight"]}
+        if not rc.check(ch):
+            return [copy.deepcopy(p), ch]
+    return None

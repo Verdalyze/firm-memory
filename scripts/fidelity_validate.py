@@ -24,9 +24,10 @@ from firm_memory import fidelity as fd
 
 sys.path.insert(0, str(Path(__file__).parent))
 from firm_memory.fidelity import STYLE_KEYS, auc, features, layout_distance, progress, set_distance, style_distance
+from _workspace import WORKSPACE
 
-OUT = Path(str(Path(__file__).resolve().parents[2]) + "/firm-memory-fidelity")
-HOUSE = Path(str(Path(__file__).resolve().parents[2]) + "/firm-memory-house-style")
+OUT = Path(str(WORKSPACE) + "/firm-memory-fidelity")
+HOUSE = Path(str(WORKSPACE) + "/firm-memory-house-style")
 H25_RUN1 = "claude-sonnet-5-5-xbank-v3b-20261221235209"
 SKIP_TYPES = re.compile(r"cover|disclaimer|divider|content|agenda|title|section|blank|back", re.I)
 ALIAS = {"duffphelps": "kroll", "jpmorgan": "j.p. morgan", "centerviewpartners": "centerview partners", "macquarie": "macquarie",

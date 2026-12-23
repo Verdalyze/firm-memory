@@ -298,3 +298,55 @@ def test_formula_cache_presence_does_not_make_it_numeric(kind, cell):
     result = audit(framed(kind=kind, cell=cell), visibility=True)
     assert result['cached_formula_positions'] == 1
     assert result['non_numeric'] == 2 and result['matched'] == 1
+
+
+def anchored(*anchors):
+    out = BytesIO()
+    with ZipFile(workbook()) as src, ZipFile(out, 'w') as dst:
+        for name in src.namelist():
+            data = src.read(name)
+            if name == 'xl/d.xml':
+                data = f'''<wsDr xmlns="http://schemas.openxmlformats.org/drawingml/2006/spreadsheetDrawing"
+                    xmlns:r="{R[1:-1]}">{''.join(anchors)}</wsDr>'''
+            dst.writestr(name, data)
+    return out
+
+
+def anchor(kind, end=10, hidden=0):
+    start = '<from><col>3</col><colOff>417634</colOff><row>364</row><rowOff>0</rowOff></from>'
+    size = (f'<ext cx="10" cy="{end}"/>' if kind == 'oneCellAnchor' else
+            f'<to><col>5</col><colOff>0</colOff><row>400</row><rowOff>{end}</rowOff></to>')
+    return f'''<{kind}>{start}{size}<graphicFrame>
+       <nvGraphicFramePr><cNvPr hidden="{hidden}"/></nvGraphicFramePr>
+       <chart xmlns="{C[1:-1]}" r:id="r0"/></graphicFrame></{kind}>'''
+
+
+@pytest.mark.parametrize('kind', ['oneCellAnchor', 'twoCellAnchor'])
+def test_exact_anchor_counts_positions_without_discarding_chart_instances(kind):
+    a = anchor(kind)
+    book = anchored(a, a, a, anchor(kind, end=11), anchor(kind, hidden=1))
+    raw = audit(book)
+    assert raw['charts'] == 5 and 'chart_positions' not in raw
+    checked = audit(book, visibility=True)
+    assert checked['charts'] == 4 and checked['matched'] == 8
+    assert checked['chart_positions'] == 2
+    assert checked['repeated_placements'] == 2
+    assert checked['hidden_charts'] == 1
+
+
+def test_unresolved_and_grouped_anchors_never_count_as_repeated():
+    a = anchor('oneCellAnchor').replace('<col>3</col>', '')
+    b = anchor('twoCellAnchor').replace('<graphicFrame>', '<grpSp><graphicFrame>').replace(
+        '</graphicFrame>', '</graphicFrame></grpSp>')
+    result = audit(anchored(a, a, b, b), visibility=True)
+    assert result['charts'] == result['unknown_placements'] == 4
+    assert not result['repeated_placements'] and not result['chart_positions']
+
+
+def test_absolute_size_is_not_a_one_cell_offset():
+    a = anchor('oneCellAnchor')
+    b = a.replace('oneCellAnchor', 'absoluteAnchor')
+    b = b[:b.index('<from>')] + '<pos x="12700" y="4726942"/>' + b[b.index('<ext'):]
+    result = audit(anchored(a, b, b), visibility=True)
+    assert result['chart_positions'] == 2
+    assert result['repeated_placements'] == 1 and not result['unknown_placements']

@@ -71,3 +71,15 @@ Synthesis: [hor-synthesis](2026-12-23-hor-synthesis.md).
   - labels, notes and sources, spacing, type and table style;
   - also real-page marks we should not copy (stamps, hand-drawn circles).
 - Board 5 (combined fixes, 19 items) is built and not yet shown.
+
+## Autonomous visuals (AUTO arms and synthesis, 23 December)
+Owner target: a fully autonomous deck from Firm Memory, not based on a past slide, that alternates visual types and manages space and compactness. Benchmark: [AUTO-bench](2026-12-23-auto-bench.md) (24 held-out decks, 216 frames, frozen split).
+- **Arms** (each with a verifier section): [shape-to-form](2026-12-23-auto-shape-to-form.md) partial, its gain partly from deleting charts; [alternation](2026-12-23-auto-alternation.md) not supported, as candidate pools rarely offer a choice of form; [repertoire](2026-12-23-auto-repertoire.md) partial (combo, horizontal bars, scatter); [compaction](2026-12-23-auto-compaction.md) partial, mostly coverage; [space](2026-12-23-auto-space.md) not supported under its rule, but the gain is visible and graphs win ranking once space is paid for.
+- **Synthesis** ([AUTO-synthesis](2026-12-23-auto-synthesis.md)): repertoire, compaction, space and the alternation planner, wired as one opt-in preset. On held-out it passes every registered bar:
+  - missing or fallback pages fall from 101 to 65;
+  - form entropy rises from 0.946 to 1.105 (16 of 24 decks up, 4 down, p = 0.006);
+  - graph share rises from 0.43 to 0.51;
+  - median fill rises from 0.75 to 0.80;
+  - 0 invented numbers and 0 overflow.
+  Three complete demo decks were looked at page by page.
+- **Weakest remaining:** short content is made to look full by stretching rows, not by adding an exhibit, and the planner lets the same chart kind repeat. Next: content in place of stretching, alternation by visual kind, and a deck-level check by the owner.

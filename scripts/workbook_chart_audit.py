@@ -295,6 +295,39 @@ def _hidden(node, parents):
     return False
 
 
+def _placement(node, parents):
+    """Key a direct frame by its worksheet anchor. Group children have local transforms."""
+    while node in parents and node.tag != _XDR + 'graphicFrame':
+        node = parents[node]
+    anchor = parents.get(node)
+    parts_by_kind = {_XDR + 'oneCellAnchor': ('from', 'ext'), _XDR + 'twoCellAnchor': ('from', 'to'),
+                     _XDR + 'absoluteAnchor': ('pos', 'ext')}
+    if anchor is None or anchor.tag not in parts_by_kind:
+        return None
+    coords = []
+    for key in parts_by_kind[anchor.tag]:
+        parts = anchor.findall(_XDR + key)
+        if len(parts) != 1:
+            return None
+        part = parts[0]
+        if key in ('ext', 'pos'):
+            raw = [part.get(k) for k in (('cx', 'cy') if key == 'ext' else ('x', 'y'))]
+        else:
+            raw = []
+            for name in ('col', 'colOff', 'row', 'rowOff'):
+                fields = part.findall(_XDR + name)
+                if len(fields) != 1:
+                    return None
+                raw.append(fields[0].text)
+        if not all(re.fullmatch(r'-?[0-9]{1,19}', v or '') for v in raw):
+            return None
+        values = tuple(map(int, raw))
+        if (key == 'ext' and min(values) <= 0) or (key in ('from', 'to') and min(values[::2]) < 0):
+            return None
+        coords.extend(values)
+    return tuple(coords)
+
+
 def _extract(path, labels, diagnostics):
     with ZipFile(path) as z:
         pkg = _Zip(z)
@@ -315,6 +348,7 @@ def _extract(path, labels, diagnostics):
             root = pkg.xml(drawing)
             if diagnostics is not None:
                 parents = {child: parent for parent in root.iter() for child in parent}
+                placements = set()
             for node, chart in _targets(pkg, drawing, root, C + 'chart', 'chart'):
                 if diagnostics is not None:
                     if not visible:
@@ -323,6 +357,14 @@ def _extract(path, labels, diagnostics):
                     if _hidden(node, parents):
                         diagnostics['hidden_charts'] += 1
                         continue
+                    key = _placement(node, parents)
+                    if key is None:
+                        diagnostics['unknown_placements'] += 1
+                    elif key in placements:
+                        diagnostics['repeated_placements'] += 1
+                    else:
+                        diagnostics['chart_positions'] += 1
+                        placements.add(key)
                 yield _chart(pkg.xml(chart), sheets, strings, diagnostics)
 
 
@@ -350,7 +392,7 @@ def main(argv=None):
     parser.add_argument('workbooks', nargs='+')
     parser.add_argument('--labels', action='store_true', help='check text categories and bar/line axis pairs')
     parser.add_argument('--visibility', action='store_true',
-                        help='exclude explicitly hidden charts and count formula-backed value positions')
+                        help='exclude explicitly hidden charts and count exact placements and formula positions')
     args = parser.parse_args(argv)
     results = []
     for path in args.workbooks:

@@ -1,6 +1,5 @@
-"""A short board deck for one deal, from its proxy's financial-analysis section and a house pack.
-Slide 1 is generated first and becomes the template; the others are generated in parallel with its HTML as the
-style reference, so the deck reads as one document. Each slide is timed."""
+"""Build and check a board deck from one proxy and house pack. HTML uses slide 1
+as its template. Native slides share a renderer and run in parallel."""
 import json
 import os
 import re
@@ -36,11 +35,17 @@ def print_pdf(html: Path, pdf: Path) -> None:
 
 
 def pptx_pdf(pptx: Path, pdf: Path) -> None:
-    from .render_pptx import _soffice
-    with tempfile.TemporaryDirectory() as profile, tempfile.TemporaryDirectory() as tmp:
-        subprocess.run([_soffice(), f"-env:UserInstallation=file://{profile}", "--headless", "--convert-to", "pdf",
-                        "--outdir", tmp, str(pptx)], check=True, capture_output=True, timeout=180)
-        Path(tmp, Path(pptx).with_suffix(".pdf").name).replace(pdf)
+    from .render_pptx import to_pdf
+    with tempfile.TemporaryDirectory(dir=pdf.parent) as tmp:
+        to_pdf(pptx, Path(tmp), prefer_installed=("Arial",)).replace(pdf)
+
+
+def _finish(result):
+    from .preflight import preflight
+    report = preflight(result["pdf"], result.get("pptx"), pages=len(SLIDES))
+    path = result["pdf"].with_name("preflight.json")
+    atomic_write(path, json.dumps(report, indent=2).encode())
+    return dict(result, preflight=path, status=report["status"])
 
 
 def _native_deck(row, facts, pack, out, gen, native_fn, pdf_fn, workers):
@@ -116,7 +121,7 @@ def build_deck(root: Path, accession: str, start: str, end: str, pack: str | Non
     out.mkdir(parents=True, exist_ok=True)
     gen = gen or partial(llm.ask, model=model, tools="")
     if route == "native":
-        return _native_deck(row, facts, pack, out, gen, native_fn, pdf_fn, max(workers, len(SLIDES)))
+        return _finish(_native_deck(row, facts, pack, out, gen, native_fn, pdf_fn, max(workers, len(SLIDES))))
     pdf_fn = pdf_fn or print_pdf
     timing = [None] * len(SLIDES)
 
@@ -145,13 +150,13 @@ def build_deck(root: Path, accession: str, start: str, end: str, pack: str | Non
     total = round(time.monotonic() - t0, 1)
     atomic_write(out / "timing.json", json.dumps({"slides": timing, "total_seconds": total, "model": model,
                                                   "accession": accession}, indent=2).encode())
-    return {"pdf": out / "deck.pdf", "slides": timing, "total_seconds": total}
+    return _finish({"pdf": out / "deck.pdf", "slides": timing, "total_seconds": total})
 
 
 # --- choosing one variant per page for the whole deck (wave 4 R: docs/research/protocols/R-rhythm.md) ------------
 
 FORMS = ("table", "chart", "football_field", "bridge", "text", "mixed")
-_CHARTS = {"columns", "line", "ring", "timeline"}
+_CHARTS = {"columns", "line", "ring", "timeline", "combo", "hbars", "scatter"}
 # Fitted on the fit half of 12 real fairness books (docs/research/2026-12-23-wave4-r-rhythm.md): share of consecutive
 # analysis pages with the same form, and the 95th percentile run of one form.
 TARGET_SAME = 0.511
@@ -227,6 +232,11 @@ def _walk(prev, c, run, parallel, weights, cap, exempt, skeleton, memo):
     return same, trans, pen, run
 
 
+def _value(pg, c, weights):
+    """A candidate's page score plus the opt-in form prior (AUTO-shape-to-form): weights["prior"] x pg["prior"][form]."""
+    return c["score"] + weights.get("prior", 0.0) * (pg.get("prior") or {}).get(c.get("form"), 0.0)
+
+
 def objective(pages, picks, target=TARGET_SAME, weights=WEIGHTS, cap=RUN_CAP, exempt_parallel=True,
               skeleton=False) -> float:
     """Deck score of one pick per page: page scores, less the rhythm terms (same-form transitions away from
@@ -236,7 +246,7 @@ def objective(pages, picks, target=TARGET_SAME, weights=WEIGHTS, cap=RUN_CAP, ex
     for pg, k in zip(pages, picks):
         c = pg["candidates"][k]
         s, t, pen, run = _walk(prev, c, run, pg.get("parallel"), weights, cap, exempt_parallel, skeleton, memo)
-        total += c["score"] - pen
+        total += _value(pg, c, weights) - pen
         same, trans, prev = same + s, trans + t, _chain(c)[-1]
     if target is not None:
         total -= weights["same"] * abs(same - target * trans)
@@ -251,7 +261,7 @@ def choose(pages, target=TARGET_SAME, weights=WEIGHTS, cap=RUN_CAP, exempt_paral
     memo, states = {}, {}
     for k, c in enumerate(pages[0]["candidates"]):
         s, t, pen, run = _walk(None, c, 1, False, weights, cap, exempt_parallel, skeleton, memo)
-        key, val = (k, s, run, t), c["score"] - pen
+        key, val = (k, s, run, t), _value(pages[0], c, weights) - pen
         if key not in states or val > states[key][0]:
             states[key] = (val, None)
     back = [states]
@@ -261,7 +271,7 @@ def choose(pages, target=TARGET_SAME, weights=WEIGHTS, cap=RUN_CAP, exempt_paral
             last = _chain(pages[i - 1]["candidates"][a])[-1]
             for b, cb in enumerate(pages[i]["candidates"]):
                 s, t, pen, r = _walk(last, cb, run, pages[i].get("parallel"), weights, cap, exempt_parallel, skeleton, memo)
-                key, val = (b, same + s, r, trans + t), v + cb["score"] - pen
+                key, val = (b, same + s, r, trans + t), v + _value(pages[i], cb, weights) - pen
                 if key not in nxt or val > nxt[key][0]:
                     nxt[key] = (val, (a, same, run, trans))
         states = nxt
@@ -294,3 +304,83 @@ def rhythm(forms, repeats, parallel) -> dict:
     return {"same_form_rate": sum(a == b for a, b in zip(forms, forms[1:])) / n, "runs": runs,
             "repeat_nonparallel": [sum(np_), len(np_)],
             "same_form_and_repeat": sum(a == b and r for a, b, r in zip(forms, forms[1:], repeats)) / n}
+
+
+# --- deck-level form planner (opt-in, AUTO-alternation: docs/research/protocols/AUTO-alternation.md) ---------------
+GRAPH_FORMS = {"chart", "mixed", "football_field", "bridge"}
+PLAN_WEIGHTS = {"w_graph": 0.02, "w_run": 0.05, "w_same": 0.1, "w_forms": 0.1}  # set on AUTO-bench dev (amendment 1)
+PRACTICE_FLOOR = 0.05  # P(form | data shape) below this in real bank practice: not allowed when a page has another option
+
+
+def _allowed(pg, floor):
+    """Candidate indices of a page whose form meets the practice floor; all of them if none does (no page lost)."""
+    ks = [k for k, c in enumerate(pg["candidates"]) if c.get("practice", 1.0) >= floor]
+    return ks or list(range(len(pg["candidates"])))
+
+
+def _is_graph(c):
+    return c.get("graph", c["form"] in GRAPH_FORMS)
+
+
+def _end(n, graphs, same, forms, graph_target, same_target, forms_target, w_graph, w_same, w_forms):
+    return (w_graph * abs(graphs - graph_target * n) + w_same * abs(same - same_target * max(n - 1, 0))
+            + w_forms * max(0, forms_target - forms))
+
+
+def plan_objective(pages, picks, graph_target, run_cap, same_target, forms_target=0, w_graph=PLAN_WEIGHTS["w_graph"],
+                   w_run=PLAN_WEIGHTS["w_run"], w_same=PLAN_WEIGHTS["w_same"], w_forms=PLAN_WEIGHTS["w_forms"],
+                   floor=PRACTICE_FLOOR) -> float:
+    """Deck score of one pick per page for `plan` (-inf if a pick breaks the practice floor): page scores, less
+    w_run per page beyond a run of run_cap of one form, w_graph x |graph pages - graph_target x pages|,
+    w_same x |same-form transitions - same_target x transitions| and w_forms per distinct form short of forms_target."""
+    total, run, graphs, same, prev, seen = 0.0, 0, 0, 0, None, set()
+    for pg, k in zip(pages, picks):
+        if k not in _allowed(pg, floor):
+            return float("-inf")
+        c = pg["candidates"][k]
+        s = prev is not None and prev == c["form"]
+        run = run + 1 if s else 1
+        same, graphs, prev = same + s, graphs + _is_graph(c), c["form"]
+        seen.add(c["form"])
+        total += c["score"] - w_run * (run > run_cap)
+    return total - _end(len(pages), graphs, same, len(seen), graph_target, same_target, forms_target, w_graph, w_same,
+                        w_forms)
+
+
+def plan(pages, graph_target, run_cap, same_target, forms_target=0, w_graph=PLAN_WEIGHTS["w_graph"],
+         w_run=PLAN_WEIGHTS["w_run"], w_same=PLAN_WEIGHTS["w_same"], w_forms=PLAN_WEIGHTS["w_forms"],
+         floor=PRACTICE_FLOOR) -> list[int]:
+    """One candidate per page maximising `plan_objective`, by exact dynamic programming with state (pick, run
+    length capped at run_cap + 1, graph pages so far, same-form transitions so far, set of forms used). pages:
+    [{"candidates": [{"score", "form", "graph"?, "practice"? (P(form | the frame's data shape) in bank practice)}]}].
+    Each candidate fills one page (no continuation chains)."""
+    if not pages:
+        return []
+    states = {}
+    for k in _allowed(pages[0], floor):
+        c = pages[0]["candidates"][k]
+        key = (k, 1, int(_is_graph(c)), 0, frozenset([c["form"]]))
+        if key not in states or c["score"] > states[key][0]:
+            states[key] = (c["score"], None)
+    back = [states]
+    for i in range(1, len(pages)):
+        nxt = {}
+        for (a, run, g, same, fs), (v, _) in states.items():
+            fa = pages[i - 1]["candidates"][a]["form"]
+            for b in _allowed(pages[i], floor):
+                cb = pages[i]["candidates"][b]
+                s = cb["form"] == fa
+                key = (b, min(run + 1, run_cap + 1) if s else 1, g + _is_graph(cb), same + s, fs | {cb["form"]})
+                val = v + cb["score"] - w_run * (s and run + 1 > run_cap)
+                if key not in nxt or val > nxt[key][0]:
+                    nxt[key] = (val, (a, run, g, same, fs))
+        states = nxt
+        back.append(states)
+    n = len(pages)
+    end = lambda k: states[k][0] - _end(n, k[2], k[3], len(k[4]), graph_target, same_target, forms_target, w_graph,
+                                        w_same, w_forms)
+    key, picks = max(states, key=end), []
+    for i in range(n - 1, -1, -1):
+        picks.append(key[0])
+        key = back[i][key][1]
+    return picks[::-1]

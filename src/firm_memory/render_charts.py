@@ -17,7 +17,7 @@ import re
 
 from . import render_pptx as rp
 
-KINDS = ("bridge", "line", "columns", "ring", "timeline", "cards")
+KINDS = ("bridge", "line", "columns", "ring", "timeline", "cards", "combo", "hbars", "scatter")
 IN = rp.EMU_IN
 
 
@@ -132,7 +132,7 @@ def draw(s, p, x, y, w, h):
     if "aligned_rows" in p:
         _validate_rows(p)
     fn = {"bridge": _bridge, "line": _line, "columns": _columns, "ring": _ring, "timeline": _timeline,
-          "cards": _cards}[p["kind"]]
+          "cards": _cards, "combo": _combo, "hbars": _hbars, "scatter": _scatter}[p["kind"]]
     err = None
     for pt in [rp.BODY_PT - k * 0.5 for k in range(max(int((rp.BODY_PT - rp.BODY_FLOOR) * 2), 0) + 1)]:
         t = s.trial()
@@ -840,10 +840,214 @@ def _timeline(s, p, x, y, w, h, pt):
             _arrow_line(s, f"Timeline connector: {e['title']}", cx, by, band_y + band_h, t["grey_dark"], True)
 
 
+# --- repertoire (opt-in, AUTO-repertoire): combo, horizontal bars, scatter -------------------------------------
+# Every label prints its spec string as written (the source cell); only scatter draws a derived scale, in shapes
+# named "Tick ...".
+
+def _known(vals):
+    return [v for v in vals if v is not None]
+
+
+def _combo(s, p, x, y, w, h, pt):
+    """Columns for one amount series (`bars`) with a % series (`line`) as a marked line on its own scale in a band
+    above them, as banks draw revenue with its growth or EBITDA with its margin. n.a. cells are left out."""
+    t, cats, bars, ln = rp.THEME, p["categories"], p["bars"], p["line"]
+    bv, lv = [value(v) for v in bars["values"]], [value(v) for v in ln["values"]]
+    if any(v is not None and v < 0 for v in bv) or len(_known(bv)) < 2 or len(_known(lv)) < 2:
+        raise ValueError("combo needs 2+ non-negative bars and 2+ line points")
+    pal = _palette()
+    cb, cln = pal[0], pal[1 % len(pal)]
+    lh, nc = pt * rp.LINE * rp.PT, len(cats)
+    slot = w / nc
+    cl = _cats(cats, slot, pt, 2)
+    if not cl:
+        raise ValueError("combo categories do not fit")
+    items = [(bars["name"], cb, "box"), (ln["name"], cln, "line")]
+    leg_h = _legend(s, items, x, y, w, pt, draw=False)
+    base = y + h - max(len(c) for c in cl) * lh - 0.1 * IN
+    top = y + leg_h
+    if base - top < 10 * lh:
+        raise ValueError("combo plot is too short")
+    l_top, l_bot = top + lh + 0.06 * IN, top + 0.3 * (base - top)
+    b_top = l_bot + lh + 0.12 * IN
+    lo, hi = min(_known(lv)), max(_known(lv))
+    Y = lambda v: l_bot - (l_bot - l_top) * ((v - lo) / (hi - lo) if hi > lo else 0.5)
+    k = (base - b_top) / (max(_known(bv)) or 1)
+    _legend(s, items, x, y, w, pt)
+    rp.line(s, "Combo axis", x, base, x + w, base, t["grey"], 0.75)
+    boxes, gw = [], 0.6 * slot
+    for i in range(nc):
+        cx = x + (i + 0.5) * slot
+        if bv[i] is not None:
+            bh = bv[i] * k
+            rp.shape(s, f"Combo bar: {cats[i]}", cx - gw / 2, base - bh, gw, bh, fill=cb)
+            _label(s, boxes, f"Combo bar value: {cats[i]}", cx, base - bh - lh - 0.03 * IN, bars["values"][i].strip(), pt)
+        rp.text(s, f"Combo category: {cats[i]}", x + i * slot + 0.03 * IN, base + 0.06 * IN, slot - 0.06 * IN,
+                len(cl[i]) * lh, cl[i], pt, t["text"], bold=True, algn="ctr")
+    run = []
+    for i in range(nc + 1):  # one path per run of known points: an n.a. breaks the line
+        if i < nc and lv[i] is not None:
+            run.append((x + (i + 0.5) * slot, Y(lv[i])))
+            continue
+        if len(run) >= 2:
+            _path(s, f"Combo line: {ln['name']} {len(boxes)}", run, cln, 1.75)
+        run = []
+    d = 0.08 * IN
+    for i in range(nc):
+        if lv[i] is None:
+            continue
+        cx, cy = x + (i + 0.5) * slot, Y(lv[i])
+        rp.shape(s, f"Combo point: {cats[i]}", cx - d / 2, cy - d / 2, d, d, fill=cln, prst="ellipse")
+        _label(s, boxes, f"Combo line value: {cats[i]}", cx, cy - lh - 0.05 * IN, ln["values"][i].strip(), pt, cln)
+    _clash(boxes)
+
+
+def _hbars(s, p, x, y, w, h, pt):
+    """One horizontal bar per entity (peer benchmarking), in the order given, the value printed at the bar's end;
+    `lines` [{"label", "value"}] are dashed reference lines (the table's own Median, Mean) labelled above and below
+    the plot. A `key` row index list tints those bars in the accent colour."""
+    t, cats = rp.THEME, p["categories"]
+    vals = [value(v) for v in p["values"]]
+    if any(v is None or v < 0 for v in vals):
+        raise ValueError("horizontal bars take non-negative values")
+    refs = [(r["label"], value(r["value"]), r["value"].strip()) for r in p.get("lines") or []][:2]
+    lh, n = pt * rp.LINE * rp.PT, len(cats)
+    lab_w = min(max(rp.text_w(str(c), pt) for c in cats) + 0.12 * IN, 0.38 * w)
+    wrapped = [rp._wrap(str(c), pt, lab_w - 0.08 * IN) for c in cats]
+    if not all(wrapped) or max(len(c) for c in wrapped) > 2:
+        raise ValueError("bar labels do not fit")
+    head, foot = (lh + 0.06 * IN if refs else 0), (lh + 0.06 * IN if len(refs) > 1 else 0)
+    row_h = (h - head - foot) / n
+    if row_h < max(len(c) for c in wrapped) * lh + 0.04 * IN:
+        raise ValueError("horizontal bars are too tall for the panel")
+    vw = max(rp.text_w(v.strip(), pt, True) for v in p["values"]) + 0.1 * IN
+    px0, px1 = x + lab_w, x + w - vw
+    top_v = max(vals + [v for _, v, _ in refs])
+    if px1 - px0 < 1.2 * IN or top_v <= 0:
+        raise ValueError("horizontal bar plot is too narrow")
+    k = (px1 - px0) / top_v
+    bar_h = min(0.62 * row_h, 0.32 * IN)
+    boxes = []
+    y0, y1 = y + head, y + h - foot
+    for j, (lab, v, raw) in enumerate(refs):
+        lx = px0 + v * k
+        rp.line(s, f"Bars line: {lab}", lx, y0, lx, y1, t["grey_dark"], 1, "dash")
+        ly = y if j == 0 else y1 + 0.06 * IN
+        txt = f"{lab}: {raw}"
+        tw = rp.text_w(txt, pt, True) + 0.02 * IN
+        bx = min(max(lx - tw / 2, px0), x + w - tw)
+        rp.text(s, f"Bars line label: {lab}", bx, ly, tw, lh, [txt], pt, t["grey_dark"], bold=True, algn="ctr")
+        boxes.append((f"line label {lab}", bx, ly, tw, lh))
+    rp.line(s, "Bars axis", px0, y0, px0, y1, t["grey"], 0.75)
+    key = set(p.get("key") or [])
+    for i, (c, v) in enumerate(zip(cats, vals)):
+        cy = y0 + (i + 0.5) * row_h
+        rp.text(s, f"Bars category: {c}", x, cy - len(wrapped[i]) * lh / 2, lab_w - 0.08 * IN, len(wrapped[i]) * lh,
+                wrapped[i], pt, t["text"], algn="r")
+        bw = v * k
+        rp.shape(s, f"Bar: {c}", px0, cy - bar_h / 2, bw, bar_h, fill=t["accent"] if i in key else t["primary"])
+        raw = p["values"][i].strip()
+        tw = rp.text_w(raw, pt, True) + 0.02 * IN
+        rp.text(s, f"Bar value: {c}", px0 + bw + 0.04 * IN, cy - lh / 2, tw, lh, [raw], pt, t["text"], bold=True,
+                fill=t["white"] if refs else None)
+        boxes.append((f"value {c}", px0 + bw + 0.04 * IN, cy - lh / 2, tw, lh))
+    _clash(boxes)
+
+
+def _tick_fmt(raws, step):
+    """A formatter for derived scale labels, in the cells' own unit (%, x or plain) at the step's precision."""
+    unit = "%" if sum("%" in r for r in raws) * 2 > len(raws) else "x" if sum(
+        r.lower().rstrip(")").endswith("x") for r in raws) * 2 > len(raws) else ""
+    dec = max(0, -math.floor(math.log10(step) + 1e-9)) if step < 1 else (1 if step % 1 else 0)
+    return lambda v: (f"({abs(v):.{dec}f}{unit})" if v < 0 else f"{v:.{dec}f}{unit}")
+
+
+def _scale(vals):
+    lo, hi = min(vals), max(vals)
+    step = _nice((hi - lo) or abs(hi) or 1)
+    lo_, hi_ = math.floor(lo / step) * step, math.ceil(hi / step) * step
+    if hi_ - lo_ < step:
+        hi_ = lo_ + step
+    return lo_, hi_, step
+
+
+def _scatter(s, p, x, y, w, h, pt):
+    """One labelled point per company, x and y from two columns of a comps frame (a multiple against growth or
+    margin). Axes carry derived scale labels ("Tick ..." shapes) and the two column names; a `key` index list marks
+    those points in the accent colour. Each label is placed right, left, above or below its point, whichever first
+    stays inside the plot and clear of every point and label; a label with no clear place refuses the chart."""
+    t = rp.THEME
+    xs, ys = [value(v) for v in p["x"]["values"]], [value(v) for v in p["y"]["values"]]
+    pts = [(i, lab, a, b) for i, (lab, a, b) in enumerate(zip(p["labels"], xs, ys)) if a is not None and b is not None]
+    if len(pts) < 4:
+        raise ValueError("scatter needs 4+ points with both values")
+    lh = pt * rp.LINE * rp.PT
+    xlo, xhi, xst = _scale([a for _, _, a, _ in pts])
+    ylo, yhi, yst = _scale([b for _, _, _, b in pts])
+    fx = _tick_fmt([str(v) for v in p["x"]["values"]], xst)
+    fy = _tick_fmt([str(v) for v in p["y"]["values"]], yst)
+    yt = [ylo + i * yst for i in range(int(round((yhi - ylo) / yst)) + 1)]
+    xt = [xlo + i * xst for i in range(int(round((xhi - xlo) / xst)) + 1)]
+    yw = max(rp.text_w(fy(v), pt) for v in yt) + 0.06 * IN
+    px0, px1 = x + yw + 0.06 * IN, x + w - 0.1 * IN
+    py0, py1 = y + lh + 0.12 * IN, y + h - 2 * lh - 0.16 * IN
+    if px1 - px0 < 2 * IN or py1 - py0 < max(8 * lh, 1.2 * IN):
+        raise ValueError("scatter plot is too small")
+    X = lambda v: px0 + (px1 - px0) * (v - xlo) / (xhi - xlo)
+    Y = lambda v: py1 - (py1 - py0) * (v - ylo) / (yhi - ylo)
+    rp.text(s, f"Scatter y title: {p['y']['name']}", x, y, w, lh, [p["y"]["name"]], pt, t["grey_dark"], bold=True)
+    xtitle = p["x"]["name"]
+    rp.text(s, f"Scatter x title: {xtitle}", px0, y + h - lh, px1 - px0, lh, [xtitle], pt, t["grey_dark"], bold=True,
+            algn="ctr")
+    rp.line(s, "Scatter axis y", px0, py0, px0, py1, t["grey"], 0.75)
+    rp.line(s, "Scatter axis x", px0, py1, px1, py1, t["grey"], 0.75)
+    if ylo < 0 < yhi:
+        rp.line(s, "Scatter zero y", px0, Y(0), px1, Y(0), t["grey_light"], 0.5, "dash")
+    if xlo < 0 < xhi:
+        rp.line(s, "Scatter zero x", X(0), py0, X(0), py1, t["grey_light"], 0.5, "dash")
+    for v in yt:
+        rp.text(s, f"Tick y {fy(v)}", x, Y(v) - lh / 2, yw, lh, [fy(v)], pt, t["grey_dark"], algn="r")
+    last = -1e18
+    for v in xt:
+        tw = rp.text_w(fx(v), pt) + 0.04 * IN
+        if X(v) - tw / 2 < last + 0.06 * IN:
+            continue  # thinned so labels never touch
+        rp.text(s, f"Tick x {fx(v)}", X(v) - tw / 2, py1 + 0.04 * IN, tw, lh, [fx(v)], pt, t["grey_dark"], algn="ctr")
+        last = X(v) + tw / 2
+    d, key = 0.1 * IN, set(p.get("key") or [])
+    marks = [(f"point {lab}", X(a) - d / 2, Y(b) - d / 2, d, d) for _, lab, a, b in pts]
+    placed = []
+    for i, lab, a, b in pts:
+        cx, cy = X(a), Y(b)
+        tw = rp.text_w(str(lab), pt) + 0.02 * IN
+        for lx, ly in ((cx + d, cy - lh / 2), (cx - d - tw, cy - lh / 2), (cx - tw / 2, cy - d / 2 - lh),
+                       (cx - tw / 2, cy + d / 2)):
+            box = (f"label {lab}", lx, ly, tw, lh)
+            inside = px0 < lx and lx + tw < x + w and y + lh < ly and ly + lh < py1
+            if inside and not any(o[0] != f"point {lab}" and lx < o[1] + o[3] and o[1] < lx + tw and ly < o[2] + o[4]
+                                   and o[2] < ly + lh for o in marks + placed):
+                placed.append(box)
+                break
+        else:
+            raise ValueError(f"no clear place for the label {lab!r}")
+    for (i, lab, a, b), box in zip(pts, placed):
+        rp.shape(s, f"Scatter point: {lab}", X(a) - d / 2, Y(b) - d / 2, d, d,
+                 fill=t["accent"] if i in key else t["primary"], prst="ellipse")
+        rp.text(s, f"Scatter label: {lab}", box[1], box[2], box[3], lh, [str(lab)], pt,
+                t["accent"] if i in key else t["text"], bold=i in key)
+
+
 # --- spec.check -----------------------------------------------------------------------------------------------
 
 _NA = re.compile(r"(?i)^\s*(n\.?a\.?|n/a|nm)\s*$")
 _BARE = re.compile(r"^\(?-?\$?\s?(\d{1,3}(,\d{3})+|\d+)(\.\d+)?\)?\s?(%|x)?$")
+# a signed number with its unit, brackets round the whole ("(36.8%)", "($1)"): no footnote marker such as "13.4x (1)"
+_SIGNED = re.compile(r"^\(?-?\$?\s?(\d{1,3}(,\d{3})+|\d+)(\.\d+)?\s?(%|x)?\)?$")
+
+
+def number(v):
+    """value(v) for a cell that is only a number (see _SIGNED), else None."""
+    return value(v) if isinstance(v, str) and _SIGNED.match(v.strip()) else None
 
 
 def _decimals(v):
@@ -962,4 +1166,28 @@ def check(p) -> list[str]:
         ev = p.get("events") or []
         if not 2 <= len(ev) <= 10 or any(not e.get("date") or not e.get("title") for e in ev):
             probs.append(f"timeline {name!r}: needs 2 to 10 events, each with a date and a title")
+    elif kind == "combo":
+        cats, bars, ln = p.get("categories") or [], p.get("bars") or {}, p.get("line") or {}
+        ok = lambda v: isinstance(v, str) and (number(v) is not None or bool(_NA.match(v)))
+        for sr in (bars, ln):
+            vs = sr.get("values") or []
+            if not sr.get("name") or len(vs) != len(cats) or not all(ok(v) for v in vs):
+                return [f"combo {name!r}: bars and line each need a name and one number (as a string) per category"]
+        if len(cats) < 2 or any((value(v) or 0) < 0 for v in bars["values"]):
+            probs.append(f"combo {name!r}: needs 2+ categories and non-negative bars")
+    elif kind == "hbars":
+        cats, vs = p.get("categories") or [], p.get("values") or []
+        if len(cats) < 2 or len(vs) != len(cats) or not all(bare(v) and value(v) >= 0 for v in vs):
+            probs.append(f"hbars {name!r}: needs 2+ categories, one non-negative number (as a string) each")
+        for r in p.get("lines") or []:
+            if not r.get("label") or not bare(r.get("value")) or (value(r["value"]) or 0) < 0:
+                probs.append(f"hbars {name!r}: reference lines need a label and a non-negative number as a string")
+    elif kind == "scatter":
+        labs, ax, ay = p.get("labels") or [], p.get("x") or {}, p.get("y") or {}
+        ok = lambda v: isinstance(v, str) and (number(v) is not None or bool(_NA.match(v)))
+        if not (ax.get("name") and ay.get("name")) or any(len(a.get("values") or []) != len(labs) or not all(
+                ok(v) for v in a["values"]) for a in (ax, ay)):
+            return [f"scatter {name!r}: x and y need a name and one number (as a string) per label"]
+        if sum(value(a) is not None and value(b) is not None for a, b in zip(ax["values"], ay["values"])) < 4:
+            probs.append(f"scatter {name!r}: needs 4+ points with both values")
     return probs

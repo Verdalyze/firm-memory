@@ -32,6 +32,8 @@ def test_deck_uses_slide_one_as_the_template_for_the_rest(tmp_path):
     out = tmp_path / "out"
     assert [p.name for p in shots] == [f"slide{i}.png" for i in range(1, 6)]
     assert (out / "deck.pdf").read_bytes() == b"%PDF"
+    assert r["preflight"] == out / "preflight.json"
+    assert r["status"] == json.loads(r["preflight"].read_text())["status"] == "failed"
     t = json.loads((out / "timing.json").read_text())
     assert len(t["slides"]) == 5 and t["total_seconds"] >= 0 and r["pdf"] == out / "deck.pdf"
 
@@ -43,6 +45,24 @@ def test_deck_refuses_a_non_empty_output_folder(tmp_path):
     with pytest.raises(ValueError, match="not empty"):
         build_deck(_root(tmp_path), "A1", "START", "END", None, out, gen=lambda p, cwd: "", render_fn=None, pdf_fn=None)
     assert (out / "x").read_text() == "keep me"
+
+
+def test_deck_pdf_keeps_failed_conversion_separate_and_requests_local_arial(tmp_path, monkeypatch):
+    from firm_memory import render_pptx
+    from firm_memory.deck import pptx_pdf
+
+    pdf = tmp_path / "deck.pdf"
+    pdf.write_bytes(b"earlier")
+
+    def broken(pptx, outdir, *, prefer_installed):
+        assert prefer_installed == ("Arial",)
+        (outdir / pdf.name).write_bytes(b"partial")
+        raise RuntimeError("failed")
+
+    monkeypatch.setattr(render_pptx, "to_pdf", broken)
+    with pytest.raises(RuntimeError):
+        pptx_pdf(tmp_path / "deck.pptx", pdf)
+    assert pdf.read_bytes() == b"earlier"
 
 
 def test_native_deck_writes_one_pptx_from_checked_specs(tmp_path):
@@ -58,6 +78,7 @@ def test_native_deck_writes_one_pptx_from_checked_specs(tmp_path):
     assert drawn["spec"]["deck"]["firm"] == "Kestrel Lane Advisory"
     out = tmp_path / "out"
     assert (out / "deck.pptx").exists() and r["pdf"] == out / "deck.pdf"
+    assert {i["code"] for i in json.loads(r["preflight"].read_text())["issues"]} == {"invalid_pdf", "invalid_pptx"}
     assert json.loads((out / "deck.spec.json").read_text())["slides"][0]["title"] == "Slide 1"
 
 

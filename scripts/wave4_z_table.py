@@ -15,10 +15,11 @@ from pathlib import Path
 from statistics import median
 
 from firm_memory import style_extract as se
+from _workspace import WORKSPACE
 
-CORPUS = Path(str(Path(__file__).resolve().parents[2]) + "/Firm_Memory_Verdalyze/corpus")
-OUT = Path(str(Path(__file__).resolve().parents[2]) + "/firm-memory-wave4-z")
-QOUT = Path(str(Path(__file__).resolve().parents[2]) + "/firm-memory-wave4-q")
+CORPUS = Path(str(WORKSPACE) + "/Firm_Memory_Verdalyze/corpus")
+OUT = Path(str(WORKSPACE) + "/firm-memory-wave4-z")
+QOUT = Path(str(WORKSPACE) + "/firm-memory-wave4-q")
 LABELS = json.loads((Path(__file__).parent / "wave4_z_labels.json").read_text())
 EXTRA = {
     "HL": "0001104659-26-120740/tm2628180d1_ex99-cii/tm2628180d1_ex99-ciiimg011",

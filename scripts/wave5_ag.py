@@ -23,8 +23,9 @@ import wave3_k as k3
 from firm_memory import collide, house
 from firm_memory import compose as cp
 from firm_memory import render_pptx as rp
+from _workspace import WORKSPACE
 
-ROOT = Path(__file__).resolve().parents[2]
+ROOT = WORKSPACE
 OUT = ROOT / "firm-memory-wave5-ag"
 K_OLD = ROOT / "firm-memory-wave3-k/sweep4/sweep.jsonl"
 TABLES = dict(cp.STRICT, tables=True)

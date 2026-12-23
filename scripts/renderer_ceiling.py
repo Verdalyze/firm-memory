@@ -10,6 +10,7 @@ from pathlib import Path
 
 from firm_memory import render_pptx as rp
 from firm_memory.fidelity import measure
+from _workspace import WORKSPACE
 
 CORPUS = Path("corpus")
 RUNS = {"model-native": CORPUS / "bench/runs/claude-sonnet-5-5-xbank-v3b-native-20261222002050",
@@ -338,7 +339,7 @@ def _fmt(m):
 
 if __name__ == "__main__":
     args = [a for a in sys.argv[1:] if not a.startswith("--")]
-    out = Path(args[0] if args else str(Path(__file__).resolve().parents[2]) + "/firm-memory-renderer-ceiling")
+    out = Path(args[0] if args else str(WORKSPACE) + "/firm-memory-renderer-ceiling")
     table = baseline()
     for key, m in run(out / "v1", 1).items():
         table[key]["oracle-v1"] = m

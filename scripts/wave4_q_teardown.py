@@ -27,8 +27,9 @@ from firm_memory import house, llm
 from firm_memory import render_pptx as rp
 from firm_memory import spec as sm
 from firm_memory import style_extract as se
+from _workspace import WORKSPACE
 
-OUT = Path(str(Path(__file__).resolve().parents[2]) + "/firm-memory-wave4-q")
+OUT = Path(str(WORKSPACE) + "/firm-memory-wave4-q")
 MODEL, BUDGET = "claude-sonnet-5-5", 40
 A, B, C, D = "0001104659-26-043531/tm2611660d2_ex99-cxiii/tm2611660d2_ex99-cxiiiimg0", \
     "0001140361-25-035726/ny20055352x2_ex16-cii/ny20055352x2_ex16-ciislide", \
