@@ -1,4 +1,8 @@
-# Only the approved, anonymised house standard leaves the firm
+# Original goal for sharing an approved house standard
+
+**Historical proposal.** Current deployments must follow [Security and deployment](../../SECURITY.md). Optional external drafting sends aggregate pattern evidence before approval. Redaction can miss private facts. The local MCP server cannot enforce individual SharePoint permissions. Isolate audiences by store and client.
+
+## Original rationale and intended guarantees
 
 Ingestion, learning and anonymisation run inside the firm's own environment. Raw deliverables, versions and review comments never leave it; the only thing that goes to an outside AI tool (Claude, ChatGPT, Copilot) is an export of the house standard, stripped of client facts and approved by a firm admin who sees every rule and exemplar. We chose this over "send excerpts to the firm's approved AI vendor" because it gives a compliance officer one rule they can check: they approve every byte that leaves.
 
