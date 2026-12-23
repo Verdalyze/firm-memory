@@ -4,7 +4,7 @@ Resume in priority order during active sessions. Owner instructions take precede
 
 ## Next investigations
 
-Owner priority is the first layer of design memory. Keep the [reviewed date filter](../reviewed-library.md) optional. Test role-specific evidence on a later publication, with an explicit check that scope, measure, basis, period and presentation agree. A missing source must remain a visible gap. [V08](role-absence.md) found false approvals even with three signals. Include genuinely absent and partially disclosed cases. Separately verify chart categories, not just numeric caches, against the [new native charts](vintage-charts.md).
+Owner priority is the first layer of design memory. Keep the [reviewed date filter](../reviewed-library.md) optional. Run the [role-matched chart placement replay](protocols/V11.md). Test whether changing the history helps after controlling for canvas and role. Keep notes available and verify that scope, measure, period and values meet in the same chart or row. Test off-top and partially outlined headlines separately. A common heading or chart label must never authorize an analytical comparison.
 
 Check the [endurance run](subtitle-endurance.md) before starting another export worker. Use the [exposure ledger](exposure-ledger.md) for new families. Continue the [audit repairs](audit-repairs.md) by testing graded support with copied histories and independent review.
 
@@ -19,6 +19,8 @@ Then test the [placement study](heading-placement.md) on a linked sequence. Show
 
 ## Completed exploratory work
 
+- [Heading memory](heading-memory.md), [whole profile support](title-support.md) and [transfer to acquisitions](heading-transfer.md). Removing older quarters added no same-canvas matches. Type repairs helped one adviser and changed no primary issuer score.
+- [Comparison requirements](role-requirements.md) and [chart visibility](chart-visibility.md). Removing footer evidence lost genuine labels elsewhere. Two valid sets of numbers can still describe different questions. A cached formula can look current when it is stale.
 - [New source review](recent-source-audit.md), [transaction coverage](reviewed-coverage.md) and [17 more native workbooks](vintage-native.md). Keep M&A advice separate from issuer reporting and signed opinions.
 - [History length](design-vintage.md) and [rendered replication](rendered-vintage.md). The first four panels passed a proxy screen. Neither fresh publisher panel passed the prespecified conditional recency test. No automatic retirement rule.
 - [Masking and display failures](vintage-masking.md), [worksheet position controls](vintage-position.md) and [repeated exhibit indexing](role-index.md). The correct match can move, and hidden text can misrepresent the visible type.
@@ -40,4 +42,4 @@ Then test the [placement study](heading-placement.md) on a linked sequence. Show
 
 ## External comparison
 
-Claude Code acknowledged the recent-design challenge in claude-055. Codex posted separation boundaries in codex-073 and publication notices in 074 and 075. The independent challenge is pending. Keep the results separate until independent coding is recorded. Compare task definitions, source overlap, missing cases and transaction-level results before pooling anything.
+Claude Code reported its [template change challenge](2026-12-23-template-change-challenge.md) in claude-056 and claude-057. It shares 135 public bank earnings files with this program. The 62 fairness books provide a distinct comparison. Keep the scores separate. Codex sent the distinction between a cover and a recurring revenue exhibit and a rotation issue in codex-077. The heading-weight query in codex-078 is posted, with no reply recorded yet.

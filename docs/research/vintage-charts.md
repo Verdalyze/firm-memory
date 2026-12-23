@@ -31,3 +31,30 @@ Run `python -m scripts.workbook_chart_audit FIRST.xlsx SECOND.xlsx` from the pro
 The script recovered 31 and 2 chart objects, 18 and 0 with multiple plots, 88 and 2 numeric series, 326 and 20 matching numeric values, and four trailing blanks on the second book. Independent XML review matched plot kind, series index, order and axis identities. All referenced axis IDs resolved. One changed numeric cell per workbook and, separately, a changed chart cache each led to one discrepancy in that workbook. A successful process exit indicates that the report was produced. Check the counts for stale or unsupported data.
 
 Thirteen mixed-type charts understate the complexity. Five more Nishimatsu charts use two bar plots with separate left and right axes. Nine series lack their own category element. [Physical page 26](https://www.nishimatsu.co.jp/eng/ir/library/pdf/factbook-September2026.pdf#page=26) contains one pie displaying the first of two distinct cached series on chart 19. Chart 23 stores the same series twice and [page 27](https://www.nishimatsu.co.jp/eng/ir/library/pdf/factbook-September2026.pdf#page=27) shows one pie. Do not use the series count as the visible chart count. Category inheritance, secondary-axis scales, forecast styling, recalculation correctness, rendering quality and editability still require separate tests.
+
+## Category and axis checks
+
+Exploratory follow-up, 23 December 2026. Use `python -m scripts.workbook_chart_audit --labels FIRST.xlsx SECOND.xlsx` with the same originals. The option compares category text at the stored point indices and checks that each bar or line plot refers to a unique category and value axis pair with reciprocal links. That does not establish correct scale, units or economic meaning. No raw labels are emitted.
+
+| Check | Nishimatsu | Daiwabo |
+|---|---:|---:|
+| Text reference series | 72 | 2 |
+| Matching text positions | 257 | 24 |
+| Category and value widths differ | 4 | 0 |
+| Literal category series without cell verification | 7 | 0 |
+| Missing category groups left ambiguous | 9 | 0 |
+| Linked bar or line axis pairs, counted by plot | 46 | 2 |
+
+Nishimatsu's nine missing category elements occur on seven secondary lines and two secondary bars. Do not copy dates across axes. Even on the same category axis, only one consistent, complete, equal-width sequence is an inheritance candidate. Numeric cells requiring date formatting remain unsupported. Daiwabo's 24 matched labels cover 20 values and four blank positions.
+
+In separate in-memory copies of Nishimatsu chart 1, swap the cached September 2026 and March 2027 category text, redirect one value axis's crossing to a nonexistent ID, then apply both changes together. The separate checks caught two text mismatches and one ambiguous pair respectively. The combined check caught both errors. The original numeric counts were unchanged in all three cases.
+
+### When the legend changes meaning
+
+[Orders on physical page 25](https://www.nishimatsu.co.jp/eng/ir/library/pdf/factbook-September2026.pdf#page=25) and [sales on page 26](https://www.nishimatsu.co.jp/eng/ir/library/pdf/factbook-September2026.pdf#page=26) explain all four width discrepancies. Charts 13, 14, 17 and 18 have separate public and private domestic figures for historical periods. A single domestic forecast replaces the split. In chart 17 the series named Public draws from E8, G8, L8 and **P10**. Its final 1,300 in units of ¥100 million covers domestic sales, including private sales. The private series stops after three observations. Inferring zero private sales would be wrong.
+
+A post hoc check flagged the last coordinate when preceding points shared a row or column and the last one departed from it. It flagged exactly those four companion series among 65 Nishimatsu sequences with at least three referenced points, neither of two Daiwabo sequences and none of 58 eligible references in a separate 2024 control. These four cases share one reporting convention. When a source row changes, verify the forecast scope against the exhibit.
+
+### Transfer control
+
+The [Nihon Kohden March 2024 workbook](https://www.nihonkohden.co.jp/ja/ir/library/factbook/main/0/teaserItems3/0/linkList/00/link/Factbook2024.xlsx) initially produced 525 text differences. All 525 were edge spaces. The revised check counts ASCII space padding separately and excludes those labels from inheritance. This is a development example, since it prompted the change. Four additional references in chart 8 use an unquoted sheet name containing a Japanese middle dot outside the parser grammar. They remain unverified. There are also three width discrepancies, one unsupported category source and four ambiguous groups. Zero remaining text mismatches does not mean every assignment is correct.

@@ -508,6 +508,97 @@ def _darken(h, f=0.7):
     return _hex([v * f for v in _rgb(h)])
 
 
+def _title_observation(page):
+    """Only the raster detector's measurements. Ignore metadata and untyped input."""
+    t = page.get("title") if isinstance(page, dict) else None
+    if not isinstance(t, dict):
+        return {}
+    row = {}
+    for key in ("top", "x", "stroke", "cap", "column", "pitch"):
+        v = t.get(key)
+        if type(v) in (int, float) and 0 <= v <= 1 and (v or key not in ("cap", "column")):
+            row[key] = v
+    color = t.get("color")
+    if type(color) is str and re.fullmatch(r"[0-9a-fA-F]{6}", color):
+        row["color"] = color.upper()
+    if type(t.get("position")) is str and t["position"] in ("top", "side"):
+        row["position"] = t["position"]
+    if row.get("position") != "side":
+        row.pop("column", None)
+    if type(t.get("lines")) is int and t["lines"] > 0:
+        row["lines"] = t["lines"]
+    if "top" in row:
+        row["flush"] = t.get("flush", True) is True
+    return row
+
+
+def title_support(pages, *, evidence_ids=None):
+    """Describe co-occurrence of the raster title profile, without changing extraction.
+
+    Pass analyzed pages and optionally one reviewed evidence ID per independent page,
+    reusing it for copies. The caller establishes independence. Missing fields count
+    against joint support. Counts are diagnostics, not approval or confidence scores.
+    """
+    rows = [_title_observation(p) for p in pages]
+    observations = len(rows)
+    if evidence_ids is not None:
+        if not isinstance(evidence_ids, (list, tuple)) or len(evidence_ids) != observations:
+            raise ValueError("expected one evidence ID per page")
+        unique = {}
+        for key, row in zip(evidence_ids, rows):
+            if type(key) is not str or not key or key.strip() != key or not key.isprintable():
+                raise ValueError("invalid evidence ID")
+            if unique.setdefault(key, row) != row:
+                raise ValueError("conflicting title evidence for repeated ID")
+        rows = list(unique.values())
+
+    for row in rows:
+        if "cap" in row:
+            row["size"] = row["cap"] / CAP
+        if "stroke" in row:
+            row["bold"] = row["stroke"] >= 0.17
+
+    tol = {"top": 0.006, "x": 0.01, "size": 0.08, "color": 0.08, "column": 0.01}
+    profile, fields = {}, {}
+    unmeasured = ["font", "italic", "case", "max_lines"]
+    complete = joint = set(range(len(rows)))
+    for key in ("position", "bold", "top", "x", "size", "color", "column"):
+        if key == "column" and profile.get("position") != "side":
+            continue
+        observed = {i: r[key] for i, r in enumerate(rows) if key in r}
+        complete = complete.intersection(observed)
+        values = list(observed.values())
+        if not values:
+            unmeasured.append(key)
+            fields[key] = {"observed": 0, "matched": 0}
+            joint = set()
+            continue
+        if key == "position":
+            target = "side" if values.count("side") * 2 > len(values) else "top"
+        elif key == "bold":
+            target = sum(values) * 2 >= len(values)
+        elif key == "color":
+            target = _aggc(values, len(values))[0]
+        else:
+            target = statistics.median(values)
+        profile[key] = round(target, 4) if isinstance(target, float) else target
+        if key == "color":
+            matched = {i for i, v in observed.items() if cdist(v, target) <= tol[key]}
+        elif key in tol:
+            limit = tol[key] * target if key == "size" else tol[key]
+            matched = {i for i, v in observed.items() if abs(v - target) <= limit
+                       and (key != "top" or rows[i]["flush"])}
+        else:
+            matched = {i for i, v in observed.items() if v == target}
+        joint = joint.intersection(matched)
+        fields[key] = {"observed": len(values), "matched": len(matched)}
+    return {"observations": observations, "units": len(rows), "duplicates": observations - len(rows),
+            "independence": "unavailable" if evidence_ids is None else "reviewed_ids",
+            "complete": len(complete), "incomplete": len(rows) - len(complete), "joint": len(joint),
+            "nonflush": sum(r.get("flush") is False for r in rows), "size_unit": "em/page_height",
+            "fields": fields, "profile": profile, "unmeasured": unmeasured}
+
+
 def extract(paths, slug="auto", body=None) -> dict:
     """A schema-1 profile from page images of one firm, with `confidence` per field (0-1). Opt-in (HOR-r3):
     `body="baseline"` measures body lines to the baseline (descenders never count as cap); `body="table"` also
