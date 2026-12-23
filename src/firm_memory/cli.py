@@ -86,9 +86,12 @@ def standard_draft(firm: str, store: Path, names_file=None, allow_file=None, mod
              "redactions.jsonl": jl({"kind": s["kind"], "placeholder": s["placeholder"]} for s in spans if not s["hash"]),
              "uncertain.jsonl": jl({"placeholder": s["placeholder"], "hash": s["hash"]} for s in spans if s["hash"])}
     observed = {(row["matter"], row["deliverable"]) for row in edits}
-    inventory = {(row["matter"], row["deliverable"]) for row in _rows(store, "deliverables.jsonl")}
+    records = _rows(store, "deliverables.jsonl")
+    inventory = {(row["matter"], row["deliverable"]) for row in records}
+    duplicates = sum(1 for row in records if row.get("final") and row.get("duplicate_history"))
     coverage = [len(observed), len(inventory)] if inventory and observed <= inventory else None
-    did, h = export.write_draft(store, files, {"firm": firm, "coverage": coverage, "rules": len(rules), "exemplars": len(exemplars),
+    did, h = export.write_draft(store, files, {"firm": firm, "coverage": coverage,
+                                               "duplicate_histories": duplicates, "rules": len(rules), "exemplars": len(exemplars),
                                                "model": model, "names": len(names), "allow": len(allow),
                                                "names_digest": _names_digest(names, salt) if names else None})
     d = store / "drafts" / did
@@ -214,6 +217,9 @@ def main(argv: list[str] | None = None) -> None:
     gs.add_argument("--ingest", action="store_true", help="then learn from the mirrored files")
     sv = sub.add_parser("serve", help="serve the latest approved standard over stdio MCP")
     sv.add_argument("--firm", required=True)
+    sv.add_argument("--rules-only", action="store_true",
+                    help="serve only rules and work_brief with built-in rule text, omitting support counts, "
+                         "examples and library tools. Reject model prose and custom rules.")
     sv.add_argument("--store", type=Path, default=None)
     sv.add_argument("--library", type=Path, default=None, help="visual library file from `library build`")
     lb = sub.add_parser("library", help="build the visual library").add_subparsers(dest="lib_cmd", required=True)
@@ -389,7 +395,8 @@ def main(argv: list[str] | None = None) -> None:
         return
     if a.cmd == "serve":
         store = (a.store or Path.home() / ".firm-memory" / a.firm).expanduser()
-        mcp.Server("firm-memory", "0.6", serve.tools_for(store, a.library, firm=a.firm)).run(sys.stdin, sys.stdout)
+        tools = serve.tools_for(store, a.library, firm=a.firm, rules_only=a.rules_only)
+        mcp.Server("firm-memory", "0.6", tools).run(sys.stdin, sys.stdout)
         return
     if a.cmd == "library":
         try:

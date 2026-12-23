@@ -118,3 +118,34 @@ def test_rules_ranked_by_share_of_eligible_deliverables_then_sum_grade():
     ties = [E(deck=f"d{i}", pat="text: cut >20%", grade=1) for i in (1, 2)]  # same share as reworded, lower sum
     assert [r["pattern"] for r in rules_from(decks + sheets + ties, [])] == [
         "format: number format changed", "text: reworded", "text: cut >20%"]
+
+
+def test_exact_replays_cannot_flip_a_tied_rule():
+    edits = [_e("font: size down", "A"), _e("font: size down", "B"),
+             _e("font: size up", "C"), _e("font: size up", "D")]
+    edits[0]["factors"] = {"recency": 1, "who": 1}
+    replay = dict(reversed(list(edits[0].items())), factors={"who": 1, "recency": 1})
+    assert rules_from(edits, []) == []
+    assert rules_from(edits + [replay] * 20, []) == []
+
+
+def test_replay_filter_preserves_distinct_sources_and_events():
+    edit = dict(_e("title: lengthened", "Board"), from_version="v1", author="A")
+    events = [edit] + [dict(edit, **change) for change in (
+        {"matter": "other"}, {"deliverable": "Update"}, {"from_version": "v0"},
+        {"to_version": "v3"}, {"from_slide": 2}, {"slide": 2}, {"author": "B"},
+        {"before": "x"}, {"after": "y"}, {"event_id": "second"},
+    )]
+    rule, = rules_from(events + [dict(e) for e in events], [])
+    assert (rule["edits"], rule["sum_grade"], rule["deliverables"], rule["matters"]) == (
+        len(events), len(events), 3, 2)
+
+
+def test_exemplar_limit_applies_to_distinct_masked_pairs_per_pattern():
+    pattern = "title: lengthened"
+    edits = [E(pat=pattern, matter=m, before=m, after=m + " revenue") for m in ("Alpha", "Beta")]
+    edits.append(E(pat=pattern, grade=0.5, before="Other", after="Other revenue"))
+    masked = lambda text: text.replace("Alpha", "[X]").replace("Beta", "[X]")
+    examples = exemplars_for([{"pattern": pattern}], edits, masked)
+    assert [(e["before"], e["after"]) for e in examples] == [
+        ("[X]", "[X] revenue"), ("Other", "Other revenue")]

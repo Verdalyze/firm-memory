@@ -146,3 +146,35 @@ def test_align_repeated_titles_pair_with_the_nearest_slide():
     new = [s(1, "Overview", "a b c"), s(2, "Precedents support a range of 8.0x to 9.5x.", "deal one at 9.8x"),
            s(3, "Precedent transactions", "deal two at 8.7x")]
     assert sorted(align(old, new)) == [(1, 1), (2, 2), (3, 3)]
+
+
+def test_same_font_change_on_two_runs_survives_replay_filter():
+    from firm_memory.standard import rules_from
+
+    def deck(version, size):
+        runs = [run("Revenue", size=size), run("Costs", size=size)]
+        return ver(f"board v{version}.pptx", [slide(1, "P&L", runs=runs)])
+
+    old, new = deck(1, 12), deck(2, 10)
+    edits = diff_versions(old, new, "M", "board")
+    assert len(edits) == 2
+    assert edits == diff_versions(old, new, "M", "board")
+    graded = [dict(e, pattern="font: size down", grade=1) for e in edits]
+    rule, = rules_from(graded * 2, [], min_deliverables=1)
+    assert (rule["edits"], rule["sum_grade"]) == (2, 2)
+    new["slides"][0]["runs"][1]["size"] = 12
+    single, = diff_versions(old, new, "M", "board")
+    assert "occurrence" not in single
+
+
+def test_repeated_word_changes_count_once_per_occurrence_across_versions():
+    revision = dict(slide=1, author="Jo", date="2026-01-01", heading=False, before="a", after="b")
+
+    def memo(version, count):
+        body = ["b"] * count + ["a"] * (2 - count)
+        return dict(ver(f"memo v{version}.docx", [slide(1, "Summary", body)]), revisions=[revision] * count)
+
+    edits = edits_for("M", [memo(1, 1), memo(2, 2), memo(3, 2)])
+    assert [(e["before"], e["after"]) for e in edits] == [("a", "b"), ("a", "b")]
+    first, second = edits_for("M", [memo(1, 2), memo(2, 2)])
+    assert first != second

@@ -3,6 +3,7 @@
 Works on plain dicts in the Version/Slide shapes read by office.read_office (.pptx slides, .docx sections, .xlsx sheets).
 """
 import re
+from collections import Counter
 from difflib import SequenceMatcher
 from pathlib import PurePath
 
@@ -121,26 +122,39 @@ def _slide_edits(o: dict, n: dict) -> list:
     return out
 
 
-def _rkey(r: dict) -> tuple:
-    return r["author"], r["date"], r["before"], r["after"]
+def _revisions(version):
+    counts = Counter()
+    for r in version.get("revisions", []):
+        key = (r["author"], r["date"], r["before"], r["after"])
+        counts[key] += 1
+        yield (key, counts[key]), r
 
 
 def _without_new_revisions(old: dict, new: dict) -> list:
     """New's slides with tracked changes that first appear in new undone. Revisions already pending in old,
     or accepted since, are left as they are: either way the accepted texts of old and new already agree."""
-    seen = {_rkey(r) for r in old.get("revisions", [])}
-    fresh = [r for r in new.get("revisions", []) if _rkey(r) not in seen]
+    seen = {key for key, _ in _revisions(old)}
+    fresh = []
+    positions = Counter()
+    for key, r in _revisions(new):
+        line = (r["slide"], r["after"])
+        if key not in seen:
+            fresh.append((r, positions[line]))
+        positions[line] += 1
     if not fresh:
         return new["slides"]
     out = []
     for s in new["slides"]:
         s = {**s}
-        for r in (r for r in fresh if r["slide"] == s["index"]):
+        for r, position in reversed(fresh):
+            if r["slide"] != s["index"]:
+                continue
             if r["heading"] and s["title"] == r["after"]:
                 s["title"] = r["before"]
             lines = s["text"].split("\n")
-            if r["after"] in lines:
-                lines[lines.index(r["after"])] = r["before"]
+            matches = [i for i, line in enumerate(lines) if line == r["after"]]
+            if position < len(matches):
+                lines[matches[position]] = r["before"]
                 s["text"] = "\n".join(lines)
         out.append(s)
     return out
@@ -166,7 +180,14 @@ def diff_versions(old: dict, new: dict, matter: str, deliverable: str) -> list:
         context = dict(who, slide=i if j is None else j, from_slide=i)
         if olds.get(i, {}).get("hidden") or news.get(j, {}).get("hidden"):
             context["hidden"] = True
-        edits += [dict(context, kind=k, before=b, after=a) for k, b, a in found]
+        # Equal changes on separate runs must survive exact-record replay filtering.
+        counts = Counter()
+        for k, b, a in found:
+            counts[k, b, a] += 1
+            edit = dict(context, kind=k, before=b, after=a)
+            if counts[k, b, a] > 1:
+                edit["occurrence"] = counts[k, b, a]
+            edits.append(edit)
     return edits
 
 
@@ -181,12 +202,13 @@ def edits_for(matter: str, versions: list) -> list:
             edits += diff_versions(old, new, matter, key)
         seen = set()
         for v in vs:  # Word tracked changes: the reviewer's own edits, with author and date, once per deliverable
-            for r in v.get("revisions", []):
-                k = (r["author"], r["date"], r["before"], r["after"])
+            for k, r in _revisions(v):
                 if k in seen:
                     continue
                 seen.add(k)
                 edits.append({"matter": matter, "deliverable": key, "from_version": v["path"], "to_version": v["path"],
                               "author": r["author"], "date": r["date"], "slide": r["slide"], "from_slide": r["slide"],
                               "kind": "title" if r["heading"] else "text", "before": r["before"], "after": r["after"]})
+                if k[1] > 1:
+                    edits[-1]["occurrence"] = k[1]
     return edits

@@ -35,3 +35,7 @@ Use the exhibit's date, quote location, economic role, unit and consideration al
 ## Reproduction
 
 From the project environment run the modules scripts.strip_screen (requires Pillow), scripts.strip_shortlist and scripts.strip_anchors in sequence against the frozen atlas and local source files. The hand-reviewed ledger files check-a, check-b and check-c are local JSON under corpus/research/exchange/strip. The pool file SHA-256 is 121e373cbc428dce440bde1f716ba29d4ba966feb410d2f935ddb19f0bcbab98. New filings require new indices and a fresh review. The original public materials, extracted text and labels remain outside Git.
+
+## Exposure clarification, 23 December 2026
+
+The eligibility queue above uses pack membership. In the [broader exposure ledger](../exposure-ledger.md), all 11 non-pack candidates and Nordstrom have already been inspected diagnostically. Six of the 11 are also R02 packet subjects. The constructed substitutions measure rejection of specific strings. They do not establish that a validator binds a number to the right analytical role, date or unit.

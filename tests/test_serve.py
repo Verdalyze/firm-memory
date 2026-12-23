@@ -270,3 +270,94 @@ def test_independent_exhibit_focus(tmp_path, topic):
     assert "align" in design and "additional panel" in design
     assert "missing cases" in review and "Hide each panel" in review
     assert "one primary exhibit" not in _call(tools, "work_brief", topic=topic, stage="design", mode="house")
+
+
+def _template_export():
+    from firm_memory import standard
+    rules = [{"edits": 123, "text": standard.TEMPLATES[k].format(edits=123, deliverables=5, matters=2)}
+             for k in ("font: bold off", "title: shortened")]
+    examples = [dict(pattern="title: shortened", before="sunfish", after="mackerel")]
+    return standard.render_standard("f", rules, examples)
+
+
+def test_rules_only_cli_limits_discovery_and_calls(tmp_path, monkeypatch):
+    _export(tmp_path, 1, _template_export(), [dict(pattern="sunfish")])
+    calls = [{"method": "tools/list"}] + [
+        {"method": "tools/call", "params": {"name": name, "arguments": args}}
+        for name, args in [("house_standard", {}), ("exemplars", {}), ("visual_type", {"id": "x"}),
+                           ("rules", {"query": "shorten"}),
+                           ("work_brief", {"topic": "operations", "stage": "design"})]]
+    stdin = "".join(json.dumps(dict(msg, jsonrpc="2.0", id=i)) + "\n" for i, msg in enumerate(calls))
+    out = io.StringIO()
+    monkeypatch.setattr("sys.stdin", io.StringIO(stdin))
+    monkeypatch.setattr("sys.stdout", out)
+    cli.main(["serve", "--firm", "f", "--store", str(tmp_path), "--rules-only"])
+    assert all(secret not in out.getvalue() for secret in ("sunfish", "mackerel", "123 edits"))
+    results = [json.loads(line)["result"] for line in out.getvalue().splitlines()]
+    assert {t["name"] for t in results[0]["tools"]} == {"rules", "work_brief"}
+    assert all(r["isError"] for r in results[1:4])
+    assert results[4]["content"][0]["text"] == "Reviewers shorten slide titles"
+    assert "Reviewers shorten slide titles" in results[5]["content"][0]["text"]
+
+
+@pytest.mark.parametrize("old,new", [
+    ("## Rules", "## Rules\n## Rules"), ("## Rules", "~~~\n## Rules\n~~~"),
+    ("## Exemplars", ""), ("## Exemplars", "## Examples"),
+    ("## Exemplars", "## Exemplars\n## Exemplars"), ("## Exemplars", "```\n## Exemplars\n```"),
+    ("123 edits", "123sunfish edits"), ("123 edits", "１２３ edits"),
+    ("Reviewers shorten slide titles", "Reviewers change the chart type, shown as chart: sunfish"),
+    ("Reviewers shorten slide titles", "Reviewers make this edit: sunfish"),
+    ("Reviewers shorten slide titles", "Reviewers shorten slide titles\nsunfish"),
+    ("2 matters).", "2 matters).\n## Other\nsunfish"),
+])
+def test_rules_only_rejects_ambiguous_export_and_brief(tmp_path, old, new):
+    _export(tmp_path, 1, _template_export())
+    tools = serve.tools_for(tmp_path, None, firm="f", rules_only=True)
+    assert "shorten" in _call(tools, "rules")
+    _export(tmp_path, 2, _template_export().replace(old, new))
+    assert _call(tools, "rules") == serve.FAILED
+    for mode in ("independent", "house", "enhance"):
+        for stage in ("design", "review"):
+            assert _call(tools, "work_brief", mode=mode, topic="process", stage=stage) == serve.FAILED
+
+
+def test_rules_only_all_fixed_templates_and_exemplar_aliases(tmp_path):
+    from firm_memory import standard
+    fixed = [t for t in standard.TEMPLATES.values() if "{pattern}" not in t]
+    rules = [dict(edits=6, text=t.format(edits=6, deliverables=5, matters=4)) for t in fixed]
+    aliases = [f"projectmargin{chr(97 + i // 26)}{chr(97 + i % 26)}" for i in range(100)]
+    examples = [dict(pattern="font: size up", before=a, after=a) for a in aliases]
+    _export(tmp_path, 1, standard.render_standard("f", rules, examples), examples)
+    full = serve.tools_for(tmp_path, None, firm="f")
+    for name in ("house_standard", "exemplars"):
+        result = _call(full, name)
+        assert all(a in result for a in aliases)
+    safe = serve.tools_for(tmp_path, None, firm="f", rules_only=True)
+    result = _call(safe, "rules")
+    assert len(result.splitlines()) == len(fixed)
+    assert not any(a in result for a in aliases)
+    assert _call(safe, "rules", query="projectmargin") == "No matching rules."
+    for mode in ("house", "enhance", "independent"):
+        for stage in ("evidence", "analysis", "design", "review"):
+            text = _call(safe, "work_brief", stage=stage, mode=mode, topic="pricing")
+            assert not any(a in text for a in aliases)
+            assert (result in text) == (stage in ("design", "review"))
+    _export(tmp_path, 2, standard.render_standard("other", rules, []))
+    assert _call(safe, "rules") == serve.FAILED
+
+
+@pytest.mark.parametrize("transition", [
+    "barChart → lineChart", "none → barChart", "barChart → other",
+    "barChart, lineChart → doughnutChart",
+])
+def test_restricted_chart_vocabulary(tmp_path, transition):
+    replacement = "Reviewers change the chart type, shown as chart: " + transition
+    tools = serve.tools_for(tmp_path, None, firm="f", rules_only=True)
+    for i, text in enumerate([transition, transition + ", sunfish"], 1):
+        _export(tmp_path, i, _template_export().replace(
+            "Reviewers shorten slide titles", "Reviewers change the chart type, shown as chart: " + text))
+        for value in (_call(tools, "rules"), _call(tools, "work_brief", topic="process", stage="design")):
+            if i == 1:
+                assert replacement in value and "123" not in value
+            else:
+                assert value == serve.FAILED

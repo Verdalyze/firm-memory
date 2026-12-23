@@ -125,6 +125,10 @@ def review_html(draft_dir: Path, previous: Path | None) -> str:
         coverage = (f"<p>Graded edits appear in {int(edited)} of {int(total)} deliverables. "
                     "Rule support uses only edited deliverables of eligible formats. "
                     "Check whether those files represent the intended audience.</p>")
+    if meta.get("duplicate_histories"):
+        coverage += (f"<p><strong>Repeated file histories: {int(meta['duplicate_histories'])}.</strong> "
+                     "Identical ordered files can inflate support. Check copies before approving. "
+                     "If copies are accidental, ingest an independent set and draft again.</p>")
     return f"""<!DOCTYPE html>
 <html lang="en"><head><meta charset="utf-8"><title>Review {e(did)}</title>
 <style>body{{font:15px system-ui,sans-serif;max-width:60rem;margin:2rem auto;padding:0 1rem}}

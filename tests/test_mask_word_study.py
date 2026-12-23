@@ -39,4 +39,7 @@ def test_word_prompt_keeps_rules_without_document_text(study):
         captured = result['boundary']
         assert captured['markers'] == []
         assert result['rules'] and captured['rules_present'] == result['rules']
-        assert captured['local_examples'] == result['raw_examples'] > 0
+    # Two raw examples become the same pair after masking. Preserve the other rule.
+    assert (study['demo']['raw_examples'], study['demo']['boundary']['local_examples']) == (3, 2)
+    assert (word['raw_examples'], word['boundary']['local_examples']) == (1, 1)
+    assert word['boundary']['local_markers'] == ['deleted', 'inserted']

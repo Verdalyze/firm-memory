@@ -1,4 +1,5 @@
 """Rules and exemplars from graded edits. anon/ask are injected; no model or network access here."""
+import json
 import math
 from collections import Counter, defaultdict
 
@@ -74,6 +75,8 @@ def rules_from(edits, comments, min_deliverables=2, min_share=0.25):
     it recurs in max(min_deliverables, min_share of the deliverables that can show it) and is at least twice as
     strong as its opposite. A source row added to a sheet is not also counted as a table edit. Rules are ranked
     by their share of the deliverables that can show them (research log R3a), then by sum_grade."""
+    # Only identical graded JSON records count as replays. Keep distinct provenance and event IDs.
+    edits = list({json.dumps(e, sort_keys=True): e for e in edits}.values())
     src = {(e["matter"], e["deliverable"], e.get("to_version"), e["slide"])
            for e in edits if e["pattern"] == "text: source line added"}
     edits = [e for e in edits if not (e["pattern"] in ("table: rows added", "table: rows removed") and
@@ -114,12 +117,14 @@ def exemplars_for(rules, edits, anon, per_rule=2):
         picks = sorted((e for e in edits if not e.get("hidden") and e["pattern"] == r["pattern"]
                         and e["kind"] in ("title", "text")),
                        key=lambda e: -e["grade"])
-        n = 0
+        seen = set()
         for e in picks:
+            if len(seen) >= per_rule:
+                break
             b, a = anon(e["before"] or ""), anon(e["after"] or "")
-            if b != a and n < per_rule:
+            if b != a and (b, a) not in seen:
                 out.append({"pattern": r["pattern"], "before": b, "after": a})
-                n += 1
+                seen.add((b, a))
     return out
 
 

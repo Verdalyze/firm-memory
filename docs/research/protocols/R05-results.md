@@ -40,3 +40,7 @@ On 22 December 2026 Firecrawl paper search returned eight records per query sinc
 * [JSONSchemaBench](https://arxiv.org/abs/2501.10868) distinguishes valid inputs wrongly rejected from invalid ones accepted. The local brief test uses this distinction on transport cases. It does not benchmark constrained decoding.
 
 These studies inform test design. None establishes which slide an M&A banker will accept.
+
+## Follow-up received 23 December 2026
+
+The pending comparison above is resolved. The independent custodian reported agreement with the owner on **21 of 32** overlapping decisive choices (one-sided p = 0.055, local handoff 034). Agreement with another model was 54/66 on a different denominator. Consistency after swapping sides does not establish personal preference. [R06](R06-results.md) did not reproduce the owner result. No individual ratings were imported.

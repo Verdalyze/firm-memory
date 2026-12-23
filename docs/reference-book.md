@@ -70,3 +70,16 @@ Read both source notes before calculating. Record the market date, valuation dat
 ## Keep the visual relationships
 
 Before designing, inventory the mapped page's distinct diagrams, roles, labels, approved marks, period grid and annotation paths. A set of numbers can survive a redesign while the relationships disappear. Compare the full book for unnecessary reuse of one layout across unrelated questions. Preserve repeated structures that support a genuine comparison, such as aligned segment rings across periods. Record material substitutions and check the original beside the revision before choosing a winner. See the [visual coverage checks](research/2026-12-21-exhibit-depth.md) and [reviewed examples](research/2026-12-21-visual-missing.md).
+
+## Locate the first missing analytical step
+
+Before drawing, write down the question a reviewer must be able to answer and the smallest set of linked inputs needed to answer it. For each important comparison, record the source image or cell, measure, date, units, population, sign, exceptions and calculation. Compare this list to the proposed slide data before export, then ask a reviewer to recover the answer from the exported page alone. Preserve the originally supplied wording and image separately from any corrections.
+
+| If the question concerns | Check before rendering | Check on the exported page |
+|---|---|---|
+| Offer premiums | Match the offer and both comparison prices to the right dates. | Can the reader explain why the two premiums differ? |
+| Value ranges | Bind reference prices to the corresponding multiples and equity or enterprise values. | Can the reader follow a reference line into its supporting row? |
+| Sensitivity | Identify adjacent cases bracketing the decision threshold. Hold the other axis fixed. | Can the reader locate the assumption where the conclusion changes? |
+| Operating comparisons | Match segment, period, adjustment basis and missing observations. | Can the reader tell whether rankings change on the alternative basis? |
+
+Record the first failure separately as unavailable source, extraction error, omitted input, rendering loss or unreadable output. Route the correction there. A successful export cannot restore evidence excluded from the input. The [Soho House review](research/soho-role-audit.md) gives five worked examples. In a blind arm, keep reference-only checks with the evaluator.

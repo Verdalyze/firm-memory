@@ -18,6 +18,8 @@ A single firm standard can reflect multiple engagements. Only combine matters th
 | SharePoint sync | Microsoft authentication and Graph requests use the network. Sync creates a local copy of files and version history. Removed remote versions may be removed from the local mirror during sync. Other derived artifacts and backups have independent lifetimes. |
 | Benchmark and research | Designed for public or synthetic inputs. Keep client data out of benchmark folders, model caches, experiments, source control and public issue reports. |
 
+For minimum disclosure through MCP, use `serve --rules-only`. It restricts tool discovery and responses to built-in rules and work briefs. Rule selection and order can still convey practices. The full approved export and examples remain on disk. The default server still exposes approved examples. The restriction does not protect clients that also have direct file access. See the [synthetic controls](docs/research/audit-repairs.md).
+
 ## Operator checklist
 
 1. Choose a dedicated, direct store path outside the repository. Confirm its ownership and the firm mapping before writing to a legacy store. A store without a marker or summary cannot establish its historic owner. The first binding write records the supplied firm. An existing summary must agree. Use the same exact firm label thereafter.

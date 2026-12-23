@@ -117,8 +117,14 @@ Draft the standard locally, review it, then approve an export. Optional external
 - For new drafts created with a names list, approval requires the same names. Line order and duplicate lines do not matter.
 - `approve` refuses if the draft changed since the hash was printed, or if the leak check hits any exported file. It refuses a draft folder holding any symlink or unexpected file. It writes `exports/<n>/` with `standard.md`, `exemplars.jsonl`, `SKILL.md` (Claude skill) and `instructions.md` (8,000-character text for ChatGPT or Copilot), and logs to `exports.jsonl`. If the standard is longer than 8,000 characters, `approve` says so: paste `instructions.md` as the agent's instructions and upload `standard.md` as a knowledge file.
 
+For older stores, re-ingest the original history before drafting again to distinguish repeated edits on different objects. The local review page warns about exact copies of a whole file history. Check those copies before approval. The tool keeps matters separate and counts their edits even when files match.
+
 ## Step 6: serve the standard to your AI tools
 Run a local MCP server (stdio only, no network listener) that serves the latest approved export, never drafts or the raw store:
+
+For a client that only needs standard rule wording, use the restricted mode below. It exposes only `rules` and `work_brief`. It omits examples, support counts and public library tools. It accepts built-in rules and recognized chart transitions. Free-form rules can make the entire set unavailable. This is an opt-in output restriction. Use separate stores for different audiences.
+
+    uv run firm-memory serve --firm NAME --rules-only
 
 New public visual libraries and cross-bank packs use the [30 selected M&A advisers](docs/research/reference-firms.md). The roster applies only to public design references. Your approved house standard and deal evidence stay separate. Add `--pack corpus/packs/NAME.md` to include recipes from a pack built with the current roster.
 

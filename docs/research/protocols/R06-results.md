@@ -25,3 +25,7 @@ The 80% disagreement-review trigger did not fire. Retain both as research review
 ## Reproduction
 
 From repo root run `.venv/bin/python scripts/r06_score.py` with the local R05 frames and two R06 JSONL files. Python 3.13.14, standard library. Each arm received and reviewed all 78 existing frames. No generation, missing judgments, replacements or discarded attempts. The scorer checked the frame digest, assignment key, index coverage, family consistency and reversed identities. Repeated scoring produced byte-identical local joins. Historical scores stay separate.
+
+## Follow-up received 23 December 2026
+
+In local handoff 038 the independent custodian reported agent agreement with the owner on **16/33** decisive base pairs for matched62 and **18/31** for matched63. Their respective agreements with the historical model reviewer were 58/67 and 56/65. These reused comparisons do not validate either reviewer as a substitute for the owner. Keep the arms separate. No individual ratings were imported.

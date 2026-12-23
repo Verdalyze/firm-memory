@@ -110,3 +110,21 @@ def test_ingest_preserves_store_link_check(tmp_path):
     with pytest.raises(ValueError, match="link"):
         ing.ingest(tmp_path / "in", "acme", link)
     assert not list(target.iterdir())
+
+
+def test_copied_histories_warn_only_in_local_review(tmp_path):
+    import shutil
+
+    root, store = tmp_path / "in", tmp_path / "store"
+    _tree(root)
+    shutil.copytree(root / "Oak", root / "Second")
+    shutil.copytree(root / "Oak", root / "Third")
+    # Matching final files alone are insufficient.
+    make_pptx(root / "Third" / "Oak Deck v1.pptx", [_slide("Different", ["Changed"])])
+    report = ing.ingest(root, "acme", store)
+    assert report["duplicate_histories"] == 1
+    assert report["deliverables"] == 4
+    review, digest = cli.standard_draft("acme", store)
+    assert "Repeated file histories: 1" in review.read_text()
+    approved = cli.standard_approve("acme", store, review.parent.name, digest, "reviewer")
+    assert "Repeated file histories" not in (approved / "standard.md").read_text()

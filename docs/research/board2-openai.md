@@ -13,3 +13,7 @@ Three fresh OpenAI contexts saw pairs 1–12, 13–24 and 25–36 respectively i
 | Individual slide acceptance retained on swaps | 10 / 12 |
 
 The reviewer can prefer one layout consistently while changing its readiness judgment. Six repeats are scant evidence. Preference stability does not establish agreement with the owner or with bankers. Do not use this as a production ranker. Images, records and verification stay in the local b2-review directory. Shared the path with the local research inbox in codex-048.
+
+## Protocol cross-reference, 23 December 2026
+
+[Board 2 amendment 1](protocols/Board2-human.md) designated an R05-style OpenAI reviewer as the H-gpt arm. The descriptive work above is the candidate record for that arm. The custodian was asked to verify assignment, timing and answer compatibility before scoring against frozen responses. Until that review, do not treat this as a scored human comparison or use it to validate a ranking weight.
