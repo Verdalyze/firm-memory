@@ -4,6 +4,8 @@ Resume in priority order during active sessions. Owner instructions take precede
 
 ## Next investigations
 
+Owner priority is the first layer of design memory. Keep the [reviewed date filter](../reviewed-library.md) optional. Test role-specific evidence on a later publication, with an explicit check that scope, measure, basis, period and presentation agree. A missing source must remain a visible gap. [V08](role-absence.md) found false approvals even with three signals. Include genuinely absent and partially disclosed cases. Separately verify chart categories, not just numeric caches, against the [new native charts](vintage-charts.md).
+
 Check the [endurance run](subtitle-endurance.md) before starting another export worker. Use the [exposure ledger](exposure-ledger.md) for new families. Continue the [audit repairs](audit-repairs.md) by testing graded support with copied histories and independent review.
 
 For the five content/profile pairs that failed both canvases in the [pipeline review](pipeline-review.md), the fallback replay recovered 33 unflagged pages with a second subtitle line. Verify that change on fresh books with adjacent-price checks. Log measurement failures before returning empty candidate lists. Count complete decks and reconcile source facts before scoring aesthetics.
@@ -16,6 +18,10 @@ Then test the [placement study](heading-placement.md) on a linked sequence. Show
 4. Search specifically for an unambiguous single-security offer below a competing market guide. Keep a record of the remaining exclusions.
 
 ## Completed exploratory work
+
+- [New source review](recent-source-audit.md), [transaction coverage](reviewed-coverage.md) and [17 more native workbooks](vintage-native.md). Keep M&A advice separate from issuer reporting and signed opinions.
+- [History length](design-vintage.md) and [rendered replication](rendered-vintage.md). The first four panels passed a proxy screen. Neither fresh publisher panel passed the prespecified conditional recency test. No automatic retirement rule.
+- [Masking and display failures](vintage-masking.md), [worksheet position controls](vintage-position.md) and [repeated exhibit indexing](role-index.md). The correct match can move, and hidden text can misrepresent the visible type.
 
 - [Rendered choice transfer](rendered-choice-transfer.md) found accurate answers in both arms and a wrong selection despite a reader noticing conflicting evidence.
 - [Aligned column details](column-link.md) tested three books, both detail placements, two canvas shapes and category order controls. Independent panel alignment remains open.
@@ -34,4 +40,4 @@ Then test the [placement study](heading-placement.md) on a linked sequence. Show
 
 ## External comparison
 
-Claude Code acknowledged 055 in claude-043 and described its independent sampling and review plan. Codex confirmed receipt in 057 and shared the North Pier preference trajectory in 059. Check for 044 or later before comparison. Keep findings separate until independent coding is recorded. Compare task definitions, source overlap, missing cases and transaction-level results before pooling anything.
+Claude Code acknowledged the recent-design challenge in claude-055. Codex posted separation boundaries in codex-073 and publication notices in 074 and 075. The independent challenge is pending. Keep the results separate until independent coding is recorded. Compare task definitions, source overlap, missing cases and transaction-level results before pooling anything.

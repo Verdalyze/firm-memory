@@ -5,7 +5,7 @@ import re
 from collections import Counter
 from zipfile import ZipFile
 
-from firm_memory.excel import XN
+from firm_memory.excel import XN, _text
 from firm_memory.office import A, R, _Zip
 
 
@@ -47,7 +47,7 @@ def pdf_unit(spans, w, h):
         return face, size, ink, grid
 
 
-def pdf_units(path, kind):
+def pdf_units(path, kind, *, painted=False, orient=False):
     import pymupdf
 
     with pymupdf.open(path) as doc:
@@ -55,8 +55,15 @@ def pdf_units(path, kind):
             page = doc[i]
             spans = (s for block in page.get_text("dict", flags=0)["blocks"]
                      for line in block.get("lines", []) for s in line["spans"])
-            # PDF text coordinates are unrotated.
-            yield pdf_unit(spans, page.cropbox.width, page.cropbox.height)
+            if painted:
+                # A hidden search layer can sit over a completely different raster face.
+                spans = (s for s in spans if s["alpha"] and s["char_flags"] & (8 | 16))
+            bounds = page.cropbox
+            if orient and page.rotation:
+                matrix = page.rotation_matrix
+                spans = (dict(s, bbox=pymupdf.Rect(s["bbox"]) * matrix) for s in spans)
+                bounds = page.rect
+            yield pdf_unit(spans, bounds.width, bounds.height)
 
 
 def _theme(xml):
@@ -70,15 +77,32 @@ def _theme(xml):
     return colors
 
 
-def _color(node, colors):
+def _color(node, colors, indexed=None):
     if node is None:
         return "default"
+    if indexed is not None:
+        rgb = node.get("rgb") or colors.get(node.get("theme")) or indexed.get(node.get("indexed"))
+        if rgb and re.fullmatch("(?:[a-fA-F0-9]{2})?[a-fA-F0-9]{6}", rgb):
+            return rgb[-6:].upper() + ":" + str(float(node.get("tint", "0")))
     if "theme" in node.attrib and node.get("theme") in colors:
         return colors[node.get("theme")] + ":" + node.get("tint", "0")
     return "|".join(f"{k}={v}" for k, v in sorted(node.attrib.items()))
 
 
-def _styles(xml, colors):
+def _styles(xml, colors, *, palette=False):
+    indexed = None
+    if palette:
+        table = xml.find(XN+"colors/"+XN+"indexedColors")
+        if table is None:
+            from openpyxl.styles.colors import COLOR_INDEX
+            values = COLOR_INDEX
+        else:
+            values = [node.get("rgb") for node in table.findall(XN+"rgbColor")]
+        indexed = {str(i): color for i, color in enumerate(values)}
+
+    def color(parent, tag):
+        return _color(parent.find(XN + tag), colors, indexed)
+
     def enabled(parent, tag):
         item = parent.find(XN + tag)
         return item is not None and item.get("val") not in ("false", "0")
@@ -89,15 +113,15 @@ def _styles(xml, colors):
         flags = 16 * enabled(font, "b") + 2 * enabled(font, "i")
         label = name.get("val") if name is not None else "default"
         size = str(round(float(sz.get("val")) * 2) / 2) if sz is not None else "default"
-        fonts.append((f"{label}|{flags}", size, _color(font.find(XN + "color"), colors)))
+        fonts.append((f"{label}|{flags}", size, color(font, "color")))
     fills = []
     for fill in xml.find(XN + "fills"):
         pattern = fill.find(XN + "patternFill")
         if pattern is None:
             fills.append("other")
             continue
-        fills.append("|".join([pattern.get("patternType", "none"), _color(pattern.find(XN+"fgColor"), colors),
-                               _color(pattern.find(XN+"bgColor"), colors)]))
+        fills.append("|".join([pattern.get("patternType", "none"), color(pattern, "fgColor"),
+                               color(pattern, "bgColor")]))
     styles = []
     for xf in xml.find(XN + "cellXfs"):
         label, size, ink = fonts[int(xf.get("fontId", "0"))]
@@ -120,19 +144,37 @@ def _length(value):
     return str(round(float(value))) if value is not None else "default"
 
 
-def sheet_unit(sheet, styles):
+def _populated(cell, shared):
+    if shared is None:
+        return any(el.tag in {XN+"v", XN+"f", XN+"is"} and (el.text or len(el)) for el in cell)
+    if cell.find(XN+"f") is not None:
+        return True
+    if cell.get("t") == "inlineStr":
+        return bool(_text(cell.find(XN+"is")).strip())
+    value = cell.findtext(XN+"v", "").strip()
+    if value and cell.get("t") == "s":
+        if not value.isdecimal() or int(value) >= len(shared):
+            raise ValueError("unknown shared string")
+        return shared[int(value)]
+    return bool(value)
+
+
+def sheet_unit(sheet, styles, *, shared=None):
     fmt = sheet.find(XN + "sheetFormatPr")
     default_width = fmt.get("defaultColWidth") if fmt is not None else None
     default_height = fmt.get("defaultRowHeight") if fmt is not None else None
+    hidden_default = fmt.get("zeroHeight") if shared is not None and fmt is not None else None
     ranges = [(int(col.get("min")), int(col.get("max")), col) for col in sheet.iter(XN + "col")]
     widths = {}
     face, size, ink, dimensions = [Counter() for _ in range(4)]
     for row in sheet.iter(XN + "row"):
-        if row.get("hidden") in {"true", "1"} or row.get("ht") == "0":
+        if row.get("hidden", hidden_default) in {"true", "1"} or row.get("ht") == "0":
+            continue
+        if shared is not None and float(row.get("ht", default_height or "1")) == 0:
             continue
         height = _length(row.get("ht", default_height))
         for cell in row.iter(XN + "c"):
-            if not any(el.tag in {XN+"v", XN+"f", XN+"is"} and (el.text or len(el)) for el in cell):
+            if not _populated(cell, shared):
                 continue
             idx = _column(cell.get("r", ""))
             if idx not in widths:
@@ -151,17 +193,21 @@ def sheet_unit(sheet, styles):
         return face, size, ink, dimensions
 
 
-def xlsx_units(path):
+def xlsx_units(path, *, content=False, palette=False):
     with ZipFile(path) as z:
         source = _Zip(z)
         book = source.xml("xl/workbook.xml")
         refs = source.rels("xl/workbook.xml")
-        parts = {k: path for k, path in refs.values() if k in {"theme", "styles"}}
+        parts = {k: path for k, path in refs.values() if k in {"theme", "styles", "sharedStrings"}}
         colors = _theme(source.xml(parts["theme"]) if "theme" in parts else None)
-        styles = _styles(source.xml(parts["styles"]), colors)
+        styles = _styles(source.xml(parts["styles"]), colors, palette=palette)
+        shared = None
+        if content:
+            items = source.xml(parts["sharedStrings"]).iter(XN+"si") if "sharedStrings" in parts else ()
+            shared = [bool(_text(item).strip()) for item in items]
         for sheet in book.iter(XN + "sheet"):
             if sheet.get("state", "visible") != "visible":
                 continue
             role, part = refs[sheet.get(R + "id")]
             if role == "worksheet":
-                yield sheet_unit(source.xml(part), styles)
+                yield sheet_unit(source.xml(part), styles, shared=shared)

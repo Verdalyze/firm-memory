@@ -130,13 +130,16 @@ def results(rows):
     return {"arms": summary, "primary": summarize(rows, "q4")}
 
 
-def run(panel, out, year="2026", *, original_ties=False):
+def run(panel, out, year="2026", *, original_ties=False, checks=()):
     out.mkdir(parents=True, exist_ok=False)
     with (out / "profiles.jsonl").open("x") as stream:
         for i, row in enumerate(panel, 1):
             path = row.pop("path")
             try:
-                units = xlsx_units(path) if row["kind"] == "excel" else pdf_units(path, row["kind"])
+                if row["kind"] == "excel":
+                    units = xlsx_units(path, content="content" in checks, palette="palette" in checks)
+                else:
+                    units = pdf_units(path, row["kind"], painted="painted" in checks, orient="orient" in checks)
                 signals, total, used = book_profile(units)
                 row.update(signals=signals, total=total, used=used)
                 if not signals:
@@ -168,6 +171,8 @@ if __name__ == "__main__":
     parser.add_argument("out", type=Path)
     parser.add_argument("--digest", default=MANIFEST, help="frozen manifest hash, defaults to V01")
     parser.add_argument("--original-ties", action="store_true", help="replay the initial floating-point comparisons")
+    parser.add_argument("--check", action="append", choices=("content", "palette", "painted", "orient"),
+                        default=[], help="optional extraction sensitivity, repeat to combine checks")
     args = parser.parse_args()
     panel = load_panel(args.manifest, args.mapping, args.digest)
-    print(run(panel, args.out, original_ties=args.original_ties)["unseen"])
+    print(run(panel, args.out, original_ties=args.original_ties, checks=args.check)["unseen"])
