@@ -1,3 +1,4 @@
+import pytest
 import struct
 
 from firm_memory import render_pptx as rp
@@ -269,3 +270,27 @@ def test_extract_body_table_takes_the_house_table_type_not_the_median_page(tmp_p
     tab = se.extract(pages, slug="t", body="table")["body"]["size"]
     assert abs(med - 12 / H / se.CAP) < 0.002 and abs(tab - 8 / H / se.CAP) < 0.002
     assert se.extract(pages, slug="t", body="baseline")["body"]["size"] == med   # baseline alone keeps the median
+
+
+def _side_title_page(px):
+    # PJT-style page (docs/research/2026-12-23-title-position.md): a section badge top-left, the title in a left
+    # column, the body in a panel to its right that starts level with the title
+    _rect(px, 10, 18, 200, 40, (0, 40, 120))              # section badge pill
+    for line in range(3):                                 # three-line title, cap 20 px, in the left column
+        for i in range(13):
+            _rect(px, 15 + i * 14, 100 + line * 32, 21 + i * 14, 120 + line * 32, (0, 0, 0))
+    _rect(px, 260, 95, 950, 115, (0, 40, 120))            # body panel header band
+    for k in range(20):                                   # body lines: cap 8 px, pitch 16 px
+        y = 130 + k * 16
+        for i in range(55):
+            _rect(px, 270 + i * 12, y, 272 + i * 12, y + 8, (0, 0, 0))
+    for k in range(6):                                    # source notes under the title column
+        for i in range(30):
+            _rect(px, 15 + i * 6, 600 + k * 8, 17 + i * 6, 605 + k * 8, (90, 90, 90))
+
+
+@pytest.mark.xfail(strict=True, reason="measure_page searches only the top band for the title (TP study, 2026-12-23)")
+def test_side_column_title_is_found_and_body_grid_starts_right_of_it(tmp_path):
+    p = se.measure_page(_bmp(tmp_path / "side.bmp", _side_title_page))
+    assert p["title"] and abs(p["title"]["top"] - 100 / H) < 0.02 and p["title"]["x"] < 0.03
+    assert abs(p["margin"] - 260 / W) < 0.02
