@@ -30,7 +30,7 @@ from firm_memory import house, llm
 from firm_memory import spec as sm
 from firm_memory import style_extract as se
 
-ROOT = Path("<workspace>")
+ROOT = Path(__file__).resolve().parents[2]
 OUT = ROOT / "firm-memory-wave4-p"
 L_OUT, K_SWEEP = ROOT / "firm-memory-wave3-l", ROOT / "firm-memory-wave3-k/sweep4/sweep.jsonl"
 MODEL, BUDGET, TRIES = "claude-sonnet-5-5", 45, 3

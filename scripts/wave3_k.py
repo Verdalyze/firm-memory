@@ -20,7 +20,7 @@ from firm_memory import collide
 from firm_memory import compose as cp
 from firm_memory import render_pptx as rp
 
-ROOT = Path("<workspace>")
+ROOT = Path(__file__).resolve().parents[2]
 B, G, J = ROOT / "firm-memory-swarm-b/v4", ROOT / "firm-memory-wave2-g", ROOT / "firm-memory-wave2-j"
 # Labelled evidence: (a, b, label, source). same = a person or judge saw one layout; diff = two layouts.
 CALIB = [

@@ -11,7 +11,7 @@ from pathlib import Path
 
 from firm_memory import fidelity
 
-ROOT = Path("<workspace>")
+ROOT = Path(__file__).resolve().parents[2]
 CORPUS = Path(__file__).resolve().parents[1] / "corpus"
 if not (CORPUS / "edgar").exists():  # a worktree has no corpus; the main checkout does
     CORPUS = ROOT / "Firm_Memory_Verdalyze/corpus"

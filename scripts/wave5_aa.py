@@ -12,7 +12,7 @@ from pathlib import Path
 
 from firm_memory import style_extract as se
 
-ROOT = Path("<workspace>")
+ROOT = Path(__file__).resolve().parents[2]
 OUT = ROOT / "firm-memory-wave5-aa"
 Y = ROOT / "firm-memory-wave4-y"
 S = ROOT / "firm-memory-wave4-s"

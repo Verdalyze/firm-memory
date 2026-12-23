@@ -23,7 +23,7 @@ from firm_memory import compose as cp
 from firm_memory import render_pptx as rp
 from firm_memory import style_extract as se
 
-ROOT = Path("<workspace>")
+ROOT = Path(__file__).resolve().parents[2]
 REPO = Path(__file__).resolve().parents[1]
 CORPUS = Path(str(Path(__file__).resolve().parents[2]) + "/Firm_Memory_Verdalyze/corpus")
 OUT = ROOT / "firm-memory-wave4-y"

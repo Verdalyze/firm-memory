@@ -14,7 +14,7 @@ import statistics
 import sys
 from pathlib import Path
 
-ROOT = Path("<workspace>")
+ROOT = Path(__file__).resolve().parents[2]
 OUT = ROOT / "firm-memory-wave5-ad"
 DEV = {"MQ-DCF-v1@1056_citi", "SOHO3.1@1600_default", "SOHO1.1@1600_default", "SOHO1.1@1056_morgan-stanley",
        "GS6@1056_jp-morgan"}  # frames looked at while building distribute (protocol); kept out of the eye sample

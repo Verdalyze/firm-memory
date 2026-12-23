@@ -1,0 +1,11 @@
+# Subtitle fit and PDF export endurance study
+
+Exploratory development run, 23 December 2026. No model or client data. The observation motivating this study came from the 40 missing AUTO frames. The independent AUTO test is separate. This is a stress test of the existing renderer, with no release decision or human preference endpoint.
+
+Use the archived Soho House specification from the [native study](../2026-12-22-soho-native.md). Reference book 0001140361-25-035726, 16(c)(ii), filed images 2, 9, 18, 19 and 21 in specification order. Preserve all 27 original images and extracted pages locally. Compare design coverage against the mapped originals separately. Do not rewrite historical inputs or pool them with the synthetic cases.
+
+Cross 512 seeds starting at 62000 from render_stress.py, two shapes (football field and tables), four bundled styles and two canvases (letter landscape and widescreen). Each seed uses one of four subtitle lengths, including unchanged. Synthetic subtitle text stresses fit and makes no claim about the deal. Compare one line with two on the identical spec. Alternate order by seed. Report paired fit and export checks, keeping every failed case in the denominator. Profile overrides apply in the test only. Reuse an identical slide XML result only within a pair rendered under the same conditions.
+
+Screen each successful render for XML collisions, joined decimal labels and missing XML word tokens after PDF export. Check subtitle words against the PDF too. Text extraction can split or merge words. An unflagged export is not a verified financial exhibit. Report results separately by style, size and case type. Preserve failure descriptions and example outputs. Diagnostic hypothesis: a second line helps long subtitles but can take space from the body. Count regressions separately.
+
+Use one local worker with a four-hour elapsed-time limit per invocation. Verify a frozen fingerprint of code, inputs, profile data and this plan before work and on resume. Reject mismatches. Save atomic per-pair results, aggregate progress and allow a stop file. Stop on infrastructure errors, invalid inputs, low disk or an incomplete toolchain. Replay with the same directory and digest. No recurring jobs.

@@ -20,7 +20,7 @@ import sys
 import zipfile
 from pathlib import Path
 
-ROOT = Path("<workspace>")
+ROOT = Path(__file__).resolve().parents[2]
 SWEEP = ROOT / "firm-memory-wave3-k/sweep4"
 WORK = ROOT / "firm-memory-wave4-s"
 HUMAN = ROOT / "firm-memory-human-pairs"
