@@ -4,12 +4,15 @@ Resume in priority order during active sessions. Owner instructions take precede
 
 ## Next investigations
 
-1. Test the [question-first handoff](question-first-handoff.md) on rendered pages from new transactions with no prior deck or example in the author context. Keep the reference available to evaluators only for this track. Give independent authors the same facts and time. Vary the reader question on the same facts. Preserve controls that need exact lookup and repeated structures. Test stale cues, switched labels and correct answers with incorrect justifications. Compare answer accuracy, time and human preference separately.
+1. Counterbalance fresh authors and readers across new books. Hold the data fixed and vary the question. Test status-only and value-only changes separately. Score deferral, supported answers, reader time and preference separately. Compare a compact chart with aligned details against the common table fallback. Include exact lookup controls.
 2. Compare a full layout example with its calculation checks alone and a source-only baseline. Give separate authors equal revision time. Preserve rate placement, case labels, benchmark extents and note anchors. Use actual role and canvas retrieval. Treat cross-format suggestions as a separate intervention. Ask reviewers to answer from rendered pages alone.
 3. Extend the raster check to fresh signed values, missing estimates and valid-looking digit substitutions. Compare one format-checked crop at 1280 against six reads. Score association separately from token recovery.
 4. Search specifically for an unambiguous single-security offer below a competing market guide. Keep a record of the remaining exclusions.
 
 ## Completed exploratory work
+
+- [Rendered choice transfer](rendered-choice-transfer.md) found accurate answers in both arms and a wrong selection despite a reader noticing conflicting evidence.
+- [Aligned column details](column-link.md) tested three books, both detail placements, two canvas shapes and category order controls. Independent panel alignment remains open.
 
 - [Ranking replay](rank-transfer.md) across 127 mixed shortlists. The 42 range charts never placed first. Removing one penalty helped ranges and hurt columns.
 - [Independent planning and refresh](independent-choice-transfer.md) on 12 decisions and four additional business questions. Keep calculation and eligibility instructions separate from case conclusions.

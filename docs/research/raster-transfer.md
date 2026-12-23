@@ -1,6 +1,8 @@
 # What disappears when we simplify a bank exhibit?
 
-Exploratory transfer, 22 December 2026. On [J.P. Morgan’s IHS page](https://www.sec.gov/Archives/edgar/data/1876183/000110465926063825/tm2611054d2_ex99-c3img004.jpg), **20 of 24 management and consensus pairs show identical rounded dollar labels. Every one of those 20 pairs has different corresponding rates.** The thin rows below the bars let the reader compare growth, margins and conversion. Removing them to make the slide look cleaner would hide the size and direction of those differences.
+Exploratory transfer, 22 December 2026. On [J.P. Morgan’s IHS page](https://www.sec.gov/Archives/edgar/data/1876183/000110465926063825/tm2611054d2_ex99-c3img004.jpg), **19 of 24 management and consensus pairs show identical rounded dollar labels. Every one of those 19 pairs has different corresponding rates.** The thin rows below the bars let the reader compare growth, margins and conversion. Removing them to make the slide look cleaner would hide the size and direction of those differences.
+
+Correction, 23 December 2026. The first reading counted 20 matches, including three for EBITDA. Rechecking image 4 shows $1.1bn for management and $1.0bn for consensus in 2026E. Recomputing leaves the rate comparison and all nine changed answers intact.
 
 ## What each layer adds
 
@@ -9,7 +11,7 @@ Count six forecast years per metric. Compare displayed amounts at their printed 
 | IHS exhibit | Same printed amount | Management rate higher | Answers changed by shift |
 |---|---:|---:|---:|
 | Revenue and growth | 6 | 2 | 5 |
-| EBITDA and margin | 3 | 5 | 0 |
+| EBITDA and margin | 2 | 5 | 0 |
 | EBITDA after leases and margin | 6 | 2 | 3 |
 | Unlevered free cash flow and conversion | 5 | 2 | 1 |
 
