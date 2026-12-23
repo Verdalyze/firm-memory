@@ -4,7 +4,7 @@ import re
 from pathlib import Path
 from zipfile import ZipFile
 
-from .chart_integrity import _Package, _UNREADABLE, check_charts, visible_slides
+from .chart_integrity import _Package, _UNREADABLE, _audit_charts, visible_slides
 from .office import A, P
 from .render_check import check_render
 
@@ -23,21 +23,29 @@ def _bodies(tree):
 
 
 def _visible_text(pptx):
-    slides, fonts = [], set()
+    slides, fonts, tracking = [], set(), []
     with ZipFile(pptx) as z:
         for _, _, tree in visible_slides(_Package(z, [256 * 1024 * 1024])):
             lines = []
+            tracked = []
             for body in _bodies(tree):
                 for para in body.iter(A + "p"):
                     lines.append("".join(t.text or "" for t in para.iter(A + "t")))
                     for run in para.findall(A + "r"):
+                        props = run.find(A + "rPr")
+                        word = run.findtext(A + "t") or ""
+                        if props is not None and re.fullmatch("[A-Z]{4,48}", word):
+                            spacing = props.get("spc", "")
+                            if re.fullmatch(r"\d{1,6}", spacing) and int(spacing) >= 100:
+                                tracked.append((word, int(spacing) / 100))
                         font = run.find(A + "rPr/" + A + "latin")
-                        if font is not None and re.search("[A-Za-z]", run.findtext(A + "t") or ""):
+                        if font is not None and re.search("[A-Za-z]", word):
                             name = font.get("typeface", "").strip()
                             if name and not name.startswith("+"):
                                 fonts.add(name)
             slides.append("\n".join(lines))
-    return tuple(slides), tuple(sorted(fonts))
+            tracking.append(tuple(tracked))
+    return tuple(slides), tuple(sorted(fonts)), tuple(tracking)
 
 
 def _digest(path, signature):
@@ -63,13 +71,14 @@ def preflight(pdf: Path, pptx: Path | None = None, *, pages: int | None = None, 
     issues = [{"page": None, "code": f"invalid_{k}", "severity": "error"} for k in hashes if not hashes[k]]
     report = dict(schema=1, issues=issues, pages=None, visible_slides=None, charts=None, checked=None,
                   pdf_sha256=hashes["pdf"], pptx_sha256=hashes.get("pptx"))
-    text = inferred = ()
+    text = inferred = tracking = ()
+    point_labels = []
     if hashes.get("pptx"):
-        charts = check_charts(pptx)
+        charts = _audit_charts(pptx, point_labels)
         report.update(charts=charts["charts"], checked=charts["checked"])
         issues.extend(charts["issues"])
         try:
-            text, inferred = _visible_text(pptx)
+            text, inferred, tracking = _visible_text(pptx)
             report["visible_slides"] = len(text)
             if not text or pages is not None and len(text) != pages:
                 issues.append(dict(page=None, code="slide_count", severity="error", expected=pages, actual=len(text)))
@@ -81,7 +90,7 @@ def preflight(pdf: Path, pptx: Path | None = None, *, pages: int | None = None, 
     report.update(required_fonts=len(fonts), inferred_fonts=len(inferred))
     if hashes["pdf"]:
         result = check_render(Path(pdf), pages=pages or len(text) or None, fonts=fonts,
-                              slide_text=text, inferred=inferred)
+                              slide_text=text, inferred=inferred, tracking=tracking, point_labels=point_labels)
         report["pages"] = result["pages"]
         issues.extend(result["issues"])
     if any(hashes[k] != _digest(*pair) for k, pair in files.items()):

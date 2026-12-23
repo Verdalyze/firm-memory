@@ -11,7 +11,7 @@ from xml.etree import ElementTree as ET
 from zipfile import BadZipFile, ZipFile
 
 from .excel import XN, _text
-from .office import MAX_MEMBER, C, P, R, _Zip
+from .office import MAX_MEMBER, A, C, P, R, _Zip
 
 _REF = re.compile(
     r"(?:'((?:[^'\[\]]|'')+)'|([\w.]+))!\$?([A-Z]{1,3})\$?([1-9]\d{0,6})(?::\$?\3\$?([1-9]\d{0,6}))?"
@@ -178,8 +178,52 @@ def _compare(node, key, book, issue):
     return sheet, int(start), width
 
 
-def _inspect(pkg, part, report):
+def _check_nonfinite(root, report):
+    # A literal NaN can print as a real zero even when no workbook is attached.
+    for number, series in enumerate(root.iter(C + "ser"), 1):
+        for cache in series.iter():
+            if cache.tag not in (C + "numCache", C + "numLit"):
+                continue
+            for pt in cache.iterfind(C + "pt"):
+                raw = pt.findtext(C + "v") or ""
+                if not raw or len(raw) > 100:
+                    continue
+                try:
+                    if math.isfinite(float(raw)):
+                        continue
+                except ValueError:
+                    continue
+                idx = pt.get("idx", "")
+                point = int(idx) + 1 if re.fullmatch(r"[0-9]{1,10}", idx) else None
+                report("nonfinite_chart_point", number, point, "error")
+                break
+
+
+def _export_risks(root, report, labels):
+    mode = root.find(C + "chart/" + C + "dispBlanksAs")
+    keep_blanks = mode is not None and mode.get("val") in ("gap", "span")
+    for plot in root.iter(C + "scatterChart"):
+        sizes = []
+        for ser in plot.iterfind(C + "ser"):
+            count = ser.find(C + "yVal//" + C + "ptCount")
+            if count is not None and re.fullmatch(r"[0-9]{1,10}", count.get("val", "")):
+                sizes.append(int(count.get("val")))
+        # In LibreOffice a short leading guide can disappear even in gap mode.
+        if len(set(sizes)) > 1 and (not keep_blanks or sizes[0] != max(sizes)):
+            report("scatter_series_lengths")
+    if labels is not None:
+        for label in root.iter(C + "dLbl"):
+            deleted = label.find(C + "delete")
+            if deleted is not None and deleted.get("val", "1").lower() in ("true", "1", "on"):
+                continue
+            for para in label.iterfind(C + "tx/" + C + "rich/" + A + "p"):
+                labels.append("".join(t.text or "" for t in para.iter(A + "t")))
+
+
+def _inspect(pkg, part, report, point_labels):
     root = pkg.xml(part)
+    _check_nonfinite(root, report)
+    _export_risks(root, report, point_labels)
     source = _target(pkg.links(part), _one(root, "externalData"), "package")
     if not source.lower().endswith(".xlsx"):
         raise ValueError
@@ -288,6 +332,10 @@ def check_charts(pptx: Path) -> dict:
     Checked means all source fields were comparable. Mismatches and custom
     annotations still appear in issues. No workbook formulas are evaluated.
     """
+    return _audit_charts(pptx)
+
+
+def _audit_charts(pptx, point_labels=None):
     issues = []
     charts = checked = 0
     page = None
@@ -297,6 +345,9 @@ def check_charts(pptx: Path) -> dict:
         with ZipFile(pptx) as z:
             pkg = _Package(z, [256 * 1024 * 1024])
             for page, part, tree in visible_slides(pkg):
+                labels = []
+                if point_labels is not None:
+                    point_labels.append(labels)
                 for node in _frames(tree):
                     charts += 1
                     before = len(issues)
@@ -317,10 +368,12 @@ def check_charts(pptx: Path) -> dict:
                         report("unsupported_chart")
                         continue
                     try:
-                        _inspect(pkg, _target(pkg.links(part), node, "chart"), report)
+                        _inspect(pkg, _target(pkg.links(part), node, "chart"), report,
+                                 labels if point_labels is not None else None)
                     except _UNREADABLE:
                         report("chart_unverified")
-                    if all(i["severity"] == "error" or i["code"] in {"custom_label", "implicit_label_defaults"}
+                    if all(i["severity"] == "error" or i["code"] in {
+                            "custom_label", "implicit_label_defaults", "scatter_series_lengths"}
                            for i in issues[before:]):
                         checked += 1
     except _UNREADABLE:

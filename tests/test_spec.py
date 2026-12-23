@@ -178,10 +178,12 @@ def test_make_spec_feeds_probe_problems_into_the_repair_round():
     assert probs == [] and len(asked) == 2 and "does not fit" in asked[1]
 
 
-def test_v2_strip_values_must_not_crowd():
+def test_v2_strip_keeps_close_prices_for_the_renderer_to_fit():
     s = _spec(spec=2)
     s["slides"][0]["strip"] = {"header": "Share price", "values": ["8.64", "9.00"], "rows": [{"label": "P", "cells": ["83%", "83%"]}]}
-    assert any("overprint" in p for p in check(s, FACTS))
+    assert check(s, FACTS) == []
+    s["slides"][0]["strip"]["values"] = ["9", "9.00"]
+    assert any("increasing" in p for p in check(s, FACTS))
 
 
 def test_copy_rules_are_opt_in_and_turn_copy_tells_into_problems():

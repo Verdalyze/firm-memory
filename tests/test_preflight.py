@@ -45,7 +45,8 @@ def pair(tmp_path, monkeypatch):
             return b"P5\n2 1\n255\n\x00\xff" * len(state["lines"])
         assert tool == "pdftotext"
         def page(line):
-            body = "".join(f'<word xMin="{i*20}" xMax="{i*20+10}" yMin="10" yMax="20">{t}</word>'
+            step = state.get("step", 20)
+            body = "".join(f'<word xMin="{i*step}" xMax="{i*step+10}" yMin="10" yMax="20">{t}</word>'
                            for i,t in enumerate(line.split()))
             return f'<page height="60" width="120">{body}</page>'
         return ("<doc>" + "".join(map(page, state["lines"])) + "</doc>").encode()
@@ -78,6 +79,42 @@ def test_missing_signed_number_unit_or_word_merits_review(pair, replacement):
     assert codes(result) == [(1, "text_difference")]
     assert result["status"] == "review"
     assert "10.0" not in json.dumps(result)
+
+
+@pytest.mark.parametrize("spacing,pdf_words,good", [
+    (300, "D R A F T", True),
+    (300, "DRAFT", True),
+    (300, "D R A F", False),
+    (300, "D R A T F", False),
+    (300, "D R A F T S", False),
+    (300, "A D R A F T", False),
+    (0, "D R A F T", False),
+    (100, "D R A F T", False),
+    (300, "D R A F T 10.0%", False),
+])
+def test_tracked_caps_require_order_and_visible_spacing(pair, spacing, pdf_words, good):
+    pdf, pptx, state = pair
+    with zipfile.ZipFile(pptx) as z:
+        parts = {k: z.read(k) for k in z.namelist()}
+    k = "ppt/slides/2.xml"
+    parts[k] = parts[k].replace(b"Confidential", b"DRAFT").replace(
+        b"<a:rPr>", f'<a:rPr spc="{spacing}">'.encode(), 1)
+    with zipfile.ZipFile(pptx, "w") as z:
+        for path, value in parts.items():
+            z.writestr(path, value)
+    state["step"] = 13
+    state["lines"][0] = pdf_words + (" Office" if "%" in pdf_words else " -10.0% Office")
+    result = preflight(pdf, pptx)
+    assert codes(result) == ([] if good else [(1, "text_difference")])
+    assert "DRAFT" not in json.dumps(result)
+
+
+def test_letterspacing_cannot_mix_lines_or_use_one_run_twice():
+    boxes = [(i*13, 0, i*13+10, 10, char) for i, char in enumerate("DRAFT")]
+    tracked = [("DRAFT", 3), ("DRAFT", 3)]
+    assert list(render_check._tracked_words(boxes, tracked, {"draft": 2})) == ["draft"]
+    boxes[-1] = (52, 1, 62, 11, "T")
+    assert not list(render_check._tracked_words(boxes, tracked, {"draft": 2}))
 
 
 def test_swapped_pages_are_localized_and_count_is_independent(pair):

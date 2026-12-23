@@ -6,6 +6,7 @@ import subprocess
 import unicodedata
 import xml.etree.ElementTree as ET
 from collections import Counter
+from itertools import groupby
 from pathlib import Path
 
 
@@ -100,8 +101,35 @@ def _tokens(text):
     return Counter(re.findall(r"[-+]?\d+(?:[.,]\d+)*[%‰]?|[^\W\d_]+|[$€£¥]", text))
 
 
+def _tracked_words(boxes, tracking, lost):
+    """Poppler can split a letter-spaced title. Require the original word and spacing on one line."""
+    requested = {}
+    for word, gap in tracking:
+        if word.lower() in lost:
+            requested.setdefault(word, []).append(gap)
+    if not requested:
+        return
+
+    def line(box):
+        x, y, right, bottom, text = box
+        if len(text) == 1 and "A" <= text <= "Z":
+            return y, bottom
+
+    for key, group in groupby(sorted(boxes, key=lambda b: (b[1], b[0])), line):
+        if key is None:
+            continue
+        run = list(group)
+        word = "".join(b[4] for b in run)
+        for gap in requested.get(word, ()):
+            if all(abs(b[0] - a[2] - gap) <= .25 for a, b in zip(run, run[1:])):
+                requested[word].remove(gap)
+                yield word.lower()
+                break
+
+
 def check_render(pdf: Path, *, pages: int | None = None, fonts: tuple[str, ...] = (),
-                 slide_text: tuple[str, ...] = (), inferred: tuple[str, ...] = ()) -> dict:
+                 slide_text: tuple[str, ...] = (), inferred: tuple[str, ...] = (), tracking=(),
+                 point_labels=()) -> dict:
     """Check native word geometry and requested PDF font families, not visual fidelity."""
     issues = []
     result = {"pages": None, "issues": issues}
@@ -147,11 +175,22 @@ def check_render(pdf: Path, *, pages: int | None = None, fonts: tuple[str, ...] 
             if blank is False:
                 flag(n, "no_native_text", "review")
             continue
-        if n <= len(slide_text):
+        if n <= len(slide_text) or n <= len(point_labels):
             printed = " ".join(w.text or "" for w in page.iterfind(".//{*}word"))
-            lost = _tokens(slide_text[n-1]) - _tokens(printed)
+            expected = _tokens(slide_text[n-1]) if n <= len(slide_text) else Counter()
+            actual = _tokens(printed)
+            if n <= len(tracking) and tracking[n-1]:
+                for word in _tracked_words(boxes, tracking[n-1], expected - actual):
+                    actual.subtract(word)
+                    actual[word] += 1
+            lost = expected - actual
             if lost:
                 flag(n, "text_difference", "review", count=lost.total())
+            if n <= len(point_labels) and point_labels[n-1]:
+                # One occurrence cannot satisfy both an annotation and body copy.
+                missing = _tokens(" ".join(point_labels[n-1])) - (actual - expected)
+                if missing:
+                    flag(n, "chart_label_difference", "review", count=missing.total())
         overflow = sum(x < -1 or y < -1 or r > w + 1 or b > h + 1 for x, y, r, b, _ in boxes)
         if overflow:
             # Some Poppler versions rotate word positions but retain the media dimensions.

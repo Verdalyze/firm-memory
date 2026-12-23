@@ -229,6 +229,86 @@ def test_invalid_number_never_matches_zero(tmp_path, raw):
     assert r["checked"] == 0 and r["issues"][0]["code"] == "value_unverified"
 
 
+@pytest.mark.parametrize("raw", ["NaN", "-INF", "+Infinity", "1e9999999999"])
+@pytest.mark.parametrize("literal", [True, False])
+def test_nonfinite_chart_point_blocks_even_without_a_workbook(tmp_path, raw, literal):
+    edits = {'<pt idx="1"><v>0</v>': f'<pt idx="1"><v>{raw}</v>'}
+    if literal:
+        edits.update({
+            "<numRef><f>Data!$B$2:$B$3</f><numCache>": "<numLit>",
+            "</numCache></numRef>": "</numLit>",
+            '<externalData r:id="r"/>': '',
+        })
+    report = check_charts(deck(tmp_path, edits=edits))
+    assert report["checked"] == 0
+    assert [i for i in report["issues"] if i["severity"] == "error"] == [
+        {"page": 1, "chart": 1, "series": 1, "point": 2, "code": "nonfinite_chart_point", "severity": "error"}
+    ]
+
+
+def test_blank_point_and_text_category_are_not_nonfinite_numbers(tmp_path):
+    report = check_charts(deck(tmp_path, edits={
+        '<pt idx="1"><v>0</v></pt>': '',
+        '<pt idx="0"><v>Q1</v></pt>': '<pt idx="0"><v>NaN</v></pt>',
+        '<t>Q1</t>': '<t>NaN</t>',
+    }))
+    assert [i["code"] for i in report["issues"]] == ["value_unverified"]
+
+
+@pytest.mark.parametrize("long_first,blank_mode,warning", [
+    (True, "", True), (True, "zero", True), (True, "gap", False),
+    (False, "", True), (False, "gap", True), (False, "span", True),
+])
+def test_ragged_scatter_export_depends_on_series_order_and_blank_mode(tmp_path, long_first, blank_mode, warning):
+    p = deck(tmp_path, scatter=True)
+    with ZipFile(p) as z:
+        parts = {k: z.read(k) for k in z.namelist()}
+    chart = parts["ppt/c8.xml"].decode()
+    full = chart[chart.index("<ser>"):chart.index("</ser>") + 6]
+    short = full.replace('<ptCount val="2"/>', '<ptCount val="1"/>')
+    for col, value in [("A", "2"), ("B", "0")]:
+        short = short.replace(f"${col}$2:${col}$3", f"${col}$2")
+        short = short.replace(f'<pt idx="1"><v>{value}</v></pt>', '')
+    first, second = (full, short) if long_first else (short, full)
+    second = second.replace('<idx val="0"/><order val="0"/>', '<idx val="1"/><order val="1"/>')
+    chart = chart.replace(full, first + second)
+    if blank_mode:
+        chart = chart.replace("</chart>", f'<dispBlanksAs val="{blank_mode}"/></chart>')
+    parts["ppt/c8.xml"] = chart.encode()
+    p.write_bytes(pack(parts))
+    result = check_charts(p)
+    assert [x["code"] for x in result["issues"]] == (["scatter_series_lengths"] if warning else [])
+    assert result["checked"] == 1
+
+
+@pytest.mark.parametrize("present,deleted", [(True, False), (False, True), (False, False)])
+def test_preflight_reconciles_custom_chart_text_without_leaking_it(tmp_path, monkeypatch, present, deleted):
+    from firm_memory import render_check
+    from firm_memory.preflight import preflight
+    from firm_memory.office import A
+
+    label = (
+        f'<dLbls><dLbl><idx val="0"/><delete val="{int(deleted)}"/>'
+        f'<tx><rich xmlns:a="{A[1:-1]}"><a:p><a:r><a:t>Secr</a:t></a:r>'
+        '<a:r><a:t>et 13.3x</a:t></a:r></a:p></rich></tx></dLbl>'
+        '<showVal val="0"/><showSerName val="0"/><showCatName val="0"/></dLbls>'
+    )
+    p = deck(tmp_path, edits={"</ser>": label + "</ser>"})
+    pdf = p.with_suffix(".pdf")
+    pdf.write_bytes(b"%PDF-1.6\n")
+    value = "Secret 13.3x" if present else "Other"
+    xml = f'<doc><page width="100" height="70"><word xMin="0" xMax="30" yMin="4" yMax="12">{value}</word></page></doc>'
+    monkeypatch.setattr(render_check, "_run", lambda tool, *args: {
+        "pdftotext": xml.encode(), "pdftoppm": b"P5\n2 1\n255\n\x00\xff",
+        "pdffonts": b"name  type\n----  ----\nArial  TrueType",
+    }[tool])
+    result = preflight(pdf, p)
+    found = [r for r in result["issues"] if r["code"] == "chart_label_difference"]
+    assert found == ([] if present or deleted else [
+        {"page": 1, "code": "chart_label_difference", "severity": "review", "count": 3}])
+    assert "Secret" not in str(result) and "13.3" not in str(result)
+
+
 @pytest.mark.parametrize("extension", [False, True])
 def test_chart_choice_and_fallback_count_once(tmp_path, extension):
     p = deck(tmp_path, edits={"<v>-2": "<v>2"})

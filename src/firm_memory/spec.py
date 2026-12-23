@@ -139,8 +139,8 @@ def _check_v2(s: dict) -> list[str]:
             probs.append("strip values must be bare increasing numbers")
         elif not (float(ax.get("min", vals[0])) <= vals[0] and vals[-1] <= float(ax.get("max", vals[-1]))):
             probs.append("strip values must lie on the axis")
-        elif ax.get("step") and min((b - a for a, b in zip(vals, vals[1:])), default=1e9) < 0.4 * float(ax["step"]):
-            probs.append("strip values closer than 0.4 axis steps overprint each other; drop one")
+        # The renderer fits the printed columns on the actual canvas. A fraction
+        # of a tick cannot tell us whether a required comparison fits.
         if not st.get("rows") or any(not r.get("label") for r in st["rows"]):
             probs.append("strip needs rows, each with a label")
         for r in st.get("rows", []):

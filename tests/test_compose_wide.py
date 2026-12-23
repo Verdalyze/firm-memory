@@ -143,6 +143,72 @@ def test_a_football_field_as_a_table_of_its_ranges_keeps_every_number():
     assert {p["kind"] for p in sl["panels"]} == {"table", "cards"}
 
 
+def test_moving_references_off_the_chart_preserves_their_comparison_and_notes():
+    sl = copy.deepcopy(FIELD)
+    second = sl["groups"][1]
+    second.update(reference=True, name="Targets (6)")
+    r = second["rows"][0]
+    r.update(callout="Spot at 10/09/26", alt={"label": "Street", "low": "7.91", "high": "8.52"})
+    moved = []
+    for name, candidate in cp.candidates(sl):
+        if "+reftable" not in name:
+            continue
+        panel = next(p for area in ["side", "below"] for p in candidate.get(area, {}).get("panels", [])
+                     if "Low" in p.get("columns", []))
+        moved.append(panel)
+        assert panel["title"] == "Targets (6)"
+        assert panel["columns"] == ["Reference", "Basis", "Low", "High", "Point"]
+        assert [r["cells"] for r in panel["rows"]] == [
+            ["DCF", "12.2% WACC; Terminal 2.5%; Spot at 10/09/26", "8.64", "10.30", ""],
+            ["– Street", "", "7.91", "8.52", ""],
+            ["– Mid", "", "", "", "9.40"],
+        ]
+    assert moved
+
+
+def test_separate_reference_groups_keep_their_scope_without_empty_columns():
+    sl = copy.deepcopy(FIELD)
+    for group in ["Spot", "30-day"]:
+        sl["groups"].append({"name": group, "reference": True, "rows": [
+            {"label": "Premium", "low": "5.00", "high": "7.00"}]})
+    panel = cp._ref_table(sl["groups"][-2:])
+    assert panel["columns"] == ["Reference", "Low", "High"]
+    assert [r["cells"][0] for r in panel["rows"]] == ["Spot", "Premium", "30-day", "Premium"]
+
+
+def test_reference_rows_keep_the_identifier_used_in_a_note():
+    sl = copy.deepcopy(FIELD)
+    sl["groups"][1]["rows"][0]["badge"] = "C"
+    for panel in [cp.as_ranges_table(sl)["panels"][0], cp._ref_table(sl["groups"][1:])]:
+        assert any(r["cells"][0] == "C  DCF" for r in panel["rows"])
+
+
+@pytest.mark.parametrize("name,value,expected", [
+    ("Close $4.91 (10/09/26)", "4.91", ["Close (10/09/26)", "$4.91"]),
+    ("Current: $4.91 (close, 10/9/26)", "4.91", ["Current (close, 10/9/26)", "$4.91"]),
+    ("52-week high: £5.88", "5.88", ["52-week high", "£5.88"]),
+    ("Offer A$6.05 cash", "6.05", ["Offer", "A$6.05 cash"]),
+    ("Bid € 1,050.20", "1050.20", ["Bid", "€ 1,050.20"]),
+    ("Close (10/9/26)", "10", None),
+    ("Closing price $4.91 (10/09/26)", "4.90", None),
+    ("Discount ($4.91)", "4.91", None),
+    ("$4.91", "4.91", None),
+    ("Bid $4.91 / $5.00", "4.91", None),
+    ("High $4.915", "4.91", None),
+    ("Proceeds $4.91m", "4.91", None),
+    ("Proceeds $4,91", "491", None),
+    ("Proceeds $491", "4,91", None),
+    ("Decrease -$4.91", "4.91", None),
+    ("Closing $4.91 (vs $4.50)", "4.91", None),
+])
+def test_reference_price_card_preserves_the_dated_basis_and_currency(name, value, expected):
+    line = {"label": name, "value": value, "emphasis": True}
+    out = cp.as_ranges_table(dict(FIELD, lines=[line, FIELD["lines"][0]]))
+    row = next(p for p in out["panels"] if p["kind"] == "cards")["rows"][0]
+    assert row == {"cells": expected or [name, value], "style": "highlight"}
+    assert line == {"label": name, "value": value, "emphasis": True}
+
+
 def test_continuation_keeps_every_panel_once_across_two_pages():
     sl = {"layout": "tables", "title": "Precedents", "panels": [DEALS, SUMMARY, PREMIA], "footnotes": ["(1) x"], "source": "S"}
     got = cp.continuation(sl)

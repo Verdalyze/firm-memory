@@ -57,8 +57,7 @@ def _strip_table(strip, transpose):
 
 
 def _ref_table(groups):
-    rows = [{"cells": [r["label"], r["low"], r["high"]]} for g in groups for r in g["rows"]]
-    return {"title": "For reference", "kind": "table", "columns": ["Reference", "Low", "High"], "rows": rows}
+    return _range_panel(groups, reference=True)
 
 
 def _cuts(seq, most=3):
@@ -1172,29 +1171,42 @@ def as_cards(p):
     return [{"kind": "cards", "title": p.get("title", ""), "rows": rows}]
 
 
-def as_ranges_table(slide, keep_side=False):
-    """A football field as a tables slide: one table of its ranges (group rows, each analysis with its basis and any
-    comments or callout, low and high; alternative cases and markers as their own rows), its reference lines as a
-    labelled panel (the emphasised one highlighted), and its strip as a table. Every number of the field, as written."""
-    marks = any(r.get("markers") for g in slide["groups"] for r in g["rows"])
-    cols = ["Analysis", "Basis", "Low", "High"] + (["Point"] if marks else [])
+def _range_panel(groups, reference=False):
+    """Keep the basis, alternative and point attached to the row even in a narrow reference panel."""
+    marks = any(r.get("markers") for g in groups for r in g["rows"])
+    title = "For reference" if reference else "Implied ranges"
+    cols = ["Reference" if reference else "Analysis", "Basis", "Low", "High"] + (["Point"] if marks else [])
     pad = [""] if marks else []
     rows = []
-    for g in slide["groups"]:
-        rows.append({"cells": [g["name"], "", "", ""] + pad, "style": "subtotal"})
+    for g in groups:
+        if reference and len(groups) == 1:
+            title = g.get("name") or title
+        else:
+            rows.append({"cells": [g["name"], "", "", ""] + pad, "style": "subtotal"})
         for r in g["rows"]:
             basis = "; ".join([r.get("basis") or ""] + list(r.get("comments") or []) + [r.get("callout") or ""])
-            rows.append({"cells": [r["label"], basis.strip("; ").strip(), r["low"], r["high"]] + pad})
+            label = f'{r["badge"]}  {r["label"]}' if r.get("badge") else r["label"]
+            rows.append({"cells": [label, basis.strip("; ").strip(), r["low"], r["high"]] + pad})
             if r.get("alt"):
                 a = r["alt"]
                 rows.append({"cells": ["\u2013 " + a["label"], "", a["low"], a["high"]] + pad})
             for m in r.get("markers") or []:
                 rows.append({"cells": ["\u2013 " + m["label"], "", "", "", m["value"]]})
-    panels = [{"title": "Implied ranges", "kind": "table", "columns": cols,
-               "align": ["left", "left", "right", "right"] + (["right"] if marks else []), "rows": rows}]
+    align = ["left", "left", "right", "right"] + (["right"] if marks else [])
+    if reference and not any(r["cells"][1] for r in rows):
+        del cols[1], align[1]
+        for r in rows:
+            del r["cells"][1]
+    return {"title": title, "kind": "table", "columns": cols, "align": align, "rows": rows}
+
+
+def as_ranges_table(slide, keep_side=False):
+    """A football field as tables of its ranges, reference prices and implied metrics."""
+    panels = [_range_panel(slide["groups"])]
     if slide.get("lines"):
         panels.append({"title": "Reference prices", "kind": "cards" if len(slide["lines"]) >= 2 else "labelled", "rows": [
-            {"cells": [ln["label"], ln["value"]], **({"style": "highlight"} if ln.get("emphasis") else {})}
+            {"cells": rp.reference_price_cells(ln["label"], ln["value"], (slide.get("axis") or {}).get("format")),
+             **({"style": "highlight"} if ln.get("emphasis") else {})}
             for ln in slide["lines"]]})
     if slide.get("strip"):
         panels.append(_strip_table(slide["strip"], False))

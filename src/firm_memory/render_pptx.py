@@ -39,6 +39,7 @@ import subprocess
 import tempfile
 import threading
 import zipfile
+from contextvars import ContextVar
 from pathlib import Path
 from xml.sax.saxutils import escape as esc, unescape
 
@@ -171,10 +172,21 @@ _MIXED = None                           # least share of the main table's type t
 _LADDER = None                          # opt-in (wave 5 AE): snap every run down to at most this many sizes
 
 
+_ADVANCES = ContextVar("advances", default=None)
+
+
 def text_w(text, pt, bold=False):
     """Width in EMU, with 5% headroom (and 8% more for bold) so renderer differences never overflow."""
     tab = _AWB if bold and _AWB else _AW
-    units = sum(tab[ord(c) - 32] if 32 <= ord(c) <= 126 else 600 for c in text)
+    # The panel solver tries the same strings at many widths and sizes.
+    # Only the unscaled sum for this particular face can be shared.
+    cache = _ADVANCES.get()
+    key = (id(tab), text)
+    units = cache.get(key) if cache is not None else None
+    if units is None:
+        units = sum(tab[ord(c) - 32] if 32 <= ord(c) <= 126 else 600 for c in text)
+        if cache is not None and len(cache) < 8192 and len(text) <= 256:
+            cache[key] = units
     return units / 1000 * pt * PT * (1.08 if bold and not _AWB else 1.0) * _HEAD * _WSCALE
 
 
@@ -279,8 +291,9 @@ def _p(runs, algn="l", pt=BODY_PT, marL=0, marR=0, line=None):
             f'</a:spcBef></a:pPr>{"".join(runs)}<a:endParaRPr lang="en-US" sz="{round(pt * 100)}"/></a:p>')
 
 
-def _xfrm(x, y, w, h):
-    return f'<a:xfrm><a:off x="{round(x)}" y="{round(y)}"/><a:ext cx="{round(w)}" cy="{round(h)}"/></a:xfrm>'
+def _xfrm(x, y, w, h, flip=False):
+    attrs = ' flipH="1"' if flip else ''
+    return f'<a:xfrm{attrs}><a:off x="{round(x)}" y="{round(y)}"/><a:ext cx="{round(w)}" cy="{round(h)}"/></a:xfrm>'
 
 
 def shape(s, name, x, y, w, h, fill=None, line=None, prst="rect", paras=None, anchor="t", vert=None, title=False, av=""):
@@ -300,8 +313,9 @@ def text(s, name, x, y, w, h, lines, pt, color=None, bold=False, algn="l", ancho
 
 
 def line(s, name, x1, y1, x2, y2, color, pt=0.75, dash=None):
+    flip = (x2 - x1) * (y2 - y1) < 0
     s.add(f'<p:cxnSp><p:nvCxnSpPr><p:cNvPr id="{s._id()}" name="{_attr(name)}"/><p:cNvCxnSpPr/><p:nvPr/>'
-          f'</p:nvCxnSpPr><p:spPr>{_xfrm(min(x1, x2), min(y1, y2), abs(x2 - x1), abs(y2 - y1))}'
+          f'</p:nvCxnSpPr><p:spPr>{_xfrm(min(x1, x2), min(y1, y2), abs(x2 - x1), abs(y2 - y1), flip)}'
           f'<a:prstGeom prst="line"><a:avLst/></a:prstGeom>{_ln(color, pt, dash)}</p:spPr></p:cxnSp>')
 
 
@@ -788,6 +802,22 @@ def _numfmt(fmt):
 _NUM_IN = re.compile(r"\d[\d,]*(?:\.\d+)?")
 
 
+_PRICE = r"(?:\d+|\d{1,3}(?:,\d{3})+)(?:\.\d+)?"
+
+
+def reference_price_cells(label, value, axis_format=None):
+    """Move an exact currency amount into its own cell, preserving role, date and cash terms."""
+    match = re.fullmatch(
+        rf"([^$€£]+?)\s*:?\s+((?:[A-Z]{{1,3}})?[$€£]\s?({_PRICE}))"
+        r"(\s+\([^()$€£]+\))?(\s+cash)?", label)
+    if not match or not re.fullmatch(_PRICE, str(value)) or match[3].replace(",", "") != str(value).replace(",", ""):
+        return [label, value]
+    unit = re.sub(r"[\s0.]", "", axis_format or "")
+    if unit and not match[2].startswith(unit):
+        return [label, value]
+    return [match[1] + (match[4] or ""), match[2] + (match[5] or "")]
+
+
 def _shows(label, value):
     """True when `label` already prints the number of `value` (a printed value such as "$ 16.50"), compared at the
     value's printed precision: "Offer: $ 16.50" shows "16.50", "Median: 41%" does not show "40%"."""
@@ -1097,6 +1127,10 @@ def _football_field(s, sl, top, bottom, horizontal_bands=False, strip=None, v2=F
     def _two(ln):  # label over value; the label alone when it already shows the value (opt-in dedupe)
         if ln.get("_also"):  # opt-in merged pair: one item per line, each as it would print alone
             return [_label(o["label"], f(o["value"])) for o in (ln, ln["_also"])]
+        if v2:
+            cells = reference_price_cells(ln["label"], ln["value"], ax.get("format"))
+            if cells[0] != ln["label"]:
+                return cells
         return [ln["label"]] if _dedupe() and _shows(ln["label"], f(ln["value"])) else [ln["label"], f(ln["value"])]
 
     def options(ln):
@@ -1293,11 +1327,30 @@ def _strip(s, strip, X, f, y, rh, cell_w, lo, hi):
     for r in strip["rows"]:
         if len(r["cells"]) != len(vals):
             raise ValueError(f"strip row {r['label']!r} has {len(r['cells'])} cells for {len(vals)} values")
-    if any(not lo <= _num(v) <= hi for v in vals):
+    if not vals or any(not lo <= _num(v) <= hi for v in vals):
         raise ValueError("strip values must lie on the axis")
-    label_w = X(vals[0]) - cell_w / 2 - MX
     rows = [(strip.get("header", ""), [f(v) for v in vals], "header")] + [
         (r["label"], r["cells"], r.get("style")) for r in strip["rows"]]
+    if len(set(rows[0][1])) != len(vals):
+        raise ValueError("strip prices must remain distinct at the printed axis precision")
+    centers = [X(v) for v in vals]
+    if any(a >= b for a, b in zip(centers, centers[1:])):
+        raise ValueError("strip values must increase")
+    # Price gaps can be much smaller than the axis step. Keep each header
+    # and its whole column together, bounded by the adjacent midpoints.
+    columns = []
+    for j, x in enumerate(centers):
+        left = max(x - cell_w / 2, (x + centers[j - 1]) / 2 if j else MX)
+        right = min(x + cell_w / 2, (x + centers[j + 1]) / 2 if j + 1 < len(vals) else MX + CW)
+        need = max(text_w(cells[j], pt, style in ("header", "highlight"))
+                   for _, cells, style in rows) + .06 * EMU_IN
+        centered = 2 * min(x - left, right - x)
+        width = min(right - left, max(need, centered))
+        start = min(max(left, x - width / 2), right - width)
+        columns.append((start, width))
+        if abs(start + width / 2 - x) > PT:
+            line(s, f"Strip anchor {vals[j]}", x, y - .04 * EMU_IN, start + width / 2, y, t["grey"], .5)
+    label_w = columns[0][0] - MX
     for i, (label, cells, style) in enumerate(rows):
         bold = style in ("header", "highlight")
         if style == "highlight":
@@ -1305,9 +1358,12 @@ def _strip(s, strip, X, f, y, rh, cell_w, lo, hi):
         lpt, ll = fit(label, label_w - 0.05 * EMU_IN, rh, pt, 6, bold=bold)
         text(s, f"Strip label: {label}", MX + 0.05 * EMU_IN, y, label_w, rh, ll, lpt, head_c if bold else t["text"],
              bold=bold, anchor="ctr")
-        for v, c in zip(vals, cells):
-            cpt, cl = fit(c, cell_w - 0.04 * EMU_IN, rh, pt, 6, bold=bold)
-            text(s, f"Strip: {label} {v}" if style != "header" else f"Strip value {v}", X(v) - cell_w / 2, y, cell_w,
+        for v, c, (left, width) in zip(vals, cells, columns):
+            try:
+                cpt, cl = fit(c, width - 0.04 * EMU_IN, rh, pt, 6, bold=bold)
+            except ValueError as exc:
+                raise ValueError("strip values are too close for aligned columns") from exc
+            text(s, f"Strip: {label} {v}" if style != "header" else f"Strip value {v}", left, y, width,
                  rh, cl, cpt, head_c if style == "header" else t["text"], bold=bold, algn="ctr", anchor="ctr")
         y += rh
         rule = (t["primary"], 1) if style == "header" else (t["grey_light"], 0.5)
@@ -2127,7 +2183,11 @@ _RENDER_LOCK = threading.Lock()  # a style swaps module globals: every render, s
 
 def render(spec: dict, out: Path, *args, **kwargs) -> None:
     with _RENDER_LOCK:
-        return _render(spec, out, *args, **kwargs)
+        token = _ADVANCES.set({})
+        try:
+            return _render(spec, out, *args, **kwargs)
+        finally:
+            _ADVANCES.reset(token)
 
 
 def _render(spec: dict, out: Path, size=(1600, 900), *, horizontal_bands=False, column_fallback=False,

@@ -395,6 +395,99 @@ def test_strip_needs_one_cell_per_value(tmp_path):
         render(_v2(slide), tmp_path / "s.pptx")
 
 
+def test_close_share_prices_keep_distinct_centred_columns(tmp_path):
+    slide = copy.deepcopy(EXAMPLE["slides"][0])
+    prices = ["4.91", "5.88", "6.05", "8"]
+    slide["strip"] = {"values": prices, "rows": [
+        {"label": "Premium", "cells": ["0%", "20%", "23%", "63%"]},
+        {"label": "Value", "cells": ["491", "588", "605", "800"], "style": "highlight"}]}
+    out = tmp_path / "s.pptx"
+    render(_v2(slide), out, size=(1056, 816))
+    xml = _slide(out, 1)
+    x0 = _shape(xml, "Gridline 5")[0]
+    step = _shape(xml, "Gridline 6")[0] - x0
+    columns = []
+    for name in ["Strip value ", "Strip: Premium ", "Strip: Value "]:
+        spans = [(_shape(xml, name + v)[0], _shape(xml, name + v)[2]) for v in prices]
+        assert all(x + w <= nxt + 1 for (x, w), (nxt, _) in zip(spans, spans[1:]))
+        for v, (x, w) in zip(prices, spans):
+            anchor = x0 + (float(v) - 5) * step
+            assert x < anchor < x + w
+        columns.append(spans)
+    assert columns[0] == columns[1] == columns[2]
+    last_x, last_w = columns[0][-1]
+    assert abs(last_x + last_w / 2 - _shape(xml, "Gridline 8")[0]) < 2000
+    anchors = {name: attrs for name, attrs in re.findall(
+        r'name="Strip anchor ([\d.]+)".*?<a:xfrm([^>]*)>', xml, re.S)}
+    assert 'flipH="1"' in anchors["5.88"]
+    assert 'flipH' not in anchors["6.05"]
+
+
+@pytest.mark.parametrize("values", [["6", "5"], ["5", "5.00"], ["4.999", "5", "5.001"]])
+def test_unresolvable_price_strip_fails_before_export(tmp_path, values):
+    slide = copy.deepcopy(EXAMPLE["slides"][0])
+    slide["strip"] = {"values": values, "rows": [{"label": "Delta", "cells": ["10%"] * len(values)}]}
+    with pytest.raises(ValueError, match="strip"):
+        render(_v2(slide), tmp_path / "s.pptx")
+
+
+def test_v2_price_labels_keep_one_value_and_the_qualifier(tmp_path):
+    slide = copy.deepcopy(EXAMPLE["slides"][0])
+    slide["lines"] = [{"label": "Closing price $5.18 (12/01/25)", "value": "5.18"}]
+    out = tmp_path / "p.pptx"
+    render(_v2(slide), out)
+    xml = _slide(out, 1)
+    label = _drawn(re.search(r'name="Line label: [^"]*".*?</p:sp>', xml, re.S).group(0))
+    assert " ".join(label).count("$5.18") == 1
+    assert "(12/01/25)" in " ".join(label)
+
+
+@pytest.mark.parametrize("fail", [True, False])
+def test_width_cache_is_render_local_and_face_specific(monkeypatch, tmp_path, fail):
+    from firm_memory import render_pptx as rp
+
+    words = "Restricted budget"
+    regular = rp.text_w(words, 9)
+    other = rp._FACES["Work Sans"]["w"]
+    assert rp._ADVANCES.get() is None
+
+    def draw(*args):
+        assert rp._ADVANCES.get() == {}
+        assert rp.text_w(words, 9) == regular
+        assert rp.text_w(words, 18) == 2 * regular
+        monkeypatch.setattr(rp, "_AW", other)
+        assert rp.text_w(words, 9) != regular
+        if fail:
+            raise ValueError("fit")
+
+    monkeypatch.setattr(rp, "_render", draw)
+    if fail:
+        with pytest.raises(ValueError, match="fit"):
+            rp.render({}, tmp_path / "x.pptx")
+    else:
+        rp.render({}, tmp_path / "x.pptx")
+    assert rp._ADVANCES.get() is None
+
+
+def test_v2_price_does_not_absorb_a_different_axis_unit(tmp_path):
+    slide = copy.deepcopy(EXAMPLE["slides"][0])
+    slide["axis"]["format"] = "A$0.00"
+    slide["lines"] = [{"label": "US close US$5.18", "value": "5.18"}]
+    out = tmp_path / "p.pptx"
+    render(_v2(slide), out)
+    xml = _slide(out, 1)
+    label = _drawn(re.search(r'name="Line label: [^"]*".*?</p:sp>', xml, re.S).group(0))
+    assert " ".join(label) == "US close US$5.18 A$5.18"
+
+
+def test_strip_cannot_put_different_metrics_below_identical_printed_prices(tmp_path):
+    slide = copy.deepcopy(EXAMPLE["slides"][0])
+    slide["axis"]["format"] = "$0"
+    slide["strip"] = {"values": ["5.88", "6.05"], "rows": [{"label": "Delta", "cells": ["20%", "23%"]}]}
+    with pytest.raises(ValueError, match="strip"):
+        render(_v2(slide), tmp_path / "s.pptx")
+
+
 def test_grid_has_a_column_spanner_a_rotated_row_band_and_a_highlighted_base_case(tmp_path):
     slide = {"layout": "tables", "title": "DCF", "panels": [GRID], "footnotes": [], "source": "Projections"}
     out = tmp_path / "g.pptx"
