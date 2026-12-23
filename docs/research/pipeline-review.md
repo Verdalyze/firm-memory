@@ -56,3 +56,25 @@ Within 12 matched content/profile pairs, four passed both canvases, three passed
 ## Next decision
 
 Run the same new transactions with no house rules, approved rules alone, and approved rules plus scope and counterexamples. Hold agent, time budget, renderer and evidence fixed. Require every requested claim, source and qualifier on an exported page. Report missing and unsupported answers even when no page renders. Compare useful edits requested by independent reviewers, with firm-level grouping and no preference score substituted for factual checks. Use new transactions after tuning. This is a proposal, not a registered result.
+
+## Follow-up on the 40 missing frames
+
+After seeing the baseline, we reconciled all 216 held-out entries in `gen.jsonl` with `plan-all.json`. Forty entries had no candidate and no recorded exception. The same 40 were missing at planning time. Every planned page rendered. The fallback in `scripts/auto_bench.py` returns an empty list when measurement returns an error and discards the reason.
+
+Replay the archived AUTO source at `2c49221` against the original wave 3 K frames. Resolve the local corpus and home-relative paths first. For each empty entry, call `compose.measure` with the baseline deck, profile from `best_profile`, original slide and size. Hold all other inputs constant and vary only the profile line limits. Counts below are successful fallback measurements out of 40.
+
+| Title line limit | Subtitle line limit | Fits |
+|---|---|---:|
+| As supplied | As supplied | 0 |
+| 3 | As supplied | 0 |
+| As supplied | 2 | 37 |
+| 3 | 2 | 37 |
+| 3 | 3 | 37 |
+
+We exported the subtitle-only arm as 37 native PowerPoint files using the measured options, then converted each with LibreOffice. Three other frames still failed on multiple-range labels. Of the 37 files, four received table-aware collision flags and none received the historical overflow flag. All four flagged pages placed two price labels together. Both PDF readers extracted a joined number such as `5.886.05` instead of separate 5.88 and 6.05 labels.
+
+For text coverage, subtract a multiset of PDF word tokens from the drawn XML text after HTML entity decoding, Unicode NFKC normalization and case folding. Poppler pdftotext recovered all expected tokens on 33 pages. PyMuPDF did so on 27, splitting words such as “Unaffiliated” in the other six unflagged cases. Preserve the reader disagreement. Neither method verifies sign, placement, logical meaning or legibility. We visually inspected a sample, not all 37 pages.
+
+Adding the 33 unflagged pages to the frozen plan would raise complete decks with no recorded flags from 11 to 16 of 24. This is an optimistic retrofit with no new sequence selection or independent validation. It is not a rerun of the original benchmark. The score applies to the fixed inputs and says nothing about the quality of recovered facts. Leave production defaults unchanged. Test a two-line subtitle after a fit failure, alongside a check for adjacent prices, on fresh content and preserve the first failure reason.
+
+Local replay files under ignored `corpus/research/history-audit/` include `fallback.py`, `sweep.py`, `export.py`, `retry/results.json`, `retry/verify.py` and `retry/poppler.py`. They depend on the archived source, a local path setup and the original caches. The public completion script reproduces the baseline counts from those saved benchmark files.

@@ -4,7 +4,7 @@ Resume in priority order during active sessions. Owner instructions take precede
 
 ## Next investigations
 
-Start with the five content/profile pairs that failed both canvases in the [pipeline review](pipeline-review.md). Separate missing candidates, export failures and collision flags. Test fixed-size repairs on those cases, then verify on fresh books. Count complete decks and reconcile source facts before scoring aesthetics.
+Start with the five content/profile pairs that failed both canvases in the [pipeline review](pipeline-review.md). The fallback replay recovered 33 unflagged pages with a second subtitle line. Verify that change on fresh books with adjacent-price checks. Log measurement failures before returning empty candidate lists. Count complete decks and reconcile source facts before scoring aesthetics.
 
 Then test the [placement study](heading-placement.md) on a linked sequence. Show independent readers the full sequence or only its last page. Check scope, period, comparator and exception. Require a common horizontal scale for stacked comparisons. [Source census](heading-census.md) identifies staged and paired examples.
 
