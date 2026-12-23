@@ -129,6 +129,8 @@ def _legend(s, items, x, y, w, pt, draw=True):
 
 def draw(s, p, x, y, w, h):
     """Draws chart panel `p` into the box as one group, at the largest body size that fits without collisions."""
+    if "aligned_rows" in p:
+        _validate_rows(p)
     fn = {"bridge": _bridge, "line": _line, "columns": _columns, "ring": _ring, "timeline": _timeline,
           "cards": _cards}[p["kind"]]
     err = None
@@ -222,6 +224,61 @@ def _bridge(s, p, x, y, w, h, pt):
 
 # --- columns --------------------------------------------------------------------------------------------------
 
+_ROW_VALUE = re.compile(r"(?P<paren>\()?[-−+]?\$?(?:\d{1,3}(?:,\d{3})+|\d+)(?:\.\d+)?[%x×]?(?(paren)\))")
+
+
+def _line_start(ref, cats):
+    if "from_category" not in ref:
+        return 0
+    first = ref["from_category"]
+    if not isinstance(first, str) or not first.strip() or cats.count(first) != 1:
+        raise ValueError("from_category must identify one column")
+    return cats.index(first)
+
+
+def _validate_rows(p):
+    rows, cats = p["aligned_rows"], p.get("categories")
+    if p.get("row_position", "below") not in ("above", "below"):
+        raise ValueError("row_position must be above or below")
+    if p.get("kind") != "columns" or p.get("range") or not isinstance(rows, list) or not rows:
+        raise ValueError("aligned_rows requires a nonempty list on ordinary columns")
+    if (not isinstance(cats, list) or not cats or not all(isinstance(c, str) and c.strip() for c in cats)
+            or len(set(cats)) != len(cats)):
+        raise ValueError("aligned_rows requires distinct category names")
+    labels = set()
+    for row in rows:
+        label = row.get("label") if isinstance(row, dict) else None
+        if not isinstance(label, str) or not label.strip() or label in labels or not label.isprintable():
+            raise ValueError("aligned_rows requires distinct single-line labels")
+        labels.add(label)
+        values = row.get("values")
+        if not isinstance(values, dict) or values.keys() != set(cats):
+            raise ValueError("aligned_rows needs exactly one value keyed by each category")
+        if not all(isinstance(v, str) and v.isprintable() and (_ROW_VALUE.fullmatch(v) or _NA.fullmatch(v))
+                   for v in values.values()):
+            raise ValueError("aligned_rows values must be numeric strings or explicit missing values")
+
+
+def _aligned_rows(s, rows, cats, x, y, w, h, pt, lh, above):
+    """Reserve a stub before the plot. Reference labels have already been deducted."""
+    stub = max(rp.text_w(row["label"], pt, False) for row in rows) + .12 * IN
+    slot = (w - stub) / len(cats)
+    pitch = lh + .05 * IN
+    height = pitch * len(rows)
+    if height >= h or any(rp.text_w(v, pt, False) + .06 * IN > slot
+                          for row in rows for v in row["values"].values()):
+        raise ValueError("aligned rows do not fit")
+    for j, row in enumerate(rows):
+        top = (y if above else y + h - height) + j * pitch
+        label = row["label"]
+        rp.line(s, "Detail rule", x, top, x + w, top, rp.THEME["grey"], .4)
+        rp.text(s, "Detail label: " + label, x, top + .025 * IN, stub, lh, [label], pt, rp.THEME["text"])
+        for i, cat in enumerate(cats):
+            rp.text(s, f"Column detail: {label} / {cat}", x + stub + i * slot, top + .025 * IN,
+                    slot, lh, [row["values"][cat]], pt, rp.THEME["text"], algn="ctr")
+    return x + stub, y + (height if above else 0), w - stub, h - height
+
+
 def _columns(s, p, x, y, w, h, pt):
     """Stacked or clustered columns with data labels (Morgan Stanley management plan p8): one colour per series, a
     legend for two or more series, values above clustered bars or inside stacked segments, optional `totals` (strings,
@@ -246,6 +303,8 @@ def _columns(s, p, x, y, w, h, pt):
         if rw > 0.4 * w:
             raise ValueError("reference line labels are too wide")
         w -= rw
+    if p.get("aligned_rows"):
+        x, y, w, h = _aligned_rows(s, p["aligned_rows"], cats, x, y, w, h, pt, lh, p.get("row_position") == "above")
     slot = w / nc
     gw = (0.6 if stacked else 0.8) * slot
     bw = gw if stacked else gw / ns
@@ -267,9 +326,10 @@ def _columns(s, p, x, y, w, h, pt):
     if ns > 1:
         _legend(s, items, x, y, w, pt)
     rp.line(s, "Columns axis", x, base, x + w, base, t["grey"], 0.75)
-    for lab, v, raw in refs:
+    for ref, (lab, v, raw) in zip(p.get("lines") or [], refs):
+        start = _line_start(ref, cats)
         ly = base - v * k
-        rp.line(s, f"Columns line: {lab}", x, ly, x + w, ly, t["grey_dark"], 1, "dash")
+        rp.line(s, f"Columns line: {lab}", x + start * slot, ly, x + w, ly, t["grey_dark"], 1, "dash")
         txt = f"{lab}: {raw}"
         lw_ = rp.text_w(txt, pt, True) + 0.02 * IN
         rp.text(s, f"Columns line label: {lab}", x + w + 0.08 * IN, ly - lh / 2, lw_, lh, [txt], pt, t["grey_dark"],
@@ -796,6 +856,11 @@ def check(p) -> list[str]:
     receipt rule sees every one; totals must add up to the displayed precision; events must not sit on each other."""
     kind, name = p.get("kind"), p.get("title") or p.get("kind")
     probs = []
+    if "aligned_rows" in p:
+        try:
+            _validate_rows(p)
+        except ValueError as exc:
+            return [str(exc)]
     bare = lambda v: isinstance(v, str) and bool(_BARE.match(v.strip()))
     if kind == "bridge":
         steps = p.get("steps") or []
@@ -843,6 +908,10 @@ def check(p) -> list[str]:
         for r in p.get("lines") or []:
             if not r.get("label") or not bare(r.get("value")) or (value(r["value"]) or 0) < 0:
                 probs.append(f"columns {name!r}: reference lines need a label and a non-negative number as a string")
+            try:
+                _line_start(r, cats)
+            except ValueError as exc:
+                probs.append(str(exc))
         if p.get("totals") is not None:
             if not p.get("stacked") or len(p["totals"]) != len(cats) or not all(bare(v) for v in p["totals"]):
                 probs.append(f"columns {name!r}: totals need a stacked chart and one number per category")
