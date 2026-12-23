@@ -119,12 +119,19 @@ def review_html(draft_dir: Path, previous: Path | None) -> str:
     if meta.get("names"):
         args.extend(["--names", "NAMES_FILE"])
     cmd = shlex.join(args)
+    coverage = ""
+    if meta.get("coverage"):
+        edited, total = meta["coverage"]
+        coverage = (f"<p>Graded edits appear in {int(edited)} of {int(total)} deliverables. "
+                    "Rule support uses only edited deliverables of eligible formats. "
+                    "Check whether those files represent the intended audience.</p>")
     return f"""<!DOCTYPE html>
 <html lang="en"><head><meta charset="utf-8"><title>Review {e(did)}</title>
 <style>body{{font:15px system-ui,sans-serif;max-width:60rem;margin:2rem auto;padding:0 1rem}}
 pre{{background:#f4f4f4;padding:1rem;white-space:pre-wrap}}.h{{font:700 1.4rem monospace;word-break:break-all}}</style></head>
 <body><h1>Draft {e(did)}</h1>
 <p class="h">{e(did)}<br>{e(h)}</p>
+{coverage}
 <h2>Standard (rules and exemplars)</h2><pre>{e(std)}</pre>
 <h2>Exemplar records</h2><pre>{ex}</pre>
 <h2>Uncertain spans redacted</h2><ul>{unc_html}</ul>

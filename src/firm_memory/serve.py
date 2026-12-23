@@ -28,11 +28,17 @@ def _match(text: str, query: str) -> bool:
 def _rules(md: str) -> list[str]:
     out, inside = [], False
     for line in md.splitlines():
-        if line.startswith("## "):
+        if not inside:
             inside = line.strip() == "## Rules"
-        elif inside and re.match(r"\d+\.", line):
+            continue
+        if line.strip() == "## Exemplars":
+            break
+        if not line.strip():
+            continue
+        # Model drafts may have prose or bullets. Anonymisation masks list numbers too.
+        if not out or re.match(r"^(?:(?:\d+|\[X\])[.)]|[-*+]|#{1,6})\s", line):
             out.append(line)
-        elif inside and out and line.strip():
+        else:
             out[-1] += "\n" + line
     return out
 
@@ -108,7 +114,7 @@ def tools_for(store: Path, library: Path | None, *, firm: str | None = None) -> 
         T("work_brief", "Instructions for one exhibit stage. Design and review include approved rules. Use independent for original work without a reference page, or enhance for an optional layout.",
           brief.SCHEMA, lambda a: brief.instructions(a, rules, FAILED)),
         T("house_standard", "The full approved house standard, with export number and approval date.", _SCHEMA(), house),
-        T("rules", "Numbered house rules; with a query, only rules containing every word.", _SCHEMA(query="words to match"), rules),
+        T("rules", "Approved house rules; with a query, only rules containing every word.", _SCHEMA(query="words to match"), rules),
         T("exemplars", "Approved before/after exemplars, optionally filtered by pattern substring.", _SCHEMA(pattern="pattern substring"), exemplars),
         T("layout_examples", "Optional public exhibit measurements and checks by role and page format. No deal evidence or house rules.",
           layout_examples.SCHEMA, layout_examples.lookup),
